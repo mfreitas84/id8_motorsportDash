@@ -37,11 +37,14 @@ const DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
 
 const GPS = 'de.bmw.infotainment.GPSData';
 const GPS_FIELD = 'GPSPositionExtendedCAN';
-// The position itself: GPSData's GPSPositionCAN = { statusGPSLongitudeCAN, statusGPSLatitudeCAN }, UInt32 each,
-// 2147483647 = no fix (catalog, diagnostics report 2026-11-28; GPSPositionExtendedCAN has no lat / lon). Unit
-// unknown: gps.js tries the scales. UInt32 carries a signed angle (Portugal: longitude < 0), so >= 2^31 wraps.
+// The position itself: GPSData's GPSPositionCAN = { statusGPSLongitudeCAN, statusGPSLatitudeCAN }, UInt32 each.
+// Checked on the car (G87, 2026-11-28, parked outside with a fix): offset binary in milliarcseconds:
+// degrees = (raw - 2^31) / 3 600 000. Of every unit / sign / byte order tried, only this put the car where it
+// was. 2147483647 (the catalog's default) = no fix. Given to gps.js already in degrees (a fraction), so it
+// takes them at once; no learning drive needed.
 const GPS_POS = 'GPSPositionCAN';
-const s32 = (x) => { const r = num(x); return r === null || r === 2147483647 ? null : r >= 2147483648 ? r - 4294967296 : r; };
+const MAS = 3600000, OFF31 = 2147483648;
+const gpsDeg = (x) => { const r = num(x); return r === null || r === 2147483647 || r < 0 || r > 4294967295 ? null : (r - OFF31) / MAS; };
 const GPS_MS = 1000;
 
 // Raw -> real units: BMW's scalings, as the kit's car.js and Live Data use them (README section 7).
@@ -174,7 +177,9 @@ class Inputs {
         this.gpsPoller.add(GPS, GPS_POS, this._tap('GPSData.' + GPS_POS, (rec) => {
             this.v.gpsLatRaw = num(find(rec, 'statusGPSLatitudeCAN'));
             this.v.gpsLonRaw = num(find(rec, 'statusGPSLongitudeCAN'));
-            this.posRec = { statusGPSLatitudeCAN: s32(this.v.gpsLatRaw), statusGPSLongitudeCAN: s32(this.v.gpsLonRaw) };
+            const la = gpsDeg(this.v.gpsLatRaw), lo = gpsDeg(this.v.gpsLonRaw);
+            this.posRec = la === null || lo === null || Math.abs(la) > 90 || Math.abs(lo) > 180 ? null
+                : { statusGPSLatitudeCAN: la, statusGPSLongitudeCAN: lo };
             this.at.gpsPos = Date.now();
         }));
         // GPS: one record a second; the whole record goes to the debug log (field discovery)
@@ -205,6 +210,7 @@ class Inputs {
         if (this.gpsPoller.mode === 'car' && (!e || !e.proxy)) return 'none';
         if (!this.at.gpsRecord || t - this.at.gpsRecord > 3000) return this.gpsPoller.mode === 'car' ? 'nodata' : 'none';
         const ph = this.gps.state().phase;
+        if (ph === 'nofields' && this.at.gpsPos && t - this.at.gpsPos < 3000) return 'nodata';   // GPSPositionCAN there, no fix yet
         return ph === 'ok' ? 'nodata' : ph;
     }
 
@@ -233,4 +239,4 @@ class Inputs {
     }
 }
 
-module.exports = { Inputs, SC, CALIBRATED };
+module.exports = { Inputs, SC, CALIBRATED, gpsDeg };

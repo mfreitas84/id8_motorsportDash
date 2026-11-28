@@ -112,7 +112,9 @@ Glanceable while driving. Priorities for track engine survival:
     unit's catalog (`/etc/oap/someip/someip-interfaces.json`), the navigation's position, or an external GPS.
   - **Catalog (Diagnostics report, 2026-11-28):** type `GPSPositionCANWrapper` = `{statusGPSLongitudeCAN,
     statusGPSLatitudeCAN}`, UInt32, default 2147483647 (= no fix); a name `GPSPositionCAN` exists, so GPSData most
-    likely has a `GPSPositionCAN` getter. trackdash 0.1.13 polls it (app.json; the unit's build drops it if
+    likely has a `GPSPositionCAN` getter (confirmed: GPSData fields GPSDateCAN, GPSPositionCAN, GPSPositionExtendedCAN,
+    GPSTimeCAN, gpsRawData). **SOLVED 2026-11-28 (0.1.17): degrees = (raw - 2^31) / 3 600 000** (offset binary,
+    milliarcseconds); checked parked outside with a fix. trackdash 0.1.13 polls it (app.json; the unit's build drops it if
     missing), wraps >= 2^31 to negative, and lets gps.js find the scale. Other candidates: an event (id 32769) with
     `gNSSPositionDegreeOfLatitude / ...Longitude` (UInt32), `NavigationGPS1Wrapper` (Int32 lat / lon,
     `statusLatitudeNavigation`). The next Diagnostics report lists the interfaces that carry them.

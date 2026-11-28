@@ -130,7 +130,7 @@ g_long, g_lat, yaw_dps, track_id, demo, gps_speed_raw, gps_quality_raw, throttle
 **Brake:** the car reports "driver braking" (on / off), not pedal travel or pressure. The red bar shows
 how hard from the deceleration (1.3 g = 100 %).
 
-**GPS:** `de.bmw.infotainment.GPSData` · `GPSPositionCAN` (latitude / longitude) and `GPSPositionExtendedCAN` (heading, speed, fix quality), read once a second; the CSV has `gps_lat_raw` / `gps_lon_raw`. The service
+**GPS:** `de.bmw.infotainment.GPSData` · `GPSPositionCAN` (latitude / longitude) and `GPSPositionExtendedCAN` (heading, speed, fix quality), read once a second; the CSV has `gps_lat_raw` / `gps_lon_raw`. Position = `(raw - 2^31) / 3 600 000` degrees (offset binary, milliarcseconds; checked on a G87), so the dot appears with the first fix. The service
 exists on iDrive 8, but no app reads a position from it yet, so `gps.js` works the position out itself.
 It finds the latitude and longitude fields by name and learns their unit, by checking which candidate
 unit makes GPS distance match the distance the wheels travelled. The map shows what stage it's at:

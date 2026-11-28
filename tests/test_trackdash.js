@@ -168,6 +168,20 @@ test('SessionLogger writes a header and every row by stop()', () => {
 });
 
 // ---- scalings (BMW's, as in the kit) -----------------------------------------------------------------
+test('GPSPositionCAN: offset binary milliarcseconds -> degrees, a fix at once (G87)', () => {
+    const { gpsDeg } = require('../apps/mdev_trackdash/inputs.js');
+    const { GpsDecoder } = require('../apps/mdev_trackdash/gps.js');
+    const enc = (d) => Math.round(d * 3600000) + 2147483648;          // a synthetic point (Braga), not a real fix
+    assert.ok(Math.abs(gpsDeg(enc(41.5712)) - 41.5712) < 1e-6);
+    assert.ok(Math.abs(gpsDeg(enc(-8.4341)) + 8.4341) < 1e-6);
+    assert.strictEqual(gpsDeg(2147483647), null);                     // the catalog default: no fix
+    assert.strictEqual(gpsDeg(null), null);
+    const g = new GpsDecoder({ info() {}, warn() {} });
+    const fix = g.feed({ speedGPSCAN: 32768, statusGPSLatitudeCAN: gpsDeg(enc(41.5712)), statusGPSLongitudeCAN: gpsDeg(enc(-8.4341)) }, Date.now(), 0);
+    assert.ok(fix && Math.abs(fix[0] - 41.5712) < 1e-6 && Math.abs(fix[1] + 8.4341) < 1e-6, JSON.stringify(fix));
+    assert.strictEqual(g.state().phase, 'ok');
+});
+
 test('raw -> real: rpm, speed, temps, g, yaw, throttle, steering, invalid values', () => {
     assert.strictEqual(SC.rpm({ actualValueRPMEngineCrankshaft: 28000 }), 7000);
     assert.strictEqual(SC.rpm({ actualValueRPMEngineCrankshaft: 65535 }), null);
