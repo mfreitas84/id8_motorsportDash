@@ -152,6 +152,20 @@ lock; the NoCRC message carries it as is, the CRC message with its two bytes swa
 x 0.025 % (0 released, 4000 floored: raw 250); it only
 moves with the engine running. The CSV logs `throttle_raw`, `steer_raw` and `steer_raw_nocrc`.
 
+**REC LOG format** (Settings): **Both** (default), **Columns** (the spreadsheet CSV below) or **Track Analyser**:
+`can_log_YYYYMMDD_HHMMSS.csv` in [CanBusTrackAnalyser](https://github.com/mfreitas84/CanBusTrackAnalyser)'s
+format (`ts_utc,can_id,data`), decoded there by its `bmw_g87` car. Frames, big-endian (`canlog.js`):
+
+| Frame | Bytes |
+|---|---|
+| `0x700` | rpm (u16) · speed km/h x100 (u16) · coolant C x10 (s16) · oil C x10 (s16) |
+| `0x701` | throttle % x100 (u16) · brake % x100 (u16) · brake on (u8) |
+| `0x702` | steering deg x10, + = left (s16) · yaw deg/s x100 (s16) · heading deg x100 (u16) |
+| `0x703` | g long x1000 (s16) · g lat x1000 (s16) |
+| `0x400` / `0x401` / `0x403` | the analyser's GPS frames, on each new fix (lat / lon x1e7; speed cm/s + fix; g x100) |
+
+SAVE USB copies both kinds; upload them on the analyser's page ("Upload zip / CSV files") with the G87 car active.
+
 **Settings > Diagnostics** (no SSH needed): a fixed, read-only report. It holds every GPS / latitude /
 longitude / position name in the car's SOME/IP catalog with short excerpts, the last raw value of each car
 record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `M2_logs/diag-<time>.txt`

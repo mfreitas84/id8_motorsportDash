@@ -109,7 +109,8 @@ class UsbBridge {
         const u = this.status();
         if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
         let names;
-        try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.csv') && n !== skip).sort(); } catch (e) { names = []; }
+        const skipped = [].concat(skip || []);
+        try { names = fs.readdirSync(dir).filter((n) => n.endsWith('.csv') && skipped.indexOf(n) < 0).sort(); } catch (e) { names = []; }
         if (!names.length) return Promise.reject(new Error('no log yet'));
         const bytes = names.reduce((a, n) => a + fs.statSync(path.join(dir, n)).size, 0);
         if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));

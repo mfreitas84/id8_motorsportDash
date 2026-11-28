@@ -28,7 +28,8 @@ const draw = require('./draw');
 const { Inputs, CALIBRATED } = require('./inputs');
 const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
-const { SessionLogger } = require('./logger');
+const { SessionLogger, Recorder } = require('./logger');
+const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
 const diag = require('./diag');
 const { Demo } = require('./demo');
@@ -61,7 +62,9 @@ mgu.run({
         const trail = new TrailRecorder();
         const realStore = new TrackStore(ctx.dataDir, log);
         const demoStore = new TrackStore(null, log, { memoryOnly: true });     // demo laps are never written
-        const logger = new SessionLogger(ctx.dataDir, log, COLUMNS);
+        // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
+        const logger = new Recorder({ columns: new SessionLogger(ctx.dataDir, log, COLUMNS), analyser: new FrameLogger(ctx.dataDir, log) },
+            () => S.get('logFormat'));
         const usb = new UsbBridge(log);
 
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
@@ -82,7 +85,7 @@ mgu.run({
             page: (i) => { page = i; },
             toggleRec: () => {
                 if (logger.on) { logger.stop(); toast('Log saved: ' + logger.status().rows + ' rows'); return; }
-                if (logger.start()) toast('Recording to ' + require('path').basename(logger.file));
+                if (logger.start()) toast('Recording to ' + logger.current().join(' + '));
                 else toast('Cannot record: ' + logger.error);
             },
             saveUsb: () => {
@@ -90,7 +93,7 @@ mgu.run({
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 if (!parked()) return toast('Save USB: only while parked (engine off, standing still)');
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
-                const skip = logger.on && logger.file ? require('path').basename(logger.file) : null;   // still recording
+                const skip = logger.current();                     // still recording
                 return usb.save(logger.dir, skip)
                     .then((r) => toast(r.copied ? 'Saved ' + r.copied + ' log' + (r.copied > 1 ? 's' : '') + ' to ' + r.dst
                         : 'USB: all ' + r.total + ' logs already on ' + r.dst))
