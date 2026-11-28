@@ -37,6 +37,11 @@ const DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
 
 const GPS = 'de.bmw.infotainment.GPSData';
 const GPS_FIELD = 'GPSPositionExtendedCAN';
+// The position itself: GPSData's GPSPositionCAN = { statusGPSLongitudeCAN, statusGPSLatitudeCAN }, UInt32 each,
+// 2147483647 = no fix (catalog, diagnostics report 2026-11-28; GPSPositionExtendedCAN has no lat / lon). Unit
+// unknown: gps.js tries the scales. UInt32 carries a signed angle (Portugal: longitude < 0), so >= 2^31 wraps.
+const GPS_POS = 'GPSPositionCAN';
+const s32 = (x) => { const r = num(x); return r === null || r === 2147483647 ? null : r >= 2147483648 ? r - 4294967296 : r; };
 const GPS_MS = 1000;
 
 // Raw -> real units: BMW's scalings, as the kit's car.js and Live Data use them (README section 7).
@@ -88,7 +93,7 @@ class Inputs {
         this.ctx = ctx;
         this.log = ctx.log;
         this.v = { rpm: null, speed: null, coolant: null, oil: null, gLong: null, gLat: null, yaw: null,
-            throttle: null, steer: null, braking: null, fix: null, fixT: 0, gpsSpeedRaw: null, gpsQualityRaw: null,
+            throttle: null, steer: null, braking: null, fix: null, fixT: 0, gpsSpeedRaw: null, gpsQualityRaw: null, gpsLatRaw: null, gpsLonRaw: null,
             throttleRaw: null, throttleVirtRaw: null, throttleGradRaw: null, steerRaw: null, steerRawNc: null };   // unscaled, while CALIBRATED says no
         this.at = {};
         Object.keys(this.v).forEach((k) => { this.at[k] = 0; });
@@ -164,9 +169,18 @@ class Inputs {
                 this._put('braking', SC.braking(v));
             },
         });
+        // GPS position: GPSPositionCAN, once a second; kept for the next ExtendedCAN record (which feeds gps.js)
+        this.posRec = null;
+        this.gpsPoller.add(GPS, GPS_POS, this._tap('GPSData.' + GPS_POS, (rec) => {
+            this.v.gpsLatRaw = num(find(rec, 'statusGPSLatitudeCAN'));
+            this.v.gpsLonRaw = num(find(rec, 'statusGPSLongitudeCAN'));
+            this.posRec = { statusGPSLatitudeCAN: s32(this.v.gpsLatRaw), statusGPSLongitudeCAN: s32(this.v.gpsLonRaw) };
+            this.at.gpsPos = Date.now();
+        }));
         // GPS: one record a second; the whole record goes to the debug log (field discovery)
-        this.gpsPoller.add(GPS, GPS_FIELD, this._tap('GPSData.' + GPS_FIELD, (rec) => {
+        this.gpsPoller.add(GPS, GPS_FIELD, this._tap('GPSData.' + GPS_FIELD, (ext) => {
             const t = Date.now();
+            const rec = this.posRec && t - this.at.gpsPos < 2500 ? Object.assign({}, ext, this.posRec) : ext;
             this.v.gpsSpeedRaw = num(find(rec, 'speedGPSCAN'));
             const q = find(rec, 'statusQualityPositionGPSCAN');
             this.v.gpsQualityRaw = q === undefined ? null : q;

@@ -42,7 +42,7 @@ const TAB_REC = 2, TAB_USB = 3;
 
 const COLUMNS = ['t_iso', 't_ms', 'lat', 'lon', 'gps_lat', 'gps_lon', 'gps_age_ms', 'heading_deg', 'speed_kmh', 'rpm',
     'coolant_c', 'oil_c', 'throttle_pct', 'brake_on', 'brake_pct', 'steer_deg', 'g_long', 'g_lat', 'yaw_dps', 'track_id', 'demo',
-    'gps_speed_raw', 'gps_quality_raw',       // GPSData's ground speed and fix quality, unscaled (scales unknown)
+    'gps_speed_raw', 'gps_quality_raw', 'gps_lat_raw', 'gps_lon_raw',       // GPSData's ground speed and fix quality, unscaled (scales unknown)
     'throttle_raw', 'throttle_virtual_raw', 'throttle_gradient_raw', 'steer_raw', 'steer_raw_nocrc'];   // unscaled, until their scalings are confirmed (inputs.js CALIBRATED)
 
 mgu.run({
@@ -159,6 +159,7 @@ mgu.run({
                     throttle_pct: d.throttle, brake_on: d.braking, brake_pct: b.pct, steer_deg: d.steer,
                     g_long: d.gLong, g_lat: d.gLat, yaw_dps: d.yaw, track_id: track ? track.id : '', demo: dm,
                     gps_speed_raw: dm ? null : inputs.v.gpsSpeedRaw, gps_quality_raw: dm ? null : inputs.v.gpsQualityRaw,
+                    gps_lat_raw: dm ? null : inputs.v.gpsLatRaw, gps_lon_raw: dm ? null : inputs.v.gpsLonRaw,
                     throttle_raw: dm ? null : inputs.v.throttleRaw, throttle_virtual_raw: dm ? null : inputs.v.throttleVirtRaw, throttle_gradient_raw: dm ? null : inputs.v.throttleGradRaw, steer_raw: dm ? null : inputs.v.steerRaw, steer_raw_nocrc: dm ? null : inputs.v.steerRawNc,
                 });
             }

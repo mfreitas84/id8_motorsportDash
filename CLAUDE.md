@@ -110,6 +110,12 @@ Glanceable while driving. Priorities for track engine survival:
     `{statusHeadingGPSCAN: 200, statusHeightGPSCAN: 65535, statusQualityPositionGPSCAN: 32, speedGPSCAN: 32768}`
     (parked: speed 32768 = 0, so offset 32768; heading / speed scales unknown). Next: other GPSData members in the
     unit's catalog (`/etc/oap/someip/someip-interfaces.json`), the navigation's position, or an external GPS.
+  - **Catalog (Diagnostics report, 2026-11-28):** type `GPSPositionCANWrapper` = `{statusGPSLongitudeCAN,
+    statusGPSLatitudeCAN}`, UInt32, default 2147483647 (= no fix); a name `GPSPositionCAN` exists, so GPSData most
+    likely has a `GPSPositionCAN` getter. trackdash 0.1.13 polls it (app.json; the unit's build drops it if
+    missing), wraps >= 2^31 to negative, and lets gps.js find the scale. Other candidates: an event (id 32769) with
+    `gNSSPositionDegreeOfLatitude / ...Longitude` (UInt32), `NavigationGPS1Wrapper` (Int32 lat / lon,
+    `statusLatitudeNavigation`). The next Diagnostics report lists the interfaces that carry them.
 - Confirm which SOME/IP getters actually return live values on the S58 (cardash CAL notes are guesses).
 
 ## Storage & USB (learned from oap-driverecorder-next 2.5.2)

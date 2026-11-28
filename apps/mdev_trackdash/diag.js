@@ -38,6 +38,55 @@ function catalogReport(paths) {
         n++;
     }
     if (!n) out.push('(none)');
+    out.push('', '== interfaces that carry a position');
+    interfacesReport(text).forEach((l) => out.push(l));
+    return out;
+}
+
+// Interfaces worth reading in full: GPSData, and any interface that uses one of these names or types
+// (report 2026-11-28: the lat / lon fields and types the catalog has).
+const NEEDLES = ['GPSPositionCAN', 'GPSPositionCANWrapper', 'NavigationGPS1Wrapper', 'NavigationGPS2Wrapper',
+    'gNSSPositionDegreeOfLatitude', 'RawGNSSPositionData', 'SatellitePositioning', 'PositioningCAN', 'GPSRohdatenWrapper',
+    'GPSRawDataWrapper', 'WgsCoordinate', 'Wgs84Coordinate3D', 'MapMatchedPosition', 'statusLatitudeNavigation'];
+const MAX_IFACES = 25, LINE = 600;
+
+/** One line per member of an interface: section, name, ids, the names / types of what it carries. */
+function describeMember(section, m) {
+    const parts = [];
+    ['fieldId', 'eventId', 'methodId', 'getterId', 'notifierId', 'setterId', 'eventgroups'].forEach((k) => { if (m[k] !== undefined) parts.push(k + '=' + JSON.stringify(m[k])); });
+    Object.keys(m).forEach((k) => {
+        if (!Array.isArray(m[k]) || !m[k].length || typeof m[k][0] !== 'object') return;
+        parts.push(k + ': ' + m[k].map((x) => (x.name || '?') + (x.dataRef ? ':' + String(x.dataRef).split('.').pop() : '')).join(', '));
+    });
+    if (m.dataRef) parts.push('type ' + m.dataRef);
+    return ('  ' + section + ' ' + (m.name || '?') + '  ' + parts.join('  ')).slice(0, LINE);
+}
+
+function interfacesReport(text) {
+    let db;
+    try { db = JSON.parse(text); } catch (e) { return ['(catalog is not JSON: ' + e.message + ')']; }
+    const ifs = db && db.interfaces;
+    if (!ifs || typeof ifs !== 'object') return ['(no "interfaces" in the catalog; top keys: ' + Object.keys(db || {}).join(', ') + ')'];
+    const out = [];
+    const hits = Object.keys(ifs).filter((name) => {
+        if (/\.GPSData$/.test(name)) return true;
+        const s = JSON.stringify(ifs[name]);
+        return NEEDLES.some((nd) => s.indexOf('"' + nd + '"') >= 0 || s.indexOf('.' + nd + '"') >= 0);
+    }).sort();
+    out.push(hits.length + ' interface(s)' + (hits.length > MAX_IFACES ? ', the first ' + MAX_IFACES + ' shown' : ''));
+    hits.slice(0, MAX_IFACES).forEach((name) => {
+        const def = ifs[name];
+        out.push('', name + (def.version !== undefined ? '  version ' + JSON.stringify(def.version) : ''));
+        Object.keys(def).forEach((sec) => {
+            const v = def[sec];
+            if (Array.isArray(v)) v.forEach((m) => { if (m && typeof m === 'object') out.push(describeMember(sec, m)); });
+            else if (v && typeof v === 'object') Object.keys(v).forEach((k) => {
+                const m = v[k];
+                if (m && typeof m === 'object' && !Array.isArray(m)) out.push(describeMember(sec, Object.assign({ name: k }, m)));
+            });
+        });
+    });
+    if (db.instanceIDs) hits.slice(0, MAX_IFACES).forEach((name) => { if (db.instanceIDs[name]) out.push('instances ' + name + ' ' + JSON.stringify(db.instanceIDs[name]).slice(0, 300)); });
     return out;
 }
 

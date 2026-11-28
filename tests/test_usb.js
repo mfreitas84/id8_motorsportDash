@@ -207,7 +207,12 @@ test('diag.js report: catalog names + excerpts, raw values, mounts; a missing ca
     const diag = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'diag.js'));
     const dir = tmp(), cat = path.join(dir, 'cat.json'), mounts = path.join(dir, 'mounts');
     fs.writeFileSync(cat, JSON.stringify({ services: [{ name: 'GPSData', events: [{ name: 'GPSPositionExtendedCAN' }] },
-        { name: 'Navigation', fields: [{ name: 'currentPositionLatitude' }, { name: 'currentPositionLongitude' }] }] }, null, 2));
+        { name: 'Navigation', fields: [{ name: 'currentPositionLatitude' }, { name: 'currentPositionLongitude' }] }],
+    interfaces: {
+        'de.bmw.infotainment.GPSData': { version: 3, fields: [{ name: 'GPSPositionCAN', getterId: 7, dataRef: 'de.bmw.x.GPSPositionCANWrapper' }] },
+        'de.bmw.gnss.Raw': { events: [{ name: 'RawGNSS', eventId: 32769, outputs: [{ name: 'gNSSPositionDegreeOfLatitude', dataRef: 'UInt32' }] }] },
+        'de.bmw.other.Seat': { fields: [{ name: 'SeatPosition' }] },
+    } }, null, 2));
     fs.writeFileSync(mounts, OTHER + STICK);
     const text = diag.report({ app: 'mdev_trackdash', version: '9.9.9', sources: { poller: 'car' },
         lastRaw: { 'Pedal.x': { actualValueAngleAcceleratorPedal: 250 } }, usb: { present: true } }, { catalogs: [path.join(dir, 'nope.json'), cat], mounts });
@@ -218,6 +223,10 @@ test('diag.js report: catalog names + excerpts, raw values, mounts; a missing ca
     assert.ok(/Pedal\.x \{"actualValueAngleAcceleratorPedal":250\}/.test(text));
     assert.ok(/mount: \/dev\/sda1 \/media\/3A49-FA6D vfat/.test(text));
     assert.ok(/mdev_trackdash 9\.9\.9/.test(text));
+    assert.ok(/2 interface\(s\)/.test(text), 'GPSData + the GNSS one, not the seat');
+    assert.ok(/de\.bmw\.infotainment\.GPSData  version 3\n  fields GPSPositionCAN  getterId=7  type de\.bmw\.x\.GPSPositionCANWrapper/.test(text), text);
+    assert.ok(/events RawGNSS  eventId=32769  outputs: gNSSPositionDegreeOfLatitude:UInt32/.test(text));
+    assert.ok(!/de\.bmw\.other\.Seat/.test(text.split('== interfaces that carry a position')[1]));
 });
 
 test('component.json: files and unit are in the folder, script mode 0755', () => {
