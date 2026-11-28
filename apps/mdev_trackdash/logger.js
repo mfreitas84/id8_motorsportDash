@@ -3,8 +3,8 @@
  * logger.js - one CSV file per recording session, in the app's data folder.
  *
  * Where: <dataDir>/logs/<YYYYMMDD-HHMMSS>.csv. The data folder is the app's own and always writable;
- * a USB stick is NOT (the car mounts sticks read-only), so copying to a stick is a separate, parked-only
- * step (usb.js).
+ * a USB stick is NOT (the car mounts sticks read-only), so copying to a stick is a separate step
+ * (usb.js, Save USB).
  *
  * How: rows are buffered in memory and appended to the file once a second, so a power cut loses at
  * most about a second. stop() writes what is left. Only the newest KEEP sessions are kept.

@@ -16,7 +16,7 @@
  *
  * Logging: REC LOG starts a new CSV in the app's data folder (logger.js), 10 rows a second, GPS
  * included; it keeps recording while the screen is hidden. SAVE USB copies the newest log to a stick:
- * only with a stick present AND the car parked (usb.js; the helper that makes it possible comes next).
+ * any time a stick is present (usb.js + the mdev USB helper; the stick is writable only while copying).
  *
  * Polling (inputs.js) runs while the screen is shown or a log is recording, and stops otherwise.
  * Values: inputs.js (car) or demo.js (PC / no answer) -> position.js (smooth dot between GPS fixes).
@@ -76,9 +76,6 @@ mgu.run({
         };
         const store = () => (demoWas ? demoStore : realStore);
 
-        // ---- "parked" for Save USB: the same rule as the UDS gate in CLAUDE.md --------------------
-        const fresh = (k) => inputs.at[k] && Date.now() - inputs.at[k] < 2000;
-        const parked = () => !demoWas && fresh('speed') && fresh('rpm') && inputs.v.speed < 1 && inputs.v.rpm < 50;
 
         // ---- actions (header tabs, HMI bar buttons and page buttons all land here) -------------------
         const act = {
@@ -91,7 +88,6 @@ mgu.run({
             saveUsb: () => {
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
-                if (!parked()) return toast('Save USB: only while parked (engine off, standing still)');
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
                 const skip = logger.current();                     // still recording
                 return usb.save(logger.dir, skip)
@@ -204,7 +200,6 @@ mgu.run({
             const toUsb = () => {
                 const u = usb.status();
                 if (!u.present) { diagMsg = 'USB: ' + (u.why || 'no USB stick'); return null; }
-                if (!parked()) { diagMsg = 'USB: only while parked (engine off, standing still)'; return null; }
                 const name = 'diag-' + new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '.txt';
                 diagMsg = 'Writing ' + name + '...';
                 return usb.saveText(name, diagText()).then((r) => { diagMsg = 'Saved ' + r.dst; }, (e) => { diagMsg = 'USB: ' + e.message; });
@@ -222,7 +217,7 @@ mgu.run({
                     heading: 'Read-only report for the developer',
                     subtitle: 'catalog GPS names, raw car values, versions, USB state',
                     color: '#1c69d4',
-                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Parked', parked() ? 'yes' : 'no'], ['Records seen', String(Object.keys(lastRaw).length)]]; },
+                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]; },
                     note: () => diagMsg || 'Saved as M2_logs/diag-<time>.txt on the stick. Runs nothing, changes nothing.',
                     actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'To log', run: toLog }],
                 }); },

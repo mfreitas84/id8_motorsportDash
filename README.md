@@ -7,7 +7,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 | App | What | State |
 |---|---|---|
 | [`mdev_quickstart`](apps/mdev_quickstart) | Plumbing check: live rpm, coolant, oil temperature and speed (polled SOME/IP getters), plus one gated OBD read (intake air temperature from the DME) | v0.1.0, to verify on the car |
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed, throttle / brake / steering bars, CSV session log with GPS; Save USB (parked only) | v0.1.0. **GPS position source still to find** (see below) |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed, throttle / brake / steering bars, CSV session log with GPS; Save USB | v0.1.0. **GPS position source still to find** (see below) |
 
 The project brief (hardware, data paths, safety rule, roadmap) is [CLAUDE.md](CLAUDE.md).
 
@@ -169,7 +169,7 @@ SAVE USB copies both kinds; upload them on the analyser's page ("Upload zip / CS
 **Settings > Diagnostics** (no SSH needed): a fixed, read-only report. It holds every GPS / latitude /
 longitude / position name in the car's SOME/IP catalog with short excerpts, the last raw value of each car
 record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `M2_logs/diag-<time>.txt`
-(parked only); **To log** puts it in the app log (and the QR debug log with Logging = Debug). It runs
+; **To log** puts it in the app log (and the QR debug log with Logging = Debug). It runs
 nothing from outside the app. The USB helper (0.1.1) keeps a readable copy of the catalog in
 `/dev/shm/mdev-usb/` for this, since the app's own user may not read `/etc/oap`.
 
@@ -187,7 +187,7 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   It makes the stick writable **only while Track Dash asks** (a time stamp in `/dev/shm/mdev-usb/request`,
   rewritten every second while copying), then `sync` and read-only again about 10 s later. It touches only
   FAT / exFAT mounts directly under `/media`, and only a stick it made writable itself.
-- SAVE USB works only when parked (standing still, engine off). It copies every session CSV to
+- SAVE USB works any time a stick is in (no parked rule: restarting the car to copy didn't help). It copies every session CSV to
   `<stick>/M2_logs/` (a file already there with the same size is skipped; the one still recording is left out).
 - Without the tool the button says "install mdev USB helper from the Store".
 

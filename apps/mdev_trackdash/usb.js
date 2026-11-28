@@ -11,7 +11,7 @@
  * The stick's FAT permissions are open (fmask 0000), so once it is read-write the app writes to it
  * as its own user. save() keeps the request fresh, waits for rw, copies, flushes, lets go.
  *
- * The rule for the button stays in main.js: a stick present AND the car parked.
+ * Any time a stick is present (no parked rule since 0.1.16: the stick is writable for a few seconds per copy).
  */
 const fs = require('fs');
 const path = require('path');

@@ -154,8 +154,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - Track line: **record once, reuse** — saved line when GPS detects a known track, live trail otherwise,
   "Save lap as track" after one closed lap. Tracks in `data/tracks.json`, CanBusTrackAnalyser format + `line`.
 - Header menu: Dash · Tracks · Rec log · Save USB. Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
-- Save USB: stick present AND parked (speed < 1, rpm < 50, fresh). Root helper = Store tool `tools/mdev-usb`
-  (own code, not usb-rw.sh): rw only while `/dev/shm/mdev-usb/request` is fresh; the parked rule is in the app.
+- Save USB: any time a stick is present (parked rule dropped 0.1.16 at the user's request: it only made them
+  restart the car; the stick is rw just for the seconds a copy takes). Root helper = Store tool `tools/mdev-usb`
+  (own code, not usb-rw.sh): rw only while `/dev/shm/mdev-usb/request` is fresh.
 - GPS from `GPSData.GPSPositionExtendedCAN` at 1 Hz (`gps.js`, see Open questions). Open: whether it has
   lat/lon (debug log from the car), brake intensity (car gives only on/off:
   DSC `StabilizationManagement.statusBrakingDriver`; bar uses deceleration), whether pedal / steering
