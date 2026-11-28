@@ -3,6 +3,9 @@
 Portable project brief. Drop at repo root. Any Claude Code session (or a human) should be
 able to start cold from this.
 
+Notes layer (decodes, workflows, gotchas, incidents, ideas): the owner's Obsidian vault,
+`Projects/iDrive8/` (hub "iDrive 8 Apps"). This repo stays the source of truth for code and facts.
+
 ## Hardware & platform
 - Car: BMW **G87 M2**. Head unit: **MGU iDrive 8, BDC3** variant.
 - Already rooted with `cauliflowermossgrape/idrive7-8-ssh-root` (`--arch id8-bdc3`,
