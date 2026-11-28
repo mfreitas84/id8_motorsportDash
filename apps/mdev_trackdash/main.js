@@ -30,6 +30,7 @@ const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
 const { SessionLogger } = require('./logger');
 const { UsbBridge } = require('./usb');
+const diag = require('./diag');
 const { Demo } = require('./demo');
 const { Debug } = require('./debug');
 
@@ -52,7 +53,8 @@ mgu.run({
         log.info('trackdash: start');
 
         const inputs = new Inputs(ctx);
-        inputs.onRaw = (name, v) => dbg.raw(name, v);         // raw car values, once a second, in Debug
+        const lastRaw = {};                                    // the newest raw value of each record (Diagnostics)
+        inputs.onRaw = (name, v) => { lastRaw[name] = v; dbg.raw(name, v); };   // raw car values, once a second, in Debug
         await inputs.init();
         const demo = new Demo();
         const pos = new Position();
@@ -170,7 +172,7 @@ mgu.run({
             const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
             G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
-                [dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);
+                [ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner
 
             const src = inputs.status(now), b = brake(d, dm);
             const m = {
@@ -187,6 +189,42 @@ mgu.run({
             return ctx.ui.image('MAIN_GFX', cv);
         });
 
+        // ---- Settings > Diagnostics: a read-only report to the USB stick (diag.js) -------------------
+        let diagMsg = '';
+        const diagText = () => diag.report({ app: ctx.spec && ctx.spec.id, version: ctx.spec && ctx.spec.version,
+            sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null });
+        const diagRow = () => {
+            if (!ctx.settingsRow) return;
+            let cardSheet;
+            try { cardSheet = require('./kit/sheet').cardSheet; } catch (e) { return; }
+            const toUsb = () => {
+                const u = usb.status();
+                if (!u.present) { diagMsg = 'USB: ' + (u.why || 'no USB stick'); return null; }
+                if (!parked()) { diagMsg = 'USB: only while parked (engine off, standing still)'; return null; }
+                const name = 'diag-' + new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '.txt';
+                diagMsg = 'Writing ' + name + '...';
+                return usb.saveText(name, diagText()).then((r) => { diagMsg = 'Saved ' + r.dst; }, (e) => { diagMsg = 'USB: ' + e.message; });
+            };
+            const toLog = () => {
+                diagText().split('\n').forEach((l) => { if (l) log.info('diag ' + l); });
+                diagMsg = 'Written to the app log' + (dbg.on ? ' and the debug log (Debug log (QR))' : ' (Logging = Debug puts it in the QR log too)');
+                return null;
+            };
+            ctx.settingsRow({
+                label: 'Diagnostics',
+                value: () => { const u = usb.status(); return u.present ? 'stick ' + u.label : u.why; },
+                open: () => { diagMsg = ''; return cardSheet({
+                    title: 'Diagnostics',
+                    heading: 'Read-only report for the developer',
+                    subtitle: 'catalog GPS names, raw car values, versions, USB state',
+                    color: '#1c69d4',
+                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Parked', parked() ? 'yes' : 'no'], ['Records seen', String(Object.keys(lastRaw).length)]]; },
+                    note: () => diagMsg || 'Saved as M2_logs/diag-<time>.txt on the stick. Runs nothing, changes nothing.',
+                    actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'To log', run: toLog }],
+                }); },
+            });
+        };
+
         // ---- debug log: how things stand at start, then counters every 5 s ----------------------------
         dbg.startup({ sources: inputs.sources(), tracks: realStore.tracks.map((x) => x.id), dataDir: ctx.dataDir });
         dbg.stats(() => {
@@ -202,6 +240,7 @@ mgu.run({
             };
         });
         dbg.settingsRow();
+        diagRow();
         log.info('trackdash: ready');
     },
 });

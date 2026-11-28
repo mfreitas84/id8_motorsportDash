@@ -48,6 +48,17 @@ async function copyPlain(from, to) {
     }
 }
 
+async function writePlain(to, data) {
+    const fd = await call(fs.open, to, 'w');
+    try {
+        let off = 0;
+        while (off < data.length) off += await call(fs.write, fd, data, off, data.length - off, null);
+        await call(fs.fsync, fd);
+    } finally {
+        await call(fs.close, fd).catch(() => {});
+    }
+}
+
 class UsbBridge {
     constructor(log, opts) {
         const o = opts || {};
@@ -103,13 +114,7 @@ class UsbBridge {
         const bytes = names.reduce((a, n) => a + fs.statSync(path.join(dir, n)).size, 0);
         if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));
 
-        this.busy = true;
-        this._ask();
-        const keep = setInterval(() => this._ask(), this.tick);
-        const done = () => { clearInterval(keep); this._letGo(); this.busy = false; };
-        return this._waitRw().then(async (s) => {
-            const dst = path.join(s.mount, FOLDER);
-            if (!fs.existsSync(dst)) fs.mkdirSync(dst);
+        return this._withRw(async (dst) => {
             let copied = 0;
             for (const n of names) {
                 const from = path.join(dir, n), to = path.join(dst, n);
@@ -119,10 +124,32 @@ class UsbBridge {
                 await copyPlain(from, to);
                 copied++;
             }
-            done();
             this.log.info('usb: ' + copied + ' of ' + names.length + ' logs copied to ' + dst);
-            return { copied, total: names.length, dst: (s.label || 'USB') + '/' + FOLDER };
-        }, (e) => { done(); throw e; }).catch((e) => { if (this.busy) done(); throw e; });
+            return { copied, total: names.length };
+        });
+    }
+
+    /** Writes one text file (the diagnostics report) to <stick>/M2_logs/name. Resolves { dst }. */
+    saveText(name, text) {
+        const u = this.status();
+        if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
+        return this._withRw((dst) => writePlain(path.join(dst, name), Buffer.from(text, 'utf8')).then(() => {
+            this.log.info('usb: wrote ' + name + ' to ' + dst);
+            return {};
+        })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
+    }
+
+    /** Ask the helper for read-write, run fn(<stick>/M2_logs), let go. Resolves fn's result + { dst }. */
+    _withRw(fn) {
+        this.busy = true;
+        this._ask();
+        const keep = setInterval(() => this._ask(), this.tick);
+        const done = () => { clearInterval(keep); this._letGo(); this.busy = false; };
+        return this._waitRw().then((s) => {
+            const dst = path.join(s.mount, FOLDER);
+            if (!fs.existsSync(dst)) fs.mkdirSync(dst);
+            return Promise.resolve(fn(dst)).then((r) => { done(); return Object.assign(r || {}, { dst: (s.label || 'USB') + '/' + FOLDER }); });
+        }).catch((e) => { if (this.busy) done(); throw e; });
     }
 }
 

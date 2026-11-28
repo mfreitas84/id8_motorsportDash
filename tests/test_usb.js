@@ -38,7 +38,8 @@ function helperOnce(dir, mounts, request) {
     if (request === null) { try { fs.unlinkSync(path.join(shm, 'request')); } catch (e) { /* */ } }
     else if (request !== undefined) { fs.mkdirSync(shm, { recursive: true }); fs.writeFileSync(path.join(shm, 'request'), String(request)); }
     execFileSync('sh', [fwd(HELPER)], { env: Object.assign({}, process.env, {
-        MDEV_USB_DIR: fwd(shm), MDEV_USB_MOUNTS: fwd(mf), MDEV_USB_MOUNT: 'sh ' + fwd(path.join(dir, 'mount.sh')), MDEV_USB_ONCE: '1' }) });
+        MDEV_USB_DIR: fwd(shm), MDEV_USB_MOUNTS: fwd(mf), MDEV_USB_MOUNT: 'sh ' + fwd(path.join(dir, 'mount.sh')), MDEV_USB_ONCE: '1',
+        MDEV_USB_CATALOG: fwd(path.join(dir, 'catalog.json')) }) });
     let c = '';
     try { c = fs.readFileSync(calls, 'utf8'); fs.unlinkSync(calls); } catch (e) { /* none */ }
     return { status: JSON.parse(fs.readFileSync(path.join(shm, 'status'), 'utf8')), calls: c.trim(), opened: fs.existsSync(path.join(shm, '.opened')) };
@@ -89,6 +90,13 @@ if (haveSh) {
         r = helperOnce(tmp(), '/dev/sda1 /media/x ext4 ro 0 0\n/dev/sdb1 /media/a/b vfat ro 0 0\n', nowS());
         assert.strictEqual(r.status.mount, null);
         assert.strictEqual(r.calls, '');
+    });
+
+    test('helper: copies the SOME/IP catalog to its folder for Diagnostics', () => {
+        const dir = tmp();
+        fs.writeFileSync(path.join(dir, 'catalog.json'), '{"x":"GPSPositionExtendedCAN"}');
+        helperOnce(dir, STICK);
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'shm', 'someip-interfaces.json'), 'utf8'), '{"x":"GPSPositionExtendedCAN"}');
     });
 
     test('helper: no stick -> mount null; a label with a space', () => {
@@ -181,6 +189,35 @@ test('usb.js save: refuses with no logs, or a full stick', async () => {
     fs.writeFileSync(path.join(logs, 'a.csv'), 'x');
     await assert.rejects(u.save(logs), /full/);
     assert.ok(!fs.existsSync(path.join(shm, 'request')));
+});
+
+test('usb.js saveText: the diagnostics file lands in M2_logs, request let go', async () => {
+    const dir = tmp(), shm = path.join(dir, 'shm'), stick = path.join(dir, 'stick');
+    fs.mkdirSync(stick);
+    const stop = fakeHelper(shm, stick);
+    try {
+        const r = await new UsbBridge(log, { shm, tick: 50 }).saveText('diag-x.txt', 'hello\nworld\n');
+        assert.strictEqual(r.dst, 'STICK/' + FOLDER + '/diag-x.txt');
+        assert.strictEqual(fs.readFileSync(path.join(stick, FOLDER, 'diag-x.txt'), 'utf8'), 'hello\nworld\n');
+        assert.ok(!fs.existsSync(path.join(shm, 'request')));
+    } finally { stop(); }
+});
+
+test('diag.js report: catalog names + excerpts, raw values, mounts; a missing catalog is said', () => {
+    const diag = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'diag.js'));
+    const dir = tmp(), cat = path.join(dir, 'cat.json'), mounts = path.join(dir, 'mounts');
+    fs.writeFileSync(cat, JSON.stringify({ services: [{ name: 'GPSData', events: [{ name: 'GPSPositionExtendedCAN' }] },
+        { name: 'Navigation', fields: [{ name: 'currentPositionLatitude' }, { name: 'currentPositionLongitude' }] }] }, null, 2));
+    fs.writeFileSync(mounts, OTHER + STICK);
+    const text = diag.report({ app: 'mdev_trackdash', version: '9.9.9', sources: { poller: 'car' },
+        lastRaw: { 'Pedal.x': { actualValueAngleAcceleratorPedal: 250 } }, usb: { present: true } }, { catalogs: [path.join(dir, 'nope.json'), cat], mounts });
+    assert.ok(/nope\.json: ENOENT/.test(text), 'missing catalog said');
+    assert.ok(/"GPSData"/.test(text) && /"GPSPositionExtendedCAN"/.test(text));
+    assert.ok(/"currentPositionLatitude"/.test(text) && /"currentPositionLongitude"/.test(text));
+    assert.ok(/excerpts[\s\S]*Navigation/.test(text), 'excerpt shows the service around the name');
+    assert.ok(/Pedal\.x \{"actualValueAngleAcceleratorPedal":250\}/.test(text));
+    assert.ok(/mount: \/dev\/sda1 \/media\/3A49-FA6D vfat/.test(text));
+    assert.ok(/mdev_trackdash 9\.9\.9/.test(text));
 });
 
 test('component.json: files and unit are in the folder, script mode 0755', () => {

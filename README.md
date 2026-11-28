@@ -152,6 +152,15 @@ lock; the NoCRC message carries it as is, the CRC message with its two bytes swa
 x 0.025 % (0 released, 4000 floored: raw 250); it only
 moves with the engine running. The CSV logs `throttle_raw`, `steer_raw` and `steer_raw_nocrc`.
 
+**Settings > Diagnostics** (no SSH needed): a fixed, read-only report. It holds every GPS / latitude /
+longitude / position name in the car's SOME/IP catalog with short excerpts, the last raw value of each car
+record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `M2_logs/diag-<time>.txt`
+(parked only); **To log** puts it in the app log (and the QR debug log with Logging = Debug). It runs
+nothing from outside the app. The USB helper (0.1.1) keeps a readable copy of the catalog in
+`/dev/shm/mdev-usb/` for this, since the app's own user may not read `/etc/oap`.
+
+The app version shows in the header's top right corner.
+
 **Wide screen:** on iDrive 8 the dash also uses the screen's sides (the kit's page is narrower than the screen).
 
 **Save USB** (needs the Store tool **mdev USB helper**, from this same source):
