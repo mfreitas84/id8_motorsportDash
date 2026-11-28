@@ -139,7 +139,7 @@ unit makes GPS distance match the distance the wheels travelled. The map shows w
 |---|---|
 | *No GPS on this unit* | The GPSData service is missing |
 | *Waiting for GPS* | No record or no fix yet |
-| *The car's GPS record has no position* | What the G87 sends: `GPSPositionExtendedCAN` holds only heading, height, fix quality and ground speed, no latitude / longitude. The map needs another source (see CLAUDE.md, Open questions) |
+| *The car's GPS record has no position* | Neither GPS record has latitude / longitude (not the case on the G87 since 0.1.17: `GPSPositionCAN` has them) |
 | *GPS: learning its units* | Drive a few hundred metres |
 
 The raw ground speed and fix quality are logged as `gps_speed_raw` and `gps_quality_raw` (their scales
