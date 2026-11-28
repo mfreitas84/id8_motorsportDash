@@ -161,6 +161,10 @@ nothing from outside the app. The USB helper (0.1.1) keeps a readable copy of th
 
 The app version shows in the header's top right corner.
 
+**G meter** (Dash, right of Speed): the dot is each 10 Hz reading as it comes (no smoothing), with a fading
+trail of the last second; rings at 0.5 / 1.0 / 1.5 g, combined g top right. Braking moves the dot up,
+accelerating down; the lateral side follows the car's sign (to confirm on a drive).
+
 **Wide screen:** on iDrive 8 the dash also uses the screen's sides (the kit's page is narrower than the screen).
 
 **Save USB** (needs the Store tool **mdev USB helper**, from this same source):

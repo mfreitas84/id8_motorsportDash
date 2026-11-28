@@ -151,14 +151,16 @@ function dash(cv, t, m) {
     const mapW = Math.round(W * 0.42);
     drawMap(cv, t, { x: sp.x0, y: top, w: mapW, h: bottom - top }, m);
 
-    const x0 = sp.x0 + mapW + gap, rw = sp.x1 - x0, w = (rw - 2 * gap) / 3, h = 210;
-    const size = Math.round(Math.max(96, Math.min(124, w * 0.33)));
+    // coolant / oil / speed, then the G meter (a square-ish box of the tiles' height) at the right
+    const x0 = sp.x0 + mapW + gap, rw = sp.x1 - x0, h = 210, gw = h + 30, w = (rw - 3 * gap - gw) / 3;
+    const size = Math.round(Math.max(80, Math.min(124, w * 0.33)));
     const d = m.d, s = m.settings, raw = m.raw || {};
     const cz = [{ from: s.coolWarn, to: 999, color: 'warn' }, { from: s.coolWarn + 8, to: 999, color: 'crit' }];
     const oz = [{ from: s.oilWarn, to: 999, color: 'warn' }, { from: s.oilWarn + 10, to: 999, color: 'crit' }];
     G.stat(cv, t, x0, top, w, h, { label: 'Coolant', value: d.coolant, unit: '°C', size, zones: cz });
     G.stat(cv, t, x0 + w + gap, top, w, h, { label: 'Oil', value: d.oil, unit: '°C', size, zones: oz });
     G.stat(cv, t, x0 + 2 * (w + gap), top, w, h, { label: 'Speed', value: d.speed, unit: 'km/h', size });
+    gMeter(cv, t, x0 + 3 * (w + gap), top, gw, h, d.gLat, d.gLong);
 
     const py = top + h + 14, ph = bottom - py;
     const p = G.panel(cv, t, x0, py, rw, ph, 'Driver');
@@ -167,9 +169,34 @@ function dash(cv, t, m) {
     pctBar(cv, t, bx, by, bw, bh, 'THROTTLE', d.throttle, GREEN, thrNote, raw.throttle);
     pctBar(cv, t, bx + bw + 24, by, bw, bh, 'BRAKE', m.brakePct, RED, m.brakeNote);
     steerBar(cv, t, bx + 2 * (bw + 24), by, bw, bh, d.steer, s.steerRange, raw.steer);
-    const g = (v) => (G.isNum(v) ? (v >= 0 ? '+' : '') + v.toFixed(2) : '--');
-    cv.text('g long ' + g(d.gLong) + '    g lat ' + g(d.gLat), bx, by + bh + 44, W > 1700 ? 28 : 22, t.dim);
 }
+
+/**
+ * G meter: the dot is the reading of this frame (10 Hz, as polled; no smoothing), a short fading trail
+ * behind it (the last second). Rings at 0.5 / 1.0 / 1.5 g. The dot shows the force the driver feels:
+ * braking up, accelerating down (gLong + = accelerating), lateral as gLat comes (sign to confirm on a drive).
+ */
+const G_MAX = 1.5, TRAIL = 10;
+const gTrail = [];
+function gMeter(cv, t, x, y, w, h, gLat, gLong) {
+    const p = G.panel(cv, t, x, y, w, h, 'G');
+    const r = Math.min(p.w - 24, p.h - 52) / 2, cx = p.x + p.w / 2, cy = p.y + 40 + (p.h - 40) / 2, k = r / G_MAX;
+    const faint = G.withAlpha(t.dim, 0.35);
+    [0.5, 1.0, 1.5].forEach((g) => cv.arc(cx, cy, g * k - 1, g * k + 1, 0, 360, g === 1.0 ? G.withAlpha(t.dim, 0.6) : faint));
+    cv.line(cx - r, cy, cx + r, cy, 1, faint);
+    cv.line(cx, cy - r, cx, cy + r, 1, faint);
+    const ok = G.isNum(gLat) && G.isNum(gLong);
+    if (ok) gTrail.push([gLat, gLong]); else gTrail.length = 0;
+    while (gTrail.length > TRAIL) gTrail.shift();
+    const pt = (v) => [cx + clampG(v[0]) * k, cy + clampG(v[1]) * k];
+    gTrail.slice(0, -1).forEach((v, i) => { const q = pt(v); cv.circle(q[0], q[1], 4, G.withAlpha(t.accent, 0.15 + 0.5 * i / TRAIL)); });
+    if (ok) {
+        const q = pt([gLat, gLong]);
+        cv.circle(q[0], q[1], 11, t.accent);
+        cv.text(Math.hypot(gLat, gLong).toFixed(2), p.x + p.w - 14, p.y + 30, 22, t.text, { align: 'right' });
+    } else cv.text('--', cx, cy + 8, 24, t.dim, { align: 'center' });
+}
+const clampG = (v) => Math.max(-G_MAX, Math.min(G_MAX, v));
 
 function tracks(cv, t, m, act) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6;
