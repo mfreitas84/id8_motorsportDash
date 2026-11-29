@@ -36,7 +36,9 @@ function newest(dir) {
     for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f), s = fs.statSync(p); m = Math.max(m, s.isDirectory() ? newest(p) : s.mtimeMs); }
     return m;
 }
-const state = { current: apps().includes(saved.current) ? saved.current : newestApp(), status: {} };   // status[view/app] = {busy, error, queued}
+// at start: the app with the newest file (catches edits made while the server was stopped); the saved one on a tie
+const startApp = () => { const n = newestApp(); return apps().includes(saved.current) && newest(path.join(ROOT, 'apps', saved.current)) >= newest(path.join(ROOT, 'apps', n)) ? saved.current : n; };
+const state = { current: startApp(), status: {} };   // status[view/app] = {busy, error, queued}
 const saveState = () => fs.writeFileSync(STATE_FILE, JSON.stringify({ current: state.current }));
 const key = (view, app) => view + '/' + app;
 const outDir = (view, app) => path.join(LIVE, view, app);
@@ -187,8 +189,15 @@ const server = http.createServer((req, res) => {
 });
 server.listen(PORT, '127.0.0.1', () => {
     log('preview server: http://localhost:' + PORT + '/   current app: ' + state.current);
-    request('wip', state.current);
-    request('deployed', state.current);
+    saveState();
+    // render at start only what is out of date: WIP older than the app's newest file or another commit,
+    // Deployed rendered from another origin/main
+    const a = state.current, meta = (v) => readJson(path.join(outDir(v, a), 'meta.json'), null);
+    const w = meta('wip'), d = meta('deployed');
+    if (!w || w.renderedAt < newest(path.join(ROOT, 'apps', a)) || w.commit !== git('rev-parse', '--short', 'HEAD')) request('wip', a);
+    else log('wip/' + a + ' is current, not re-rendered');
+    if (!d || d.commit !== git('rev-parse', '--short', 'origin/main')) request('deployed', a);
+    else log('deployed/' + a + ' is current, not re-rendered');
 });
 
 // ---- the page ----------------------------------------------------------------------------------
