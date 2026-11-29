@@ -43,6 +43,12 @@ python kit/tools/build.py mdev_trackdash --preview-only          # -> dist/mdev_
 node kit/tools/preview.js dist/mdev_trackdash preview wait=20 render --set demo=on   # -> preview/*.png (demo data)
 ```
 
+**Live preview page:** `node tools/preview_server.js` → <http://localhost:8091/> (also in Launchpad as
+"iDrive 8 Preview"). It shows every header page plus Settings of the app last changed under `apps/`, and
+re-renders about 2 s after a change (~30 s a render; the page updates by itself). **WIP** = the working tree,
+**Deployed** = `origin/main` (what the car gets), re-rendered when it moves; the badge says WIP while anything is
+uncommitted or unpushed. Output in `preview/live/`. Localhost only.
+
 Live emulator in the browser (the car's own draw engine as WebAssembly, demo drive or manual sliders):
 
 ```sh
