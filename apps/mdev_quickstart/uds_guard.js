@@ -24,10 +24,32 @@
  *   guard.speed(kmh); guard.rpm(rpm);                  // feed it from the poller
  *   const v = guard.check(0x01, [0x0F]);               // { ok: true, cls: 'read' }
  *   if (!v.ok) log.warn(v.why);                        // and don't send
+ *
+ * THE ONE EXCEPTION (decided by Miguel 2026-11-29, for apps/mdev_flap; CLAUDE.md SAFETY RULE):
+ * the exhaust flap commands below may go at ANY speed, because changing the flap while driving is the whole
+ * point and the flap is a noise actuator, not braking / steering / emissions. Only these exact byte strings,
+ * only to the DME (0x12), only when the caller names the target: check(0x2F, data, 0x12). Every other 0x2F
+ * (and every other write) stays parked-only; 0x34-0x3D stay blocked.
+ *   MHD vendor job     2F 02 01 open · 2F 02 02 close · 2F 02 00 back to the tune
+ *   BMW GER_EL_AGK     2F 611E 03 0333 open (10 %) · 2F 611E 03 1CCD close (90 %) · 2F 611E 00 back to the DME
+ *   BMW EL_AGK         2F 60FD 03 03E8 open (10 %) · 2F 60FD 03 2328 close (90 %) · 2F 60FD 00 back to the DME
  */
 
 const READ_SERVICES = [0x01, 0x02, 0x03, 0x06, 0x07, 0x09, 0x0A, 0x19, 0x22, 0x3E];
 const BLOCKED_SERVICES = [0x34, 0x35, 0x36, 0x37, 0x38, 0x3D];
+const DME = 0x12;
+// the exhaust flap commands allowed at any speed (data = the bytes after 0x2F), see the top of this file
+const FLAP_COMMANDS = Object.freeze({
+    mhd: { open: [0x02, 0x01], close: [0x02, 0x02], oem: [0x02, 0x00] },
+    regulated: { open: [0x61, 0x1E, 0x03, 0x03, 0x33], close: [0x61, 0x1E, 0x03, 0x1C, 0xCD], oem: [0x61, 0x1E, 0x00] },
+    plain: { open: [0x60, 0xFD, 0x03, 0x03, 0xE8], close: [0x60, 0xFD, 0x03, 0x23, 0x28], oem: [0x60, 0xFD, 0x00] },
+});
+const same = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
+/** true only for 0x2F to the DME with one of the exact FLAP_COMMANDS. */
+function isFlapCommand(target, sid, data) {
+    if (target !== DME || sid !== 0x2F) return false;
+    return Object.keys(FLAP_COMMANDS).some((k) => Object.keys(FLAP_COMMANDS[k]).some((c) => same(data, FLAP_COMMANDS[k][c])));
+}
 const SESSION_CONTROL = 0x10;
 const DEFAULT_SESSION = 0x01;
 
@@ -58,14 +80,15 @@ class UdsGuard {
     }
 
     /** { ok, cls, why } for one request. Call it right before sending, every time. */
-    check(sid, data) {
+    check(sid, data, target) {
         if (!Number.isInteger(sid) || sid < 0 || sid > 0xFF) return { ok: false, cls: 'blocked', why: 'bad service id' };
         const cls = classify(sid, data);
         const name = '0x' + sid.toString(16).toUpperCase().padStart(2, '0');
         if (cls === 'blocked') return { ok: false, cls, why: 'service ' + name + ' is never allowed (flash / memory)' };
+        if (cls === 'parked' && isFlapCommand(target, sid, data)) return { ok: true, cls: 'flap', why: '' };
         if (cls === 'parked' && !this.parked()) return { ok: false, cls, why: 'service ' + name + ' needs the car parked (speed < 1 km/h, rpm < 50, fresh)' };
         return { ok: true, cls, why: '' };
     }
 }
 
-module.exports = { UdsGuard, classify, READ_SERVICES, BLOCKED_SERVICES };
+module.exports = { UdsGuard, classify, isFlapCommand, FLAP_COMMANDS, READ_SERVICES, BLOCKED_SERVICES };

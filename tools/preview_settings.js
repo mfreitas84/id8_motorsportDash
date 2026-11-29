@@ -6,7 +6,7 @@
  *   node tools/preview_settings.js [appId] [outDir]      (defaults: mdev_trackdash, preview/settings)
  *
  * PC canvas stand-ins for the GPU recorder's clip / noclip are below. App rows (ctx.settingsRow) are not
- * known here: a "Diagnostics" row stands in for them.
+ * known here: for mdev_trackdash a "Diagnostics" row stands in for them.
  */
 const path = require('path'), fs = require('fs');
 const root = path.join(__dirname, '..');
@@ -21,7 +21,8 @@ const settings = {
   display: (k) => { const s = app.settings.find((x) => x.key === k); if (s.type === 'choice') return s.options.find((o) => o[0] === vals[k])[1]; return vals[k] + (s.unit ? ' ' + s.unit : ''); },
 };
 const t = (themes.theme || themes.default.theme)('m_tricolour');
-const extra = () => [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }];
+// the app's own rows (ctx.settingsRow) aren't in app.json: Track Dash's Diagnostics row stands in for them
+const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
 // the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
 Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
 Canvas.prototype.noclip = function () {

@@ -60,7 +60,13 @@ Classify every UDS request before sending:
 - `read` (always): 01 02 03 06 07 09 0A, 19, 22, 3E, and `10 01`.
 - `parked` (only speed <1 km/h AND rpm <50, values fresh): writes, routines, resets, security access, DTC clear.
 - `blocked` (NEVER): flash/memory 0x34 0x35 0x36 0x37 0x38 0x3D.
-Logging is read-only (01/22). No writes while moving. Ever.
+Logging is read-only (01/22). No writes while moving — with ONE exception:
+- **Exhaust flap exception (decided by Miguel 2026-11-29, `apps/mdev_flap`):** 0x2F to the DME (0x12) is allowed at
+  any speed ONLY for these exact payloads (`uds_guard.js` `FLAP_COMMANDS`, `check(sid, data, 0x12)`):
+  MHD `02 01` / `02 02` / `02 00`; GER_EL_AGK `61 1E 03 03 33` / `61 1E 03 1C CD` / `61 1E 00`;
+  EL_AGK `60 FD 03 03 E8` / `60 FD 03 23 28` / `60 FD 00`. Why: the flap is a noise actuator, changing it while
+  driving is the point. Any other 0x2F / value / unit stays parked-only; 0x34–0x3D stay blocked. `tests/test_flap.js`.
+  `uds_guard.js` is the same file in every app (test checks).
 
 ## Package shape (kit format)
 We write only `apps/<id>/app.json` (id, `mguHmi: ["ID8"]`, `signals` with flags `r` getter / `s`

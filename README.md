@@ -222,6 +222,20 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
 | 5 | g long / lat | Plausible under braking and in corners |
 | 6 | REC LOG | The REC badge counts up. STOP LOG says how many rows; the file is in `data/logs/` |
 
+## Exhaust Flap (`mdev_flap`)
+
+**OPEN · CLOSE · OEM** (big cards, header tabs, or the HMI's bar buttons). The DME's diagnostic flap job over
+TASU (UDS, not CAN), to the DME (0x12): only `0x2F` (the flap) and `0x22` (reads). Paths, in this order:
+MHD `2F 02 01/02/00` (tuned DMEs; an untuned one refuses it for good), then the BMW job found at start:
+`611E` regulated (`03 0333` open 10 % · `03 1CCD` close 90 % · `00` back to the DME; position `22 651E` / 81.92)
+or `60FD` plain (`03 03E8` · `03 2328` · `00`; position `22 64FD` signed / 100). ≤ 20 % = OPEN, ≥ 80 % = CLOSED.
+
+The DME takes the flap back after a few seconds, so OPEN / CLOSE are **re-sent every N s** (Settings →
+*Open: re-send every* / *Close: re-send every*, 1–15 s, default 3). OEM is sent once. Start-up is read-only
+(discovery + position every 2 s while the screen is shown). Stop all (any app's settings) hands back and stops.
+These flap commands are the one exception to "no writes while moving" (CLAUDE.md SAFETY RULE, `uds_guard.js`).
+On the PC it runs against a simulated DME (`sim.js`, badge SIM).
+
 ## Logging (both apps): Settings → Logging
 
 | Mode | What is written |

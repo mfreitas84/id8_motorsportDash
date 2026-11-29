@@ -1,0 +1,30 @@
+{
+  "id": "mdev_flap",
+  "title": "Exhaust Flap",
+  "description": "Exhaust flap Open / Close / OEM through the DME's diagnostic flap job, held by re-sending the command",
+  "version": "0.1.0",
+  "vendor": "mdev",
+  "loggingId": "MD03",
+  "iconGlyph": "gauge",
+  "mguHmi": ["ID8"],
+
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
+
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Exhaust Flap",
+      "buttons": [["BTN_OPEN", "Open"], ["BTN_CLOSE", "Close"], ["BTN_OEM", "OEM"], ["BTN_SETTINGS", "Settings"]] }
+  ],
+
+  "settings": [
+    { "key": "openEvery", "label": "Open: re-send every", "type": "number", "unit": "s", "default": 3, "steps": [1, 2, 3, 4, 5, 8, 10, 15] },
+    { "key": "closeEvery", "label": "Close: re-send every", "type": "number", "unit": "s", "default": 3, "steps": [1, 2, 3, 4, 5, 8, 10, 15] },
+    { "key": "logging", "label": "Logging", "type": "choice", "default": "normal",
+      "options": [["normal", "Normal"], ["debug", "Debug (auto-off after 2 h)"], ["off", "Off (no log files)"]] }
+  ]
+}
