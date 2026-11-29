@@ -1,0 +1,48 @@
+'use strict';
+/**
+ * preview_settings.js - PNGs of an app's Settings as the car's GPU renderer draws them (the kit's listSheet),
+ * for the "preview before visual changes" rule: the main list (top and bottom) and every settings "group".
+ *
+ *   node tools/preview_settings.js [appId] [outDir]      (defaults: mdev_trackdash, preview/settings)
+ *
+ * PC canvas stand-ins for the GPU recorder's clip / noclip are below. App rows (ctx.settingsRow) are not
+ * known here: a "Diagnostics" row stands in for them.
+ */
+const path = require('path'), fs = require('fs');
+const root = path.join(__dirname, '..');
+const appId = process.argv[2] || 'mdev_trackdash', outDir = path.resolve(process.argv[3] || path.join(root, 'preview', 'settings'));
+fs.mkdirSync(outDir, { recursive: true });
+const K = (m) => require(path.join(root, 'kit/runtime', m));
+const { Canvas } = K('canvas'), { listSheet } = K('sheet'), themes = K('themes');
+const app = JSON.parse(fs.readFileSync(path.join(root, 'apps', appId, 'app.json'), 'utf8'));
+const vals = {}; app.settings.forEach((s) => { vals[s.key] = s.default; });
+const settings = {
+  schema: app.settings, get: (k) => vals[k], set: (k, v) => { vals[k] = v; }, shown: (s) => !s.hidden,
+  display: (k) => { const s = app.settings.find((x) => x.key === k); if (s.type === 'choice') return s.options.find((o) => o[0] === vals[k])[1]; return vals[k] + (s.unit ? ' ' + s.unit : ''); },
+};
+const t = (themes.theme || themes.default.theme)('m_tricolour');
+const extra = () => [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }];
+// the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
+Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
+Canvas.prototype.noclip = function () {
+  const c = this._clip; if (!c) return; const row = this.w * 4;
+  this.d.set(c.snap.subarray(0, c.y * row), 0);
+  const y1 = Math.min(this.h, c.y + c.h); this.d.set(c.snap.subarray(y1 * row), y1 * row);
+  this._clip = null;
+};
+const shot = (sh, name, focus) => {
+  for (let i = 0; i < 40; i++) { const cv = new Canvas(1600, 520); cv.clear(t.bg); sh.draw(cv, t); if (i === 39) fs.writeFileSync(path.join(outDir, name), cv.png()); }
+};
+const sh = listSheet(settings, 'Settings', { version: app.version, extra });
+shot(sh, 'settings-1-main.png');
+// scroll to the bottom half of the main list
+sh.focus = sh.rows().length - 1; shot(sh, 'settings-2-main-bottom.png');
+// every group: its list, top and (when longer than a screen) bottom
+const groups = Array.from(new Set(app.settings.filter((x) => x.group).map((x) => x.group)));
+groups.forEach((g, i) => {
+  const s = listSheet(settings, 'Settings', { version: app.version, extra }); s.group = g; s.focus = 0;
+  const slug = g.toLowerCase().replace(/[^a-z0-9]+/g, '-'), n = s.rows().length;
+  shot(s, 'settings-' + (3 + 2 * i) + '-' + slug + '.png');
+  if (n > 5) { s.focus = n - 1; shot(s, 'settings-' + (4 + 2 * i) + '-' + slug + '-bottom.png'); }
+});
+console.log('settings previews in ' + outDir);

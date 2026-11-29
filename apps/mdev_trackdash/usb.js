@@ -140,6 +140,21 @@ class UsbBridge {
         })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
     }
 
+    /**
+     * Copies one file to <stick>/M2_logs/name (the SOME/IP catalog: Settings > Diagnostics). Resolves { dst, bytes }.
+     */
+    saveFile(from, name) {
+        const u = this.status();
+        if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
+        let bytes;
+        try { bytes = fs.statSync(from).size; } catch (e) { return Promise.reject(new Error('cannot read ' + from + ' (' + (e.code || e.message) + ')')); }
+        if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));
+        return this._withRw((dst) => copyPlain(from, path.join(dst, name)).then(() => {
+            this.log.info('usb: copied ' + from + ' to ' + dst + '/' + name + ' (' + bytes + ' bytes)');
+            return { bytes };
+        })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
+    }
+
     /** Ask the helper for read-write, run fn(<stick>/M2_logs), let go. Resolves fn's result + { dst }. */
     _withRw(fn) {
         this.busy = true;

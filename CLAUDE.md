@@ -175,6 +175,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `group` field). The G87 M2 has the ZF 8HP, not a DCT ("DCT temp" = gearbox oil). Visual changes: preview
   before/after and wait for an ok (Obsidian Release Workflow step 3).
 
+- 0.1.19: Settings > Diagnostics "Catalog to USB" copies the whole `someip-interfaces.json` to M2_logs
+  (`UsbBridge.saveFile`, `diag.catalogPath`); helper 0.1.2 re-copies the catalog when the car's file is newer.
+  Settings previews: `node tools/preview_settings.js [appId]` (kit listSheet, every settings group).
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

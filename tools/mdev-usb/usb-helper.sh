@@ -22,14 +22,19 @@ mkdir -p "$D" && chmod 1777 "$D"
 OPENED=$(cat "$D/.opened" 2>/dev/null)
 set_opened() { OPENED=$1; if [ -n "$1" ]; then printf '%s' "$1" > "$D/.opened"; else rm -f "$D/.opened"; fi; }
 
-# A readable copy of the SOME/IP interface catalog for Track Dash's Settings > Diagnostics (read-only
-# report: which interfaces carry a GPS position). The app's own uid may not read /etc/oap; this is a
-# plain copy of one fixed file, nothing else.
+# A readable copy of the SOME/IP interface catalog for Track Dash's Settings > Diagnostics (the read-only
+# report, and "Catalog to USB", which copies it to the stick). The app's own uid may not read /etc/oap; this
+# is a plain copy of one fixed file, nothing else. Copied at start, and again whenever the car's file is newer
+# than the copy (a software update brings a new catalog).
 CAT=${MDEV_USB_CATALOG:-/etc/oap/someip/someip-interfaces.json}
-if [ -f "$CAT" ]; then
-    cp "$CAT" "$D/someip-interfaces.json.tmp" 2>/dev/null && chmod 644 "$D/someip-interfaces.json.tmp" &&
-        mv -f "$D/someip-interfaces.json.tmp" "$D/someip-interfaces.json"
-fi
+copy_catalog() {
+    [ -f "$CAT" ] || return
+    if [ ! -f "$D/someip-interfaces.json" ] || [ "$CAT" -nt "$D/someip-interfaces.json" ]; then
+        cp "$CAT" "$D/someip-interfaces.json.tmp" 2>/dev/null && chmod 644 "$D/someip-interfaces.json.tmp" &&
+            mv -f "$D/someip-interfaces.json.tmp" "$D/someip-interfaces.json"
+    fi
+}
+copy_catalog
 
 close_stick() {
     if [ -n "$OPENED" ]; then
@@ -67,6 +72,7 @@ free_mb() {
 
 while :; do
     NOW=$(date +%s)
+    copy_catalog
     find_stick
     want=$(wanted)
     if [ -z "$MNT" ]; then

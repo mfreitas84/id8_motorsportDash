@@ -245,6 +245,16 @@ mgu.run({
                 diagMsg = 'Writing ' + name + '...';
                 return usb.saveText(name, diagText()).then((r) => { diagMsg = 'Saved ' + r.dst; }, (e) => { diagMsg = 'USB: ' + e.message; });
             };
+            // the whole SOME/IP catalog (~5 MB) to the stick, for browsing every signal on the PC
+            const catToUsb = () => {
+                const u = usb.status();
+                if (!u.present) { diagMsg = 'USB: ' + (u.why || 'no USB stick'); return null; }
+                const from = diag.catalogPath();
+                if (!from) { diagMsg = 'Catalog: not readable (update "mdev USB helper" in the Store)'; return null; }
+                diagMsg = 'Copying someip-interfaces.json...';
+                return usb.saveFile(from, 'someip-interfaces.json').then((r) => { diagMsg = 'Saved ' + r.dst + ' (' + Math.round(r.bytes / 1024) + ' KB)'; },
+                    (e) => { diagMsg = 'USB: ' + e.message; });
+            };
             const toLog = () => {
                 diagText().split('\n').forEach((l) => { if (l) log.info('diag ' + l); });
                 diagMsg = 'Written to the app log' + (dbg.on ? ' and the debug log (Debug log (QR))' : ' (Logging = Debug puts it in the QR log too)');
@@ -256,11 +266,12 @@ mgu.run({
                 open: () => { diagMsg = ''; return cardSheet({
                     title: 'Diagnostics',
                     heading: 'Read-only report for the developer',
-                    subtitle: 'catalog GPS names, raw car values, versions, USB state',
+                    subtitle: 'catalog GPS names, raw car values, versions, USB state; or the whole catalog',
                     color: '#1c69d4',
                     rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]; },
-                    note: () => diagMsg || 'Saved as M2_logs/diag-<time>.txt on the stick. Runs nothing, changes nothing.',
-                    actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'To log', run: toLog }],
+                    note: () => diagMsg || (diag.catalogPath() ? 'Report: M2_logs/diag-<time>.txt. Catalog: M2_logs/someip-interfaces.json. Runs nothing, changes nothing.'
+                        : 'Report: M2_logs/diag-<time>.txt. Signal catalog not readable: update "mdev USB helper" in the Store.'),
+                    actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'Catalog to USB', run: catToUsb }, { label: 'To log', run: toLog }],
                 }); },
             });
         };

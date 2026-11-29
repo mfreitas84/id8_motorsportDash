@@ -187,9 +187,11 @@ SAVE USB copies both kinds; upload them on the analyser's page ("Upload zip / CS
 **Settings > Diagnostics** (no SSH needed): a fixed, read-only report. It holds every GPS / latitude /
 longitude / position name in the car's SOME/IP catalog with short excerpts, the last raw value of each car
 record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `M2_logs/diag-<time>.txt`
-; **To log** puts it in the app log (and the QR debug log with Logging = Debug). It runs
-nothing from outside the app. The USB helper (0.1.1) keeps a readable copy of the catalog in
-`/dev/shm/mdev-usb/` for this, since the app's own user may not read `/etc/oap`.
+; **Catalog to USB** copies the whole catalog to `M2_logs/someip-interfaces.json` (~5 MB, for browsing every
+signal on the PC: put it in `reference/`); **To log** puts the report in the app log (and the QR debug log with
+Logging = Debug). It runs nothing from outside the app. The USB helper (0.1.2) keeps a readable copy of the
+catalog in `/dev/shm/mdev-usb/` for this (refreshed when the car's file changes), since the app's own user may
+not read `/etc/oap`.
 
 The app version shows in the header's top right corner.
 

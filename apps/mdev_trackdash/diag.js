@@ -120,4 +120,10 @@ function report(info, opts) {
     return L.join('\n') + '\n';
 }
 
-module.exports = { report, catalogReport, CATALOGS };
+/** The first catalog the app can read (the car's own, else the USB helper's copy), or null. */
+function catalogPath(paths) {
+    for (const p of paths || CATALOGS) { try { fs.accessSync(p, fs.constants.R_OK); return p; } catch (e) { /* next */ } }
+    return null;
+}
+
+module.exports = { report, catalogReport, catalogPath, CATALOGS };

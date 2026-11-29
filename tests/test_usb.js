@@ -99,6 +99,20 @@ if (haveSh) {
         assert.strictEqual(fs.readFileSync(path.join(dir, 'shm', 'someip-interfaces.json'), 'utf8'), '{"x":"GPSPositionExtendedCAN"}');
     });
 
+    test('helper: a newer catalog on the car (software update) replaces the copy; an older one does not', () => {
+        const dir = tmp(), cat = path.join(dir, 'catalog.json'), copy = path.join(dir, 'shm', 'someip-interfaces.json');
+        fs.writeFileSync(cat, 'v1');
+        helperOnce(dir, STICK);
+        fs.writeFileSync(cat, 'v2');
+        const t = Date.now() / 1000;
+        fs.utimesSync(copy, t - 100, t - 100); fs.utimesSync(cat, t, t);
+        helperOnce(dir, STICK);
+        assert.strictEqual(fs.readFileSync(copy, 'utf8'), 'v2');
+        fs.writeFileSync(cat, 'v0'); fs.utimesSync(cat, t - 500, t - 500);
+        helperOnce(dir, STICK);
+        assert.strictEqual(fs.readFileSync(copy, 'utf8'), 'v2', 'an older file is not copied');
+    });
+
     test('helper: no stick -> mount null; a label with a space', () => {
         assert.strictEqual(helperOnce(tmp(), OTHER).status.mount, null);
         const r = helperOnce(tmp(), '/dev/sda1 /media/MY\\040STICK vfat ro,nosuid 0 0\n');
@@ -201,6 +215,30 @@ test('usb.js saveText: the diagnostics file lands in M2_logs, request let go', a
         assert.strictEqual(fs.readFileSync(path.join(stick, FOLDER, 'diag-x.txt'), 'utf8'), 'hello\nworld\n');
         assert.ok(!fs.existsSync(path.join(shm, 'request')));
     } finally { stop(); }
+});
+
+test('usb.js saveFile: the SOME/IP catalog is copied whole to M2_logs, request let go', async () => {
+    const dir = tmp(), shm = path.join(dir, 'shm'), stick = path.join(dir, 'stick'), cat = path.join(dir, 'cat.json');
+    fs.mkdirSync(stick);
+    const big = Buffer.alloc(700 * 1024, 'x');                       // more than one 256 KB copy buffer
+    fs.writeFileSync(cat, big);
+    const stop = fakeHelper(shm, stick);
+    try {
+        const r = await new UsbBridge(log, { shm, tick: 50 }).saveFile(cat, 'someip-interfaces.json');
+        assert.strictEqual(r.dst, 'STICK/' + FOLDER + '/someip-interfaces.json');
+        assert.strictEqual(r.bytes, big.length);
+        assert.ok(fs.readFileSync(path.join(stick, FOLDER, 'someip-interfaces.json')).equals(big));
+        assert.ok(!fs.existsSync(path.join(shm, 'request')));
+        await assert.rejects(new UsbBridge(log, { shm, tick: 50 }).saveFile(path.join(dir, 'nope.json'), 'x.json'), /cannot read/);
+    } finally { stop(); }
+});
+
+test('diag.js catalogPath: the first readable catalog, else null', () => {
+    const diag = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'diag.js'));
+    const dir = tmp(), b = path.join(dir, 'b.json');
+    fs.writeFileSync(b, '{}');
+    assert.strictEqual(diag.catalogPath([path.join(dir, 'a.json'), b]), b);
+    assert.strictEqual(diag.catalogPath([path.join(dir, 'a.json')]), null);
 });
 
 test('diag.js report: catalog names + excerpts, raw values, mounts; a missing catalog is said', () => {
