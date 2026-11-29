@@ -97,12 +97,12 @@ Glanceable while driving. Priorities for track engine survival:
   can then write. Apps run as uid 12201, one gid per app; `/dev/shm` is 1777.
 
 ## Build / deploy loop (Windows or macOS; `python3` on macOS)
-1. Edit `apps/<id>/app.json` / `main.js`. 2. `node tests/test_quickstart.js`.
+1. Edit `apps/<id>/app.json` / `main.js`. 2. Run every `node tests/test_*.js`.
 3. `python kit/tools/build.py <id> --preview-only` + `node kit/tools/preview.js dist/<id> preview wait=20 render`
    (or the live emulator `node kit/tools/emu.js <id>`) — no car, no SDK needed.
 4. Push to GitHub → car: Store → Check now → Update (repo-tree source). For a local `.tgz` build the SDK
    must be extracted once (`kit/tools/extract_sdk.js`, see README).
-5. Verify on the car with the checklist in README.md.
+5. Verify on the car (Diagnostics → Save to USB, debug log).
 
 ## Open questions to resolve on-device
 - USB mount path (feature B).
@@ -157,7 +157,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   rpm (CDS/CDS2), coolant + oil temp, road speed (Vehicle2). Poll ~10 Hz while screen visible.
 - Keep OBD OFF in v0 — ONE OBD read (IAT 0x0F to DME 0x12) behind a setting, through our own
   `uds_guard.js` and the kit's `ReadOnlyDiag`, so the TASU path is demonstrated, gated.
-  (Built: `apps/mdev_quickstart`, v0.1.0 — awaiting the on-car checklist in README.md.)
+  (Built as `apps/mdev_quickstart` 0.1.0; **retired 2026-11-29** — Track Dash reads all of it (rpm, temps, speed,
+  IAT by 22 F40F with OBD 01 0F fallback). Gate + poller tests now in `tests/test_guard.js`.)
 
 ## Track Dash (`apps/mdev_trackdash`) — decisions (2026-11-26)
 - Dash shows NO rpm (the driver's cluster has it; still logged). Throttle bar green, brake bar red,
@@ -177,7 +178,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Dash tiles (since the screen opened), gear in the Speed tile, tricolour stripe only on each page's first box
   (`draw.js plain()`), Driver panel shortened. New sources: FES boost, VehicleInformation gear, BasicDataSet
   gearbox oil; **read-only UDS** for intake air (DME 0x12) and gearbox oil (EGS 0x18) in `engine_reads.js`
-  (gate `uds_guard.js`, same file as Quickstart's). Settings groups "Log values" / "Stats values" (kit
+  (gate `uds_guard.js`, same file in every app). Settings groups "Log values" / "Stats values" (kit
   `group` field). The G87 M2 has the ZF 8HP, not a DCT ("DCT temp" = gearbox oil). Visual changes: preview
   before/after and wait for an ok (Obsidian Release Workflow step 3).
 

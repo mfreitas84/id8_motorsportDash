@@ -9,7 +9,7 @@
  *   inp.at                       // same keys -> ms the value last arrived (0 = never)
  *   inp.status()                 // per source: 'ok' / 'waiting' / 'none', for the screen and the log
  *
- * Two ways in (see apps/mdev_quickstart/poller.js for why polling):
+ * Two ways in (see poller.js for why polling):
  *   POLLED getters ("r" in app.json), 10 Hz:   CDS rpm + temperatures, Vehicle2 speed,
  *                                              CDS2 longitudinal / lateral g and yaw rate
  *   SUBSCRIBED ("s", the kit's Live Data reads them that way; no getter known yet):

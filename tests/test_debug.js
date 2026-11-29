@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const A = path.join(__dirname, '..', 'apps', 'mdev_trackdash', 'debug.js');
-const B = path.join(__dirname, '..', 'apps', 'mdev_quickstart', 'debug.js');
+const B = path.join(__dirname, '..', 'apps', 'mdev_flap', 'debug.js');
 const { Debug, fmt, AUTO_OFF_MS } = require(A);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

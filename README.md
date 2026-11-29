@@ -6,8 +6,11 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_quickstart`](apps/mdev_quickstart) | Plumbing check: live rpm, coolant, oil temperature and speed (polled SOME/IP getters), plus one gated OBD read (intake air temperature from the DME) | v0.1.0, to verify on the car |
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed, throttle / brake / steering bars, CSV session log with GPS; Save USB | v0.1.0. **GPS position source still to find** (see below) |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.20, in use on the car |
+| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.0, to verify on the car |
+
+Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
+did. Its gate and poller tests moved to `tests/test_guard.js`.
 
 The project brief (hardware, data paths, safety rule, roadmap) is [CLAUDE.md](CLAUDE.md).
 
@@ -16,7 +19,7 @@ The project brief (hardware, data paths, safety rule, roadmap) is [CLAUDE.md](CL
 ```
 apps/<id>/          app.json (what the app is) + main.js (what it does) + its helpers
 kit/                the MGU App Kit, vendored at one upstream commit (kit/UPSTREAM.md). Don't edit it here.
-tests/              node tests/test_quickstart.js
+tests/              node tests/test_*.js
 tools/sync_kit.py   re-copies kit/ from an idrive7-apps clone
 mgu-repo.json       makes this repository an MGU Store source (the head unit builds apps/* itself)
 ```
@@ -33,21 +36,22 @@ Never in git (see `.gitignore`): `oap-sdk/` (BMW's SDK), `dist/` (every built pa
 These work without the car and without BMW's SDK. (On macOS use `python3` instead of `python`.)
 
 ```sh
-node tests/test_quickstart.js                                    # safety gate, OBD decoding, poller
+node tests/test_guard.js                                         # safety gate, poller
 node tests/test_trackdash.js                                     # track recording, position, log, scalings
-python kit/tools/build.py mdev_quickstart --preview-only         # -> dist/mdev_quickstart (not installable)
-node kit/tools/preview.js dist/mdev_quickstart preview wait=20 render     # -> preview/main_gfx-0.png (demo data)
+node tests/test_flap.js                                          # exhaust flap paths, holding, gate exception
+python kit/tools/build.py mdev_trackdash --preview-only          # -> dist/mdev_trackdash (not installable)
+node kit/tools/preview.js dist/mdev_trackdash preview wait=20 render --set demo=on   # -> preview/*.png (demo data)
 ```
 
 Live emulator in the browser (the car's own draw engine as WebAssembly, demo drive or manual sliders):
 
 ```sh
 python tools/sync_kit.py <idrive7-apps clone> --with-emu         # once: copies kit/emu locally (git-ignored)
-node kit/tools/emu.js mdev_quickstart                            # -> http://localhost:8077
+node kit/tools/emu.js mdev_trackdash                             # -> http://localhost:8077
 ```
 
 In the emulator the poller runs in **bench** mode. The PC has no SOME/IP, so values come from the
-emulator's feed instead of `getValue()`, and the OBD panel says `no link`.
+emulator's feed instead of `getValue()`, and the diagnostic reads say `no link`.
 
 ## On the car
 
@@ -65,7 +69,7 @@ No SDK on the PC, and it's the same route other people will use once the reposit
    car (Store → Settings → Accounts → **Add token**). Typing it on the Store's phone page is easier
    (Settings → Phone access).
 2. Store → Settings → **Add source** → `mfreitas84/id8_motorsportDash` → follow the `main` branch.
-3. Store page → **Quickstart** → Install. The tile appears under **Apps** about 1-2 minutes later.
+3. Store page → **Track Dash** → Install. The tile appears under **Apps** about 1-2 minutes later.
 
 To update after a push: Store → **Check now** → Update.
 
@@ -78,10 +82,10 @@ To update after a push: Store → **Check now** → Update.
    mkdir x_call && tar xzf x_call@<version>.tgz -C x_call
    node kit/tools/extract_sdk.js x_call/javascript/app.js        # -> oap-sdk/ (git-ignored)
    ```
-2. Build: `python kit/tools/build.py mdev_quickstart` → `dist/mdev_quickstart@0.1.0.tgz`
+2. Build: `python kit/tools/build.py mdev_trackdash` → `dist/mdev_trackdash@<version>.tgz`
 3. Put it on a stick with the Store's installer (from an mgu-store checkout):
-   `node mgu-install.js usb-repo <stick> dist/mdev_quickstart@0.1.0.tgz`
-4. Car: Store → **USB** → Quickstart → Install.
+   `node mgu-install.js usb-repo <stick> dist/mdev_trackdash@<version>.tgz`
+4. Car: Store → **USB** → Track Dash → Install.
 
 ### Optional: check the signals against your unit's catalog
 
@@ -93,23 +97,6 @@ scp -i <key> root@<unit-ip>:/etc/oap/someip/someip-interfaces.json reference/
 python kit/tools/check_signals.py
 python kit/tools/sigdoc.py de.bmw.infotainment.vehicle.CDS
 ```
-
-## What to verify on the car (v0)
-
-Ignition on (engine running for the rpm and temperature values). Open **Apps → Quickstart**.
-
-| # | Check | Expected | If not |
-|---|---|---|---|
-| 1 | Tile | "Quickstart" under Apps, about 1-2 min after install | Store → Installed shows the state and error |
-| 2 | Screen | Four tiles, no **DEMO** badge top right | DEMO after 5 s = no value arrived: see 3 |
-| 3 | Polling panel | `Car   polling 10 Hz   ~30 values/s` (3 fields x 10 Hz); `errors` stays near 0 | `Bench` = no SOME/IP module; `errors` climbing = getter not answering |
-| 4 | Live values | rpm follows the throttle; speed matches the cluster; coolant and oil plausible and rising when warming up | A tile stuck at `--`: that getter doesn't deliver on the S58. Note which one |
-| 5 | Hide / show | Press HOME: the log says `poller: stop`. Reopen: `poller: start` | |
-| 6 | OBD demo | Settings → **OBD demo: intake air temp (DME)** → On. Panel: `status: live` and a plausible IAT (about ambient when cold) | `no answer`, `refused by DME (NRC ..)` or `no link`: note the text |
-| 7 | OBD off | Switch it Off: `off`, and the log says `OBD IAT: stop` | |
-
-The app's log is `/var/opt/public/oap/oap_<uid>/data/mdev_quickstart.log` (the Store's phone page
-shows logs too). Send back what 3, 4 and 6 show: that decides what the track page can rely on.
 
 ## Track Dash (`mdev_trackdash`)
 
@@ -262,9 +249,9 @@ node tests/test_debug.js                                         # the logging s
 ## Safety
 
 Every UDS / OBD request goes through two independent checks before it reaches the car:
-[`uds_guard.js`](apps/mdev_quickstart/uds_guard.js) (this repository's rule: read / parked-only /
-never) and the kit's `ReadOnlyDiag`, which refuses anything but 22 / 01 / 09. v0 sends one kind of
-request, `01 0F` to the DME, and only when the setting is on and the screen is visible. The kit's
+[`uds_guard.js`](apps/mdev_trackdash/uds_guard.js) (this repository's rule: read / parked-only /
+never) and, for reads, the kit's `ReadOnlyDiag`, which refuses anything but 22 / 01 / 09. Track Dash sends only
+reads (intake air, gearbox oil). The flap app's 0x2F commands are the one exception (see Exhaust Flap). The kit's
 **Stop all** (in any kit app's settings) stops it at once.
 
 ## Licence

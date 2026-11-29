@@ -66,7 +66,7 @@ test('gate: anything else stays parked-only or blocked', () => {
 
 test('gate: the same file in every app', () => {
     const a = fs.readFileSync(path.join(APP, 'uds_guard.js'), 'utf8');
-    ['mdev_quickstart', 'mdev_trackdash'].forEach((id) => assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'apps', id, 'uds_guard.js'), 'utf8'), a, id));
+    ['mdev_trackdash'].forEach((id) => assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'apps', id, 'uds_guard.js'), 'utf8'), a, id));
 });
 
 // ---- discovery -----------------------------------------------------------------------------------

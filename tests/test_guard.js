@@ -1,22 +1,14 @@
 'use strict';
 /**
- * Tests for the parts of mdev_quickstart that must never be wrong: the UDS safety gate and the
- * OBD decoding. No head unit, no SDK, no dependencies:   node tests/test_quickstart.js
+ * Tests for the shared parts that must never be wrong: the UDS safety gate (uds_guard.js, the same file in
+ * every app; the flap exception is in test_flap.js) and the SOME/IP poller (poller.js).
+ * No head unit, no SDK, no dependencies:   node tests/test_guard.js
  */
 const assert = require('assert');
 const path = require('path');
 
-const APP = path.join(__dirname, '..', 'apps', 'mdev_quickstart');
+const APP = path.join(__dirname, '..', 'apps', 'mdev_trackdash');
 const { UdsGuard, classify, READ_SERVICES, BLOCKED_SERVICES } = require(path.join(APP, 'uds_guard'));
-
-// obd_iat.js requires './kit/readonly-diag' as it sits in the built package; point that at kit/runtime here
-const Module = require('module');
-const resolve = Module._resolveFilename;
-Module._resolveFilename = function (req, parent, ...rest) {
-    if (req === './kit/readonly-diag') req = path.join(__dirname, '..', 'kit', 'runtime', 'readonly-diag');
-    return resolve.call(this, req, parent, ...rest);
-};
-const { decodeIat } = require(path.join(APP, 'obd_iat'));
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
@@ -90,22 +82,6 @@ test('bad input is refused', () => {
     g.speed(NaN); g.rpm(Infinity);
     assert.strictEqual(g.lastSpeed, null);
     assert.strictEqual(g.lastRpm, null);
-});
-
-// ---- OBD decoding ----------------------------------------------------------------------------
-test('IAT: 41 0F A -> A - 40', () => {
-    assert.strictEqual(decodeIat([0x41, 0x0F, 0x00]), -40);
-    assert.strictEqual(decodeIat([0x41, 0x0F, 0x50]), 40);
-    assert.strictEqual(decodeIat([0x41, 0x0F, 0xFF]), 215);
-});
-
-test('IAT: anything else is no value', () => {
-    assert.strictEqual(decodeIat(null), null);
-    assert.strictEqual(decodeIat([]), null);
-    assert.strictEqual(decodeIat([0x41, 0x0F]), null);              // too short
-    assert.strictEqual(decodeIat([0x41, 0x05, 0x50]), null);        // another PID (coolant)
-    assert.strictEqual(decodeIat([0x7F, 0x01, 0x12]), null);        // refusal
-    assert.strictEqual(decodeIat([0x62, 0x0F, 0x50]), null);        // a 22 reply
 });
 
 // ---- the kit's read-only link agrees ---------------------------------------------------------

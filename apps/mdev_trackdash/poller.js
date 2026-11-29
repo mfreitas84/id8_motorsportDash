@@ -1,7 +1,6 @@
 'use strict';
 /**
  * poller.js - read SOME/IP fields by POLLING their getters, only while we ask it to run.
- * (The same file as apps/mdev_quickstart/poller.js: build.py packs one app folder, so each app has its copy.)
  *
  * Why poll: on the MGU many BMW notifiers never fire (a field is only "notified" on change, and
  * some providers don't notify at all), so subscribing alone leaves the screen frozen. Reading the
