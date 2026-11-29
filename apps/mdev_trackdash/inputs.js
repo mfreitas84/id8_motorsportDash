@@ -44,6 +44,9 @@ const DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const VI = 'de.bmw.infrastructure.VehicleInformation';
 const BDS = 'de.bmw.infrastructure.analytics.BasicDataSet';
+// Active Sound Design's copy of the drive data (0.1.20 test): the brakes' summed torque and the crankshaft torque,
+// kept raw until their scales are known from a drive (65535 / 4095 = no value).
+const ASD = 'de.bmw.infrastructure.Legacy2SoundDesign';
 
 // Gear (as the kit's car.js): enums arrive as names or wire numbers.
 //   statusGearboxDrive.statusActualGearDrive: G1 = 3 ... G10 = 12, R = 1, N_OR_P = 2; statusActualStageDrive: P 1, R 2, N 3, D 4
@@ -120,6 +123,8 @@ const SC = {
     // the sport display's boost: 0.01 bar a step (the car set to bar; a psi car would show psi x 0.1 here)
     boost: (v) => { const r = num(v && v.displayBoostPressure); return r === null || r === 255 || r === 65535 ? null : r * 0.01; },
     gearbox: (v) => lin(v && v.valueTemperatureTransmissionOil, 1, -48, 255),
+    brakeTorqueRaw: (v) => lin(v && v.actualValueBrakeTorqueSum, 1, 0, 65535),
+    torqueCrankRaw: (v) => lin(v && v.actualValueTorqueCrankshaft, 1, 0, 4095),
     braking: (v) => {
         const r = v && v.statusBrakingDriver;
         if (r === undefined || r === null) return null;
@@ -135,11 +140,11 @@ class Inputs {
         this.v = { rpm: null, speed: null, coolant: null, oil: null, gLong: null, gLat: null, yaw: null,
             throttle: null, steer: null, braking: null, fix: null, fixT: 0, gpsSpeedRaw: null, gpsQualityRaw: null, gpsLatRaw: null, gpsLonRaw: null,
             throttleRaw: null, throttleVirtRaw: null, throttleGradRaw: null, steerRaw: null, steerRawNc: null,   // unscaled, while CALIBRATED says no
-            boost: null, gear: null, stage: null, gearboxBds: null };
+            boost: null, gear: null, stage: null, gearboxBds: null, brakeTorqueRaw: null, torqueCrankRaw: null };
         this.gearboxFirst = null; this.gearboxMoved = false;
         this.at = {};
         Object.keys(this.v).forEach((k) => { this.at[k] = 0; });
-        this.raw = { braking: [] };                    // first few raw brake values seen, for the log
+        this.raw = { braking: [], brakeTorque: null }; // first few raw brake values seen; brake torque min / max / count
         this.poller = new Poller(ctx.signals, ctx.log, 100);
         this.gpsPoller = new Poller(ctx.signals, ctx.log, GPS_MS);
         this.gps = new GpsDecoder(ctx.log);
@@ -236,6 +241,17 @@ class Inputs {
                 this._put('gearboxBds', c);
             },
         });
+        // brake torque test (0.1.20): raw, its range shown in Diagnostics
+        await watch(ASD, {
+            statusDriveFunctions: (v) => {
+                const b = SC.brakeTorqueRaw(v);
+                this._put('brakeTorqueRaw', b);
+                this._put('torqueCrankRaw', SC.torqueCrankRaw(v));
+                if (b === null) return;
+                const r = this.raw.brakeTorque || (this.raw.brakeTorque = { min: b, max: b, n: 0 });
+                r.min = Math.min(r.min, b); r.max = Math.max(r.max, b); r.n++;
+            },
+        });
         // GPS position: GPSPositionCAN, once a second; kept for the next ExtendedCAN record (which feeds gps.js)
         this.posRec = null;
         this.gpsPoller.add(GPS, GPS_POS, this._tap('GPSData.' + GPS_POS, (rec) => {
@@ -301,6 +317,8 @@ class Inputs {
         const out = { poller: this.poller.mode, GPSData: this.gpsPoller.mode !== 'car' ? 'bench' : g && g.proxy ? 'proxy built' : 'no proxy (service missing?)' };
         Object.keys(this.subs).forEach((i) => { out[i.split('.').pop()] = this.subs[i].error ? 'error: ' + this.subs[i].error : 'subscribed'; });
         Object.keys(this.poller.proxies).forEach((i) => { out[i.split('.').pop()] = this.poller.proxies[i].proxy ? (this.poller.proxies[i].available ? 'available' : 'proxy, not available yet') : 'no proxy'; });
+        const bt = this.raw.brakeTorque;
+        if (this.subs[ASD]) out['brake torque raw'] = bt ? 'min ' + bt.min + '  max ' + bt.max + '  (' + bt.n + ' values)' : 'no value yet';
         return out;
     }
 }

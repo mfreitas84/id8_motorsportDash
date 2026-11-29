@@ -185,6 +185,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (`UsbBridge.saveFile`, `diag.catalogPath`); helper 0.1.2 re-copies the catalog when the car's file is newer.
   Settings previews: `node tools/preview_settings.js [appId]` (kit listSheet, every settings group).
 
+- 0.1.20: brake force test. No brake pressure / pedal travel in the SOME/IP catalog (checked 2026-11-29); the
+  nearest is Legacy2SoundDesign.statusDriveFunctions.actualValueBrakeTorqueSum (+ actualValueTorqueCrankshaft),
+  subscribed, logged raw (Raw group), range in Diagnostics. Scales unknown; DSC brake pressure by UDS needs a
+  known DID (don't guess one).
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

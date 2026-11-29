@@ -2,7 +2,7 @@
   "id": "mdev_trackdash",
   "title": "Track Dash",
   "description": "Track map with the car's position, coolant / oil / speed / gear, throttle, brake and steering, session stats and a CSV session log",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "vendor": "mdev",
   "loggingId": "MD02",
   "iconGlyph": "flag",
@@ -51,6 +51,10 @@
     "de.bmw.infrastructure.analytics.BasicDataSet": {
       "_optional": "gearbox oil temperature (else asked from the gearbox unit)",
       "basicDataSet": "s"
+    },
+    "de.bmw.infrastructure.Legacy2SoundDesign": {
+      "_optional": "test: brake torque and engine torque, raw in the log and Diagnostics",
+      "statusDriveFunctions": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_optional": "read-only engine / gearbox unit reads: intake air and gearbox oil temperature",

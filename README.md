@@ -140,7 +140,7 @@ while the screen is shown or a log records. Off: Settings → *Engine unit reads
 the screen hidden. Columns: `t_iso, t_ms, lat, lon` (smoothed), `gps_lat, gps_lon, gps_age_ms` (the raw
 fix), `heading_deg, speed_kmh, rpm, coolant_c, oil_c, throttle_pct, brake_on, brake_pct, steer_deg,
 g_long, g_lat, yaw_dps, track_id, demo, gps_speed_raw, gps_quality_raw, gps_lat_raw, gps_lon_raw, throttle_raw,
-throttle_virtual_raw, throttle_gradient_raw, steer_raw, steer_raw_nocrc, gear, boost_bar, iat_c, gearbox_c, distance_m`
+throttle_virtual_raw, throttle_gradient_raw, steer_raw, steer_raw_nocrc, gear, boost_bar, iat_c, gearbox_c, distance_m, brake_torque_raw, torque_crank_raw`
 (`columns.js`). Settings → *Log values* switches groups off (Engine / Driver / Dynamics / Raw); time, position,
 speed and distance are always logged. The Track Analyser format adds frame `0x704` (boost, intake air, gearbox
 oil, gear: `canlog.js`). The newest 30 sessions are kept.
@@ -163,6 +163,8 @@ unit makes GPS distance match the distance the wheels travelled. The map shows w
 The raw ground speed and fix quality are logged as `gps_speed_raw` and `gps_quality_raw` (their scales
 are unknown). One fix a second is enough for the map, because the dot is moved between fixes from speed
 and yaw. It is not enough for lap timing (CLAUDE.md, Open questions).
+
+**Brake torque test (0.1.20):** the SOME/IP catalog has no brake pressure; the nearest is `de.bmw.infrastructure.Legacy2SoundDesign` · `statusDriveFunctions.actualValueBrakeTorqueSum` (Active Sound Design's copy of the drive data, UInt16, 65535 = none), with `actualValueTorqueCrankshaft` (4095 = none) in the same record. Both are logged unscaled (`brake_torque_raw`, `torque_crank_raw`, Raw group) and Diagnostics shows the brake value's min / max, until a drive gives their scales.
 
 **Calibrated on the G87 (2026-11-27):** steering = (raw - 32768) x 0.04395 deg, + = left, about +-387 deg at full
 lock; the NoCRC message carries it as is, the CRC message with its two bytes swapped. Brake flag 16 = released,
