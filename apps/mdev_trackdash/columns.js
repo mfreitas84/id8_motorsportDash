@@ -1,0 +1,26 @@
+'use strict';
+/**
+ * columns.js - the column CSV's columns (REC LOG, "Columns" format) and which Settings > "Log: ..." group each
+ * belongs to. Time, position, speed, distance and the track are always logged; a group switched off is left
+ * out of the column CSV and goes as null (0 / frame left out) in the Track Analyser one (canlog.js).
+ */
+const COLUMNS = ['t_iso', 't_ms', 'lat', 'lon', 'gps_lat', 'gps_lon', 'gps_age_ms', 'heading_deg', 'speed_kmh', 'rpm',
+    'coolant_c', 'oil_c', 'throttle_pct', 'brake_on', 'brake_pct', 'steer_deg', 'g_long', 'g_lat', 'yaw_dps', 'track_id', 'demo',
+    'gps_speed_raw', 'gps_quality_raw', 'gps_lat_raw', 'gps_lon_raw',       // GPSData's ground speed and fix quality, unscaled (scales unknown)
+    'throttle_raw', 'throttle_virtual_raw', 'throttle_gradient_raw', 'steer_raw', 'steer_raw_nocrc',   // unscaled, until their scalings are confirmed (inputs.js CALIBRATED)
+    'gear', 'boost_bar', 'iat_c', 'gearbox_c', 'distance_m'];      // 0.1.18
+// Settings > "Log: ..." (on / off per group); the rest (time, position, speed, distance, track) is always logged
+const LOG_GROUPS = {
+    logEngine: ['rpm', 'coolant_c', 'oil_c', 'boost_bar', 'iat_c', 'gearbox_c'],
+    logDriver: ['throttle_pct', 'brake_on', 'brake_pct', 'steer_deg', 'gear'],
+    logDynamics: ['g_long', 'g_lat', 'yaw_dps'],
+    logRaw: ['gps_speed_raw', 'gps_quality_raw', 'gps_lat_raw', 'gps_lon_raw', 'throttle_raw', 'throttle_virtual_raw', 'throttle_gradient_raw', 'steer_raw', 'steer_raw_nocrc'],
+};
+/** The columns logged with these settings (get(key) -> on / off), in COLUMNS order. */
+function logColumns(get) {
+    const off = {};
+    Object.keys(LOG_GROUPS).forEach((k) => { if (get(k) === false) LOG_GROUPS[k].forEach((c) => { off[c] = true; }); });
+    return COLUMNS.filter((c) => !off[c]);
+}
+
+module.exports = { COLUMNS, LOG_GROUPS, logColumns };

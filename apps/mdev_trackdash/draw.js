@@ -146,29 +146,65 @@ function span(cv) {
 
 /* ---------------- pages ---------------- */
 
+/**
+ * Only the first box of a page keeps the theme's tricolour stripe (Miguel, 0.1.18): on the others the kit's panel
+ * (G.panel / G.stat, drawn by kit/runtime/gauges.js drawPanel) gets the stripe painted over with the page
+ * background + the panel's own tint, and the thin white line carried on to the left edge. Done here, not in the
+ * kit, so a kit sync can't undo it.
+ */
+function plain(cv, t, x, y) {
+    x = Math.round(x); y = Math.round(y);
+    cv.fillRect(x, y, 81, 6, t.bg);
+    cv.fillRect(x, y, 81, 6, G.withAlpha('#b4bccc', 0.07));
+    cv.fillRect(x, y + 2, 82, 1.5, G.withAlpha('#ffffff', 0.9));
+}
+
 function dash(cv, t, m) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
     const mapW = Math.round(W * 0.42);
     drawMap(cv, t, { x: sp.x0, y: top, w: mapW, h: bottom - top }, m);
 
     // coolant / oil / speed, then the G meter (a square-ish box of the tiles' height) at the right
-    const x0 = sp.x0 + mapW + gap, rw = sp.x1 - x0, h = 210, gw = h + 30, w = (rw - 3 * gap - gw) / 3;
+    // the Driver panel is only as tall as its bars need (DRIVER_H); the tiles above get the rest
+    const DRIVER_H = 172;
+    const x0 = sp.x0 + mapW + gap, rw = sp.x1 - x0, h = Math.round(bottom - top - 14 - DRIVER_H), gw = 240, w = (rw - 3 * gap - gw) / 3;
     const size = Math.round(Math.max(80, Math.min(124, w * 0.33)));
     const d = m.d, s = m.settings, raw = m.raw || {};
     const cz = [{ from: s.coolWarn, to: 999, color: 'warn' }, { from: s.coolWarn + 8, to: 999, color: 'crit' }];
     const oz = [{ from: s.oilWarn, to: 999, color: 'warn' }, { from: s.oilWarn + 10, to: 999, color: 'crit' }];
+    const mx = m.max || {};
     G.stat(cv, t, x0, top, w, h, { label: 'Coolant', value: d.coolant, unit: '°C', size, zones: cz });
     G.stat(cv, t, x0 + w + gap, top, w, h, { label: 'Oil', value: d.oil, unit: '°C', size, zones: oz });
-    G.stat(cv, t, x0 + 2 * (w + gap), top, w, h, { label: 'Speed', value: d.speed, unit: 'km/h', size });
-    gMeter(cv, t, x0 + 3 * (w + gap), top, gw, h, d.gLat, d.gLong);
+    const sx = x0 + 2 * (w + gap);
+    G.stat(cv, t, sx, top, w, h, { label: 'Speed', value: d.speed, unit: 'km/h', size });
+    [x0, x0 + w + gap, sx].forEach((x) => plain(cv, t, x, top));
+    maxLine(cv, t, x0, top + h, mx.coolant, '°C');
+    maxLine(cv, t, x0 + w + gap, top + h, mx.oil, '°C');
+    maxLine(cv, t, sx, top + h, mx.speed, 'km/h');
+    gearBadge(cv, t, sx + w - 16, top + 12, m.gear);
+    gMeter(cv, t, x0 + 3 * (w + gap), top, gw, h, d.gLat, d.gLong, mx.g);
 
     const py = top + h + 14, ph = bottom - py;
     const p = G.panel(cv, t, x0, py, rw, ph, 'Driver');
-    const bh = W > 1700 ? 76 : 64, bx = p.x + 24, bw = (p.w - 24 * 4) / 3, by = p.y + 92;
+    plain(cv, t, x0, py);
+    const bh = W > 1700 ? 72 : 62, bx = p.x + 24, bw = (p.w - 24 * 4) / 3, by = p.y + 84;
     const thrNote = m.src.throttle === 'ok' || m.demo ? '' : m.src.throttle;
     pctBar(cv, t, bx, by, bw, bh, 'THROTTLE', d.throttle, GREEN, thrNote, raw.throttle);
     pctBar(cv, t, bx + bw + 24, by, bw, bh, 'BRAKE', m.brakePct, RED, m.brakeNote);
     steerBar(cv, t, bx + 2 * (bw + 24), by, bw, bh, d.steer, s.steerRange, raw.steer);
+}
+
+/** MAX <value> <unit> along a tile's bottom (yb = the tile's bottom): the highest since the screen was opened. */
+function maxLine(cv, t, x, yb, v, unit) {
+    const has = G.isNum(v);
+    cv.text('max ' + (has ? Math.round(v) + ' ' + unit : '--'), x + 18, yb - 18, 22, t.dim);
+}
+
+/** The gear, small, in the Speed tile's upper right corner (no label): '4' / 'N' / 'R' / 'P', '--' while unknown. */
+function gearBadge(cv, t, xr, y, g) {
+    const s = g || '--', bw = 58, bh = 46, x = xr - bw;
+    cv.roundRect(x, y, bw, bh, 8, G.withAlpha(t.text, 0.08));
+    cv.text(s, x + bw / 2, y + 36, 34, g ? t.accent : t.dim, { align: 'center', font: 'num' });
 }
 
 /**
@@ -178,9 +214,11 @@ function dash(cv, t, m) {
  */
 const G_MAX = 1.5, TRAIL = 10;
 const gTrail = [];
-function gMeter(cv, t, x, y, w, h, gLat, gLong) {
+function gMeter(cv, t, x, y, w, h, gLat, gLong, gMax) {
     const p = G.panel(cv, t, x, y, w, h, 'G');
-    const r = Math.min(p.w - 24, p.h - 52) / 2, cx = p.x + p.w / 2, cy = p.y + 40 + (p.h - 40) / 2, k = r / G_MAX;
+    plain(cv, t, x, y);
+    // the rings sit between the title (top 48) and the max line (bottom 44)
+    const r = Math.min(p.w - 60, p.h - 48 - 52) / 2, cx = p.x + p.w / 2, cy = p.y + 48 + (p.h - 48 - 44) / 2, k = r / G_MAX;
     const faint = G.withAlpha(t.dim, 0.35);
     [0.5, 1.0, 1.5].forEach((g) => cv.arc(cx, cy, g * k - 1, g * k + 1, 0, 360, g === 1.0 ? G.withAlpha(t.dim, 0.6) : faint));
     cv.line(cx - r, cy, cx + r, cy, 1, faint);
@@ -195,6 +233,7 @@ function gMeter(cv, t, x, y, w, h, gLat, gLong) {
         cv.circle(q[0], q[1], 11, t.accent);
         cv.text(Math.hypot(gLat, gLong).toFixed(2), p.x + p.w - 14, p.y + 30, 22, t.text, { align: 'right' });
     } else cv.text('--', cx, cy + 8, 24, t.dim, { align: 'center' });
+    if (gMax !== undefined) cv.text('max ' + (G.isNum(gMax) ? gMax.toFixed(2) : '--'), p.x + 18, p.y + p.h - 18, 22, t.dim);
 }
 const clampG = (v) => Math.max(-G_MAX, Math.min(G_MAX, v));
 
@@ -210,6 +249,7 @@ function tracks(cv, t, m, act) {
     });
 
     const R = G.panel(cv, t, 732, top, 852, bottom - top, 'Track');
+    plain(cv, t, 732, top);
     const sel = m.store.get(m.selId) || m.track;
     const line = (i, s, c) => cv.text(s, R.x + 24, R.y + 84 + i * 34, 24, c || t.text);
     line(0, 'GPS: ' + (m.gpsState === 'ok' ? 'fix ' + (m.fixAge / 1000).toFixed(1) + ' s ago' : (GPS_TEXT[m.gpsState] || GPS_TEXT.nodata)[0]), m.gpsState === 'ok' ? t.text : t.dim);
@@ -232,6 +272,54 @@ function tracks(cv, t, m, act) {
     if (!m.lapReady) cv.text('Save is enabled after one full lap of trail.', R.x + 24, by - 18, 20, t.dim);
 }
 
+/**
+ * Stats page: the session's min / max (stats.js), two panels of rows, and the time and distance on top.
+ * m = { stats, now, from: 'app' | 'rec', rec (recording now), shown: STATS entries to draw, src: { iat, gearbox } }
+ */
+function stats(cv, t, m) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
+    const S = m.stats, hh = 96;
+    // the header: session state, time, distance
+    const H = G.panel(cv, t, sp.x0, top, W, hh, null);
+    const state = m.rec ? 'RECORDING' : S.held ? 'LAST SESSION' : m.from === 'app' ? 'SINCE REC LOG' : 'SESSION';
+    const note = m.rec ? 'reset at REC LOG' : S.held ? 'held since STOP LOG; REC LOG starts a new one' : m.from === 'app' ? 'REC LOG resets and starts a session' : '';
+    cv.text(state, H.x + 24, H.y + 40, 26, m.rec ? t.crit : t.text, { font: 'bold', spacing: 1.5 });
+    if (note) cv.text(note, H.x + 24, H.y + 72, 20, t.dim);
+    const ms = Math.max(0, S.durationMs(m.now)), sec = Math.floor(ms / 1000);
+    const hms = (sec >= 3600 ? Math.floor(sec / 3600) + ':' + String(Math.floor(sec / 60) % 60).padStart(2, '0') : Math.floor(sec / 60)) + ':' + String(sec % 60).padStart(2, '0');
+    G.readout(cv, t, H.x + H.w - 24, H.y + 10, { label: 'Distance', text: (S.distanceM / 1000).toFixed(2), unit: 'km', size: 44, align: 'right', labelSize: 16 });
+    G.readout(cv, t, H.x + H.w - 330, H.y + 10, { label: 'Time', text: hms, size: 44, align: 'right', labelSize: 16 });
+
+    // the rows: max-only values left, min / max values right
+    const left = m.shown.filter((x) => !x.min), right = m.shown.filter((x) => x.min);
+    const py = top + hh + 14, ph = bottom - py, pw = (W - gap) / 2;
+    const fmt = (v, dec) => (G.isNum(v) ? v.toFixed(dec) : '--');
+    const table = (x, list, title, both) => {
+        const P = G.panel(cv, t, x, py, pw, ph, title);
+        plain(cv, t, x, py);
+        if (!list.length) { cv.text('None chosen (Settings > Stats values)', P.x + 24, P.y + 90, 22, t.dim); return; }
+        const rh = Math.min(56, (P.h - 70) / list.length), cMax = P.x + P.w - 24, cMin = cMax - 210;
+        cv.text('MAX', cMax, P.y + 40, 16, t.dim, { align: 'right', font: 'bold', spacing: 1.5 });
+        if (both) cv.text('MIN', cMin, P.y + 40, 16, t.dim, { align: 'right', font: 'bold', spacing: 1.5 });
+        list.forEach((s, i) => {
+            const y = P.y + 56 + i * rh, base = y + rh * 0.68, v = S.get(s.key) || {};
+            if (i % 2 === 0) cv.roundRect(P.x + 10, y, P.w - 20, rh - 4, 6, G.withAlpha(t.text, 0.04));
+            const why = s.key === 'iat' || s.key === 'gearbox' ? m.src[s.key] : 'ok';
+            cv.text(s.label, P.x + 24, base, 24, t.text);
+            if (why !== 'ok' && !G.isNum(v.max)) cv.text(why === 'off' ? 'off in Settings' : why === 'none' ? 'no diag link' : 'waiting', P.x + 260, base, 18, t.dim);
+            const unitW = cv.textWidth(' ' + s.unit, 18);
+            cv.text(fmt(v.max, s.dec), cMax - unitW, base, 32, G.isNum(v.max) ? t.text : t.dim, { align: 'right', font: 'num' });
+            cv.text(' ' + s.unit, cMax, base, 18, t.dim, { align: 'right' });
+            if (both) {
+                cv.text(fmt(v.min, s.dec), cMin - unitW, base, 32, G.isNum(v.min) ? t.text : t.dim, { align: 'right', font: 'num' });
+                cv.text(' ' + s.unit, cMin, base, 18, t.dim, { align: 'right' });
+            }
+        });
+    };
+    table(sp.x0, left, 'Peaks', false);
+    table(sp.x0 + pw + gap, right, 'Temperatures & boost', true);
+}
+
 /** A short message over the bottom of the page (2.5 s). */
 function toast(cv, t, msg) {
     if (!msg) return;
@@ -241,4 +329,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { dash, tracks, toast, span, GREEN, RED };
+module.exports = { dash, tracks, stats, toast, span, GREEN, RED };

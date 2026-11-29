@@ -167,6 +167,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   DSC `StabilizationManagement.statusBrakingDriver`; bar uses deceleration), whether pedal / steering
   (subscribe-only in the kit) notify on the S58, yaw sign (`position.js` YAW_LEFT_POSITIVE).
 
+- 0.1.18 (2026-11-29): Stats page (`stats.js`; reset at REC LOG, held at STOP LOG), `max` lines under the
+  Dash tiles (since the screen opened), gear in the Speed tile, tricolour stripe only on each page's first box
+  (`draw.js plain()`), Driver panel shortened. New sources: FES boost, VehicleInformation gear, BasicDataSet
+  gearbox oil; **read-only UDS** for intake air (DME 0x12) and gearbox oil (EGS 0x18) in `engine_reads.js`
+  (gate `uds_guard.js`, same file as Quickstart's). Settings groups "Log values" / "Stats values" (kit
+  `group` field). The G87 M2 has the ZF 8HP, not a DCT ("DCT temp" = gearbox oil). Visual changes: preview
+  before/after and wait for an ok (Obsidian Release Workflow step 3).
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

@@ -1,8 +1,8 @@
 {
   "id": "mdev_trackdash",
   "title": "Track Dash",
-  "description": "Track map with the car's position, coolant / oil / speed, throttle, brake and steering, and a CSV session log",
-  "version": "0.1.17",
+  "description": "Track map with the car's position, coolant / oil / speed / gear, throttle, brake and steering, session stats and a CSV session log",
+  "version": "0.1.18",
   "vendor": "mdev",
   "loggingId": "MD02",
   "iconGlyph": "flag",
@@ -38,12 +38,31 @@
     "de.bmw.chassis.VehicleStabilizationManagement": {
       "_optional": "brake on / off (the brake bar then estimates from deceleration)",
       "StabilizationManagement": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "boost (the sport display's)",
+      "statusSwitchDriveDynamicSport2": "r"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the gear in the Speed tile",
+      "DataPowerTrain2": "s",
+      "statusGearboxDrive": "s"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "_optional": "gearbox oil temperature (else asked from the gearbox unit)",
+      "basicDataSet": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "read-only engine / gearbox unit reads: intake air and gearbox oil temperature",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
     }
   },
 
   "screens": [
     { "name": "MAIN", "kind": "canvas", "title": "Track Dash",
-      "buttons": [["BTN_PAGE", "Dash / Tracks"], ["BTN_REC", "Rec log"], ["BTN_USB", "Save USB"], ["BTN_SETTINGS", "Settings"]] }
+      "buttons": [["BTN_PAGE", "Dash / Tracks / Stats"], ["BTN_REC", "Rec log"], ["BTN_USB", "Save USB"], ["BTN_SETTINGS", "Settings"]] }
   ],
 
   "settings": [
@@ -54,6 +73,22 @@
       "options": [["auto", "Auto (until the car answers)"], ["on", "On"], ["off", "Off"]] },
     { "key": "logFormat", "label": "REC LOG format", "type": "choice", "default": "both",
       "options": [["both", "Both"], ["columns", "Columns (spreadsheet)"], ["analyser", "Track Analyser"]] },
+    { "key": "engineReads", "label": "Engine unit reads (intake air, gearbox oil; read-only)", "type": "bool", "default": true },
+    { "key": "logEngine", "label": "Engine: rpm, temps, boost, intake, gearbox", "type": "bool", "default": true, "group": "Log values" },
+    { "key": "logDriver", "label": "Driver: throttle, brake, steering, gear", "type": "bool", "default": true, "group": "Log values" },
+    { "key": "logDynamics", "label": "Dynamics: g, yaw", "type": "bool", "default": true, "group": "Log values" },
+    { "key": "logRaw", "label": "Raw / calibration values", "type": "bool", "default": true, "group": "Log values" },
+    { "key": "statSpeed", "label": "Speed", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statRpm", "label": "RPM", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statGBrake", "label": "Braking G", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statGAccel", "label": "Accel G", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statGLeft", "label": "Lateral G left", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statGRight", "label": "Lateral G right", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statOil", "label": "Oil temp", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statCoolant", "label": "Coolant temp", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statIat", "label": "Intake air temp", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statBoost", "label": "Boost", "type": "bool", "default": true, "group": "Stats values" },
+    { "key": "statGearbox", "label": "Gearbox oil temp", "type": "bool", "default": true, "group": "Stats values" },
     { "key": "logging", "label": "Logging", "type": "choice", "default": "normal",
       "options": [["normal", "Normal"], ["debug", "Debug (auto-off after 2 h)"], ["off", "Off (no log files)"]] }
   ]

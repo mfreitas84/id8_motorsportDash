@@ -13,11 +13,15 @@
  *   0x701  throttle (uint16, % x 100)  brake (uint16, % x 100)  brake on (uint8, byte 4)
  *   0x702  steering (int16, deg x 10, + = left)  yaw (int16, deg/s x 100)  heading (uint16, deg x 100)
  *   0x703  g long (int16, g x 1000)  g lat (int16, g x 1000)
+ *   0x704  boost (int16, bar x 1000)  intake air (int16, C x 10)  gearbox oil (int16, C x 10)
+ *          gear (uint8 byte 6: 1-10, 0 = N / P / none)  selector (uint8 byte 7: 0 none, 1 P, 2 R, 3 N, 4 D)   (0.1.18)
  * 10 rows a second, every frame each row; a value the car hasn't given is 0. GPS frames only for a new fix.
+ * Settings > "Log: ..." turned a group off: its values come as null; 0x701 / 0x703 / 0x704 are then left out
+ * when every value in them is null (0x700 and 0x702 always go: speed and heading are always logged).
  */
 const { SessionLogger } = require('./logger');
 
-const ID = { car: 0x700, pedals: 0x701, steer: 0x702, g: 0x703, gpsPos: 0x400, gpsVel: 0x401, gpsAcc: 0x403 };
+const ID = { car: 0x700, pedals: 0x701, steer: 0x702, g: 0x703, extra: 0x704, gpsPos: 0x400, gpsVel: 0x401, gpsAcc: 0x403 };
 
 const n = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
 const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
@@ -36,16 +40,25 @@ function frames(v, gpsNew) {
     let b = f();
     put16(b, 0, n(v.rpm), false); put16(b, 2, sc(v.speed_kmh, 100), false); put16(b, 4, sc(v.coolant_c, 10), true); put16(b, 6, sc(v.oil_c, 10), true);
     out.push([ID.car, hex(b)]);
+    const any = (...xs) => xs.some((x) => x !== null && x !== undefined);
     b = f();
     put16(b, 0, sc(v.throttle_pct, 100), false); put16(b, 2, sc(v.brake_pct, 100), false); b[4] = v.brake_on ? 1 : 0;
-    out.push([ID.pedals, hex(b)]);
+    if (any(v.throttle_pct, v.brake_pct, v.brake_on)) out.push([ID.pedals, hex(b)]);
     b = f();
     put16(b, 0, sc(v.steer_deg, 10), true); put16(b, 2, sc(v.yaw_dps, 100), true);
     put16(b, 4, n(v.heading_deg) === null ? null : (((v.heading_deg % 360) + 360) % 360) * 100, false);
     out.push([ID.steer, hex(b)]);
     b = f();
     put16(b, 0, sc(v.g_long, 1000), true); put16(b, 2, sc(v.g_lat, 1000), true);
-    out.push([ID.g, hex(b)]);
+    if (any(v.g_long, v.g_lat)) out.push([ID.g, hex(b)]);
+    if (any(v.boost_bar, v.iat_c, v.gearbox_c, v.gear)) {
+        b = f();
+        put16(b, 0, sc(v.boost_bar, 1000), true); put16(b, 2, sc(v.iat_c, 10), true); put16(b, 4, sc(v.gearbox_c, 10), true);
+        const g = /^\d+$/.test(String(v.gear)) ? Number(v.gear) : 0;
+        b[6] = Math.max(0, Math.min(10, g));
+        b[7] = { P: 1, R: 2, N: 3 }[v.gear] || (g ? 4 : 0);
+        out.push([ID.extra, hex(b)]);
+    }
     if (gpsNew && n(v.gps_lat) !== null && n(v.gps_lon) !== null) {
         b = f();
         put16(b, 2, sc(v.g_long, 100), true); put16(b, 4, sc(v.g_lat, 100), true);

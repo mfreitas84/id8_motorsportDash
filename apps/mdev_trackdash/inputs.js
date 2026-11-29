@@ -4,7 +4,8 @@
  *
  *   const inp = new Inputs(ctx);  await inp.init();
  *   inp.run(true / false)        // poll while the screen is shown OR a log is recording
- *   inp.v                        // { rpm, speed, coolant, oil, gLong, gLat, yaw, throttle, steer, braking, fix, fixT }
+ *   inp.v                        // { rpm, speed, coolant, oil, gLong, gLat, yaw, throttle, steer, braking, fix, fixT,
+ *                                //   boost, gear, stage, gearboxBds }
  *   inp.at                       // same keys -> ms the value last arrived (0 = never)
  *   inp.status()                 // per source: 'ok' / 'waiting' / 'none', for the screen and the log
  *
@@ -15,6 +16,12 @@
  *                                              AcceleratorPedal (throttle), SteeringAngle,
  *                                              DSC StabilizationManagement.statusBrakingDriver (brake on/off)
  *   If a subscribed one stays silent on the car, the catalog tells whether it has a getter to poll.
+ *   Added in 0.1.18 (from the kit's Live Data / Car Vitals / Redline, MIT; not yet seen on the G87):
+ *     POLLED   FES statusSwitchDriveDynamicSport2.displayBoostPressure: the sport display's boost, 0.01 bar a step
+ *     SUBSCRIBED VehicleInformation DataPowerTrain2 (selector + gear in one) and statusGearboxDrive (gear, stage)
+ *              BasicDataSet.valueTemperatureTransmissionOil (gearbox oil, raw - 48; 255 = none). Some cars fill it
+ *              with one constant: gearboxMoved says whether it has changed since start (engine_reads.js asks the
+ *              gearbox unit otherwise).
  *
  * GPS: de.bmw.infotainment.GPSData . GPSPositionExtendedCAN, polled at 1 Hz by its own poller (the
  * head unit's GPS updates about once a second). gps.js finds latitude / longitude in the record and its
@@ -34,6 +41,33 @@ const V2 = 'de.bmw.infotainment.vehicle.Vehicle2';
 const PEDAL = 'de.bmw.powertrain.AcceleratorPedal';
 const STEER = 'de.bmw.chassis.SteeringAngle';
 const DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES';
+const VI = 'de.bmw.infrastructure.VehicleInformation';
+const BDS = 'de.bmw.infrastructure.analytics.BasicDataSet';
+
+// Gear (as the kit's car.js): enums arrive as names or wire numbers.
+//   statusGearboxDrive.statusActualGearDrive: G1 = 3 ... G10 = 12, R = 1, N_OR_P = 2; statusActualStageDrive: P 1, R 2, N 3, D 4
+//   DataPowerTrain2.statusGearSelectionDrive: N 1, R 2, P 3, NP 4, _1 = 5 ... _9 = 13
+const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
+const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
+const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
+function selectionOf(x) {
+    const n = typeof x === 'number' ? x : { N: 1, R: 2, P: 3, NP: 4 }[x] || (/^_\d$/.test(String(x)) ? 4 + Number(String(x).slice(1)) : undefined);
+    if (n === 1) return { stage: 'N', gear: 0 };
+    if (n === 2) return { stage: 'R', gear: -1 };
+    if (n === 3) return { stage: 'P', gear: 0 };
+    if (n === 4) return { stage: undefined, gear: 0 };
+    if (n >= 5 && n <= 13) return { stage: 'D', gear: n - 4 };
+    return undefined;
+}
+/** What the screen / log shows: '4' (a gear), 'N', 'R', 'P', or null. */
+function gearText(gear, stage) {
+    if (stage === 'P' || stage === 'R' || stage === 'N') return stage;
+    if (gear === -1) return 'R';
+    if (typeof gear === 'number' && gear >= 1) return String(gear);
+    if (gear === 0) return 'N';
+    return null;
+}
 
 const GPS = 'de.bmw.infotainment.GPSData';
 const GPS_FIELD = 'GPSPositionExtendedCAN';
@@ -83,6 +117,9 @@ const SC = {
     // the CRC message: the same, bytes swapped
     steerCrc: (v) => { const r = num(v && v.actualValueSteeringAngleDriver); return r === null || r === 65535 ? null : steerDeg(swap16(r)); },
     // statusBrakingDriver: the G87 sends 16 released / 23 pressed (the kit's demo 0 / 1): pressed = any of the low 3 bits
+    // the sport display's boost: 0.01 bar a step (the car set to bar; a psi car would show psi x 0.1 here)
+    boost: (v) => { const r = num(v && v.displayBoostPressure); return r === null || r === 255 || r === 65535 ? null : r * 0.01; },
+    gearbox: (v) => lin(v && v.valueTemperatureTransmissionOil, 1, -48, 255),
     braking: (v) => {
         const r = v && v.statusBrakingDriver;
         if (r === undefined || r === null) return null;
@@ -97,7 +134,9 @@ class Inputs {
         this.log = ctx.log;
         this.v = { rpm: null, speed: null, coolant: null, oil: null, gLong: null, gLat: null, yaw: null,
             throttle: null, steer: null, braking: null, fix: null, fixT: 0, gpsSpeedRaw: null, gpsQualityRaw: null, gpsLatRaw: null, gpsLonRaw: null,
-            throttleRaw: null, throttleVirtRaw: null, throttleGradRaw: null, steerRaw: null, steerRawNc: null };   // unscaled, while CALIBRATED says no
+            throttleRaw: null, throttleVirtRaw: null, throttleGradRaw: null, steerRaw: null, steerRawNc: null,   // unscaled, while CALIBRATED says no
+            boost: null, gear: null, stage: null, gearboxBds: null };
+        this.gearboxFirst = null; this.gearboxMoved = false;
         this.at = {};
         Object.keys(this.v).forEach((k) => { this.at[k] = 0; });
         this.raw = { braking: [] };                    // first few raw brake values seen, for the log
@@ -128,6 +167,7 @@ class Inputs {
         add(CDS2, 'statusLongitudinalAccelerationMassCenter', put('gLong', SC.gLong));
         add(CDS2, 'statusLateralAccelerationMassCenter', put('gLat', SC.gLat));
         add(CDS2, 'statusYawVelocityVehicle', put('yaw', SC.yaw));
+        add(FES, 'statusSwitchDriveDynamicSport2', put('boost', SC.boost));
         await P.init();
 
         // subscriptions: kept for the app's whole life (no traffic unless the value changes)
@@ -170,6 +210,30 @@ class Inputs {
                     this.log.info('inputs: statusBrakingDriver raw value ' + JSON.stringify(r));
                 }
                 this._put('braking', SC.braking(v));
+            },
+        });
+        // gear: statusGearboxDrive when it comes, else DataPowerTrain2's selection
+        this.gearSeen = [];
+        await watch(VI, {
+            statusGearboxDrive: (v) => {
+                const g = gearOf(v && v.statusActualGearDrive), s = STAGES[v && v.statusActualStageDrive];
+                if (s !== undefined) this._put('stage', s);
+                if (g !== undefined) { this._put('gear', g); this.at.gearbox2 = Date.now(); }
+            },
+            DataPowerTrain2: (v) => {
+                const raw = v && v.statusGearSelectionDrive, sel = selectionOf(raw);
+                if (this.gearSeen.length < 12 && this.gearSeen.indexOf(String(raw)) < 0) { this.gearSeen.push(String(raw)); this.log.info('inputs: gear selection raw ' + JSON.stringify(raw)); }
+                if (!sel || (this.at.gearbox2 && Date.now() - this.at.gearbox2 < 1000)) return;
+                if (sel.stage !== undefined) this._put('stage', sel.stage);
+                this._put('gear', sel.gear);
+            },
+        });
+        await watch(BDS, {
+            basicDataSet: (v) => {
+                const c = SC.gearbox(v);
+                if (c === null) return;
+                if (this.gearboxFirst === null) this.gearboxFirst = c; else if (c !== this.gearboxFirst) this.gearboxMoved = true;
+                this._put('gearboxBds', c);
             },
         });
         // GPS position: GPSPositionCAN, once a second; kept for the next ExtendedCAN record (which feeds gps.js)
@@ -223,6 +287,8 @@ class Inputs {
             throttle: st('throttle', !!this.subs[PEDAL] && !this.subs[PEDAL].error),
             steer: st('steer', !!this.subs[STEER] && !this.subs[STEER].error),
             braking: st('braking', !!this.subs[DSC] && !this.subs[DSC].error),
+            boost: st('boost', true),
+            gear: age('gear') < 10000 ? 'ok' : this.subs[VI] && !this.subs[VI].error ? 'waiting' : 'none',
             gps: this.gpsState(t),
         };
     }
@@ -239,4 +305,4 @@ class Inputs {
     }
 }
 
-module.exports = { Inputs, SC, CALIBRATED, gpsDeg };
+module.exports = { Inputs, SC, CALIBRATED, gpsDeg, gearOf, selectionOf, gearText };

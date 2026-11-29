@@ -104,6 +104,25 @@ test('pruning keeps each kind\'s own newest files', () => {
     assert.ok(files.indexOf('20260101-000000.csv') >= 0, 'the column log is not the frame logger\'s to prune');
 });
 
+test('0x704 (0.1.18): boost, intake air, gearbox oil, gear and selector', () => {
+    const m = byId(frames(Object.assign({}, SAMPLE, { boost_bar: 1.234, iat_c: 41.5, gearbox_c: 88, gear: '4' }), false));
+    assert.ok(m[ID.extra], '0x704 written');
+    assert.strictEqual(m[ID.extra].readInt16BE(0) / 1000, 1.234);
+    assert.strictEqual(m[ID.extra].readInt16BE(2) / 10, 41.5);
+    assert.strictEqual(m[ID.extra].readInt16BE(4) / 10, 88);
+    assert.strictEqual(m[ID.extra][6], 4);
+    assert.strictEqual(m[ID.extra][7], 4);
+    const r = byId(frames(Object.assign({}, SAMPLE, { gear: 'R' }), false));
+    assert.strictEqual(r[ID.extra][6], 0); assert.strictEqual(r[ID.extra][7], 2);
+});
+
+test('groups off: 0x701 / 0x703 / 0x704 left out when all their values are null; 0x700 / 0x702 stay', () => {
+    const v = Object.assign({}, SAMPLE, { throttle_pct: null, brake_pct: null, brake_on: null, g_long: null, g_lat: null });
+    const m = byId(frames(v, false));
+    assert.ok(m[ID.car] && m[ID.steer]);
+    assert.ok(!m[ID.pedals] && !m[ID.g] && !m[ID.extra]);
+});
+
 (async () => {
     let k = 0;
     for (const [name, fn] of tests) { await fn(); k++; console.log('ok   ' + name); }

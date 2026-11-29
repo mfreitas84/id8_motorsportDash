@@ -2,9 +2,12 @@
 /**
  * mdev_trackdash - track-day dashboard.
  *
- *   Header menu   DASH | TRACKS | REC LOG / STOP LOG | SAVE USB   (+ the kit's Settings)
- *   Dash          the track map with the car as a dot; coolant, oil, speed; throttle (green), brake (red)
- *                 and steering bars; g long / lat
+ *   Header menu   DASH | TRACKS | STATS | REC LOG / STOP LOG | SAVE USB   (+ the kit's Settings)
+ *   Dash          the track map with the car as a dot; coolant, oil, speed (gear in its corner); throttle (green),
+ *                 brake (red) and steering bars; g long / lat. Under coolant / oil / speed / G: the highest value
+ *                 since the screen was opened (stats.js ViewMax)
+ *   Stats         min / max of the session and the distance driven (stats.js): reset at REC LOG, held at
+ *                 STOP LOG; which values show: Settings "Stats: ..." 
  *   Tracks        saved tracks; "Save lap as track" once the live trail closes a lap; start / finish;
  *                 delete
  *
@@ -34,17 +37,18 @@ const { UsbBridge } = require('./usb');
 const diag = require('./diag');
 const { Demo } = require('./demo');
 const { Debug } = require('./debug');
+const { Stats, ViewMax, STATS } = require('./stats');
+const { EngineReads } = require('./engine_reads');
+const { UdsGuard } = require('./uds_guard');
+const { gearText } = require('./inputs');
 
 const SCREEN = 'MAIN';
 const SAMPLE_MS = 100;            // 10 Hz: dashboard model, dead reckoning, log rows
 const DEMO_AFTER_MS = 5000;
-const PAGES = ['Dash', 'Tracks'];
-const TAB_REC = 2, TAB_USB = 3;
+const PAGES = ['Dash', 'Tracks', 'Stats'];
+const TAB_REC = 3, TAB_USB = 4;
 
-const COLUMNS = ['t_iso', 't_ms', 'lat', 'lon', 'gps_lat', 'gps_lon', 'gps_age_ms', 'heading_deg', 'speed_kmh', 'rpm',
-    'coolant_c', 'oil_c', 'throttle_pct', 'brake_on', 'brake_pct', 'steer_deg', 'g_long', 'g_lat', 'yaw_dps', 'track_id', 'demo',
-    'gps_speed_raw', 'gps_quality_raw', 'gps_lat_raw', 'gps_lon_raw',       // GPSData's ground speed and fix quality, unscaled (scales unknown)
-    'throttle_raw', 'throttle_virtual_raw', 'throttle_gradient_raw', 'steer_raw', 'steer_raw_nocrc'];   // unscaled, until their scalings are confirmed (inputs.js CALIBRATED)
+const { COLUMNS, logColumns } = require('./columns');
 
 mgu.run({
     async start(ctx) {
@@ -63,8 +67,19 @@ mgu.run({
         const realStore = new TrackStore(ctx.dataDir, log);
         const demoStore = new TrackStore(null, log, { memoryOnly: true });     // demo laps are never written
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
-        const logger = new Recorder({ columns: new SessionLogger(ctx.dataDir, log, COLUMNS), analyser: new FrameLogger(ctx.dataDir, log) },
+        const colLog = new SessionLogger(ctx.dataDir, log, COLUMNS);
+        const logger = new Recorder({ columns: colLog, analyser: new FrameLogger(ctx.dataDir, log) },
             () => S.get('logFormat'));
+        let logCols = COLUMNS, logOn = {};             // fixed at REC LOG for the whole session
+        // intake air + gearbox oil: read-only UDS, through our gate (engine_reads.js); Settings "Engine unit reads"
+        const guard = new UdsGuard({ freshMs: 2000 });
+        const engine = new EngineReads(ctx, guard);
+        engine.onTrace = (what, x) => dbg.event('uds ' + what, x);
+        engine.wantGearbox = () => !inputs.gearboxMoved;          // the car's own gearbox signal moves: no need to ask
+        if (ctx.onPanic) ctx.onPanic((on) => engine.panic(on));
+        const stats = new Stats(), viewMax = new ViewMax();
+        let statsFrom = 'app';                                     // 'app' until the first REC LOG, then 'rec'
+        stats.reset(Date.now());
         const usb = new UsbBridge(log);
 
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
@@ -81,8 +96,10 @@ mgu.run({
         const act = {
             page: (i) => { page = i; },
             toggleRec: () => {
-                if (logger.on) { logger.stop(); toast('Log saved: ' + logger.status().rows + ' rows'); return; }
-                if (logger.start()) toast('Recording to ' + logger.current().join(' + '));
+                if (logger.on) { logger.stop(); stats.hold(Date.now()); toast('Log saved: ' + logger.status().rows + ' rows'); return; }
+                logCols = logColumns((k) => S.get(k)); colLog.columns = logCols;
+                logOn = {}; logCols.forEach((c) => { logOn[c] = true; });
+                if (logger.start()) { stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + ')); }
                 else toast('Cannot record: ' + logger.error);
             },
             saveUsb: () => {
@@ -121,7 +138,7 @@ mgu.run({
         };
         // every action is one line in the debug log
         Object.keys(act).forEach((k) => { const fn = act[k]; act[k] = (...a) => { dbg.event('action ' + k, a.length ? a : undefined); return fn(...a); }; });
-        ctx.ui.onVisible((name, on) => dbg.event('screen ' + name + (on ? ' shown' : ' hidden')));
+        ctx.ui.onVisible((name, on) => { dbg.event('screen ' + name + (on ? ' shown' : ' hidden')); if (on && name === SCREEN) viewMax.reset(); });
         if (ctx.onTab) ctx.onTab((i) => {
             if (i === TAB_REC) return act.toggleRec();
             if (i === TAB_USB) return act.saveUsb();
@@ -141,16 +158,29 @@ mgu.run({
                 demoWas = dm; pos.reset(); trail.reset(); track = null; lastFixT = 0;
                 log.info(dm ? 'demo data on' : 'live car data');       // (also in the debug log: ctx.log is wrapped)
             }
-            d = dm ? demo.sample(now) : inputs.v;
+            if (dm) d = demo.sample(now);
+            else {
+                // the car's values, with the two the control units give (fresh ones only)
+                const iv = inputs.v;
+                d = Object.assign({}, iv, {
+                    iat: engine.status('iat', now) === 'ok' ? engine.v.iat : null,
+                    gearbox: inputs.gearboxMoved && inputs.at.gearboxBds && now - inputs.at.gearboxBds < 10000 ? iv.gearboxBds
+                        : engine.status('gearbox', now) === 'ok' ? engine.v.gearbox : null,
+                });
+                guard.speed(iv.speed); guard.rpm(iv.rpm);
+            }
             if (d.fixT && d.fixT !== lastFixT) { lastFixT = d.fixT; pos.fix(d.fix[0], d.fix[1], d.fixT); }
             pos.step(d.speed, d.yaw, now);
             const ll = pos.latLon();
             if (now - lastDetect > 2000) { lastDetect = now; track = store().detect(ll); }
             if (!(track && track.line)) trail.feed(ll, pos.heading(), now);
-            inputs.run(ctx.ui.isVisible(SCREEN) || logger.on);
+            const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on;
+            inputs.run(wanted);
+            engine.run(wanted && !dm && S.get('engineReads') !== false);
+            stats.feed(d, now);
             if (logger.on) {
                 const fixLL = pos.fixLatLon(), b = brake(d, dm);
-                logger.row({
+                const row = {
                     t_iso: new Date(now).toISOString(), t_ms: now,
                     lat: ll && ll[0], lon: ll && ll[1], gps_lat: fixLL && fixLL[0], gps_lon: fixLL && fixLL[1],
                     gps_age_ms: pos.fixAge(now), heading_deg: pos.heading(),
@@ -160,7 +190,11 @@ mgu.run({
                     gps_speed_raw: dm ? null : inputs.v.gpsSpeedRaw, gps_quality_raw: dm ? null : inputs.v.gpsQualityRaw,
                     gps_lat_raw: dm ? null : inputs.v.gpsLatRaw, gps_lon_raw: dm ? null : inputs.v.gpsLonRaw,
                     throttle_raw: dm ? null : inputs.v.throttleRaw, throttle_virtual_raw: dm ? null : inputs.v.throttleVirtRaw, throttle_gradient_raw: dm ? null : inputs.v.throttleGradRaw, steer_raw: dm ? null : inputs.v.steerRaw, steer_raw_nocrc: dm ? null : inputs.v.steerRawNc,
-                });
+                    gear: gearText(d.gear, d.stage), boost_bar: d.boost, iat_c: d.iat, gearbox_c: d.gearbox, distance_m: stats.distanceM,
+                };
+                // a group turned off (Settings > Log: ...) goes as null to both formats
+                Object.keys(row).forEach((k) => { if (!logOn[k]) row[k] = null; });
+                logger.row(row);
             }
         }, SAMPLE_MS);
 
@@ -174,6 +208,7 @@ mgu.run({
             G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
                 [ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner
 
+            viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);
             const m = {
                 d, demo: dm, src, settings: { coolWarn: S.get('coolWarn'), oilWarn: S.get('oilWarn'), steerRange: S.get('steerRange') },
@@ -183,8 +218,14 @@ mgu.run({
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle
                 raw: dm ? null : { throttle: CALIBRATED.throttle ? null : inputs.v.throttleRaw, steer: CALIBRATED.steer ? null : inputs.v.steerRaw },
+                max: viewMax.v, gear: gearText(d.gear, d.stage),
             };
-            if (page === 0) draw.dash(cv, t, m); else draw.tracks(cv, t, m, act);
+            if (page === 0) draw.dash(cv, t, m);
+            else if (page === 1) draw.tracks(cv, t, m, act);
+            else draw.stats(cv, t, {
+                stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
+                src: { iat: dm ? 'ok' : S.get('engineReads') === false ? 'off' : engine.status('iat', now), gearbox: dm || G.isNum(d.gearbox) ? 'ok' : engine.status('gearbox', now) },
+            });
             if (now - toastT < 2500) draw.toast(cv, t, toastMsg);
             return ctx.ui.image('MAIN_GFX', cv);
         });
@@ -236,6 +277,8 @@ mgu.run({
                 gps: Object.assign({ state: inputs.gpsState(now), fixAgeMs: pos.fixAge(now), heading: pos.heading() }, inputs.gps.state()),
                 track: track ? track.id : null,
                 trailM: Math.round(trail.lengthM()), lapReady: trail.lapReady(), rec: st.on ? { rows: st.rows, kb: Math.round(st.bytes / 1024) } : false,
+                engine: { state: engine.state, note: engine.note, iat: engine.v.iat, gearbox: engine.v.gearbox, stats: engine.stats, bdsGearbox: inputs.v.gearboxBds, bdsMoved: inputs.gearboxMoved },
+                gear: { gear: inputs.v.gear, stage: inputs.v.stage, seen: inputs.gearSeen }, boost: inputs.v.boost,
             };
         });
         dbg.settingsRow();

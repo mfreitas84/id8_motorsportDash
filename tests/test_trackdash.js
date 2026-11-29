@@ -275,4 +275,134 @@ test('GPS: no fix yet (zeros) is no data, and nothing reaches the map while cali
     assert.strictEqual(dec.state().phase, 'calibrating');
 });
 
-console.log('\n' + passed + ' tests passed');
+
+// ---- 0.1.18: stats, gear, log groups, engine unit reads ------------------------------------------
+const { Stats, ViewMax, STATS } = require(path.join(APP, 'stats'));
+const { gearOf, selectionOf, gearText } = require(path.join(APP, 'inputs'));
+const { COLUMNS, LOG_GROUPS, logColumns } = require(path.join(APP, 'columns'));
+const { EngineReads } = require(path.join(APP, 'engine_reads'));
+const { UdsGuard } = require(path.join(APP, 'uds_guard'));
+
+test('stats: min / max per direction, distance from speed, reset and hold', () => {
+    const s = new Stats();
+    s.reset(0);
+    s.feed({ speed: 36, rpm: 3000, oil: 90, gLong: -1.1, gLat: 0.8, boost: 1.2 }, 0);
+    s.feed({ speed: 36, rpm: 6000, oil: 110, gLong: 0.4, gLat: -1.3, boost: -0.5 }, 1000);
+    assert.strictEqual(s.get('speed').max, 36);
+    assert.strictEqual(s.get('rpm').max, 6000);
+    assert.strictEqual(s.get('gBrake').max, 1.1);
+    assert.strictEqual(s.get('gAccel').max, 0.4);
+    assert.strictEqual(s.get('gLeft').max, 0.8);
+    assert.strictEqual(s.get('gRight').max, 1.3);
+    assert.deepStrictEqual(s.get('oil'), { min: 90, max: 110 });
+    assert.deepStrictEqual(s.get('boost'), { min: -0.5, max: 1.2 });
+    assert.ok(Math.abs(s.distanceM - 10) < 1e-9, '36 km/h for 1 s = 10 m: ' + s.distanceM);
+    s.feed({ speed: 36 }, 5000);                                    // a 4 s gap: not counted
+    assert.ok(Math.abs(s.distanceM - 10) < 1e-9);
+    s.hold(6000);
+    s.feed({ speed: 300 }, 6100);
+    assert.strictEqual(s.get('speed').max, 36, 'held: no more values');
+    assert.strictEqual(s.durationMs(99999), 6000);
+    s.reset(7000);
+    assert.strictEqual(s.get('speed').max, null);
+    assert.strictEqual(s.distanceM, 0);
+    assert.strictEqual(STATS.length, 11);
+    STATS.forEach((x) => assert.ok(/^stat[A-Z]/.test(x.setting)));
+});
+
+test('stats: settings in app.json match STATS and LOG_GROUPS', () => {
+    const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')), keys = app.settings.map((x) => x.key);
+    STATS.forEach((x) => assert.ok(keys.includes(x.setting), x.setting));
+    Object.keys(LOG_GROUPS).forEach((k) => assert.ok(keys.includes(k), k));
+    assert.ok(keys.includes('engineReads'));
+});
+
+test('view max: highest since reset, g = total of both axes', () => {
+    const v = new ViewMax();
+    v.feed({ coolant: 90, oil: 100, speed: 50, gLat: 0.6, gLong: -0.8 });
+    v.feed({ coolant: 85, oil: 104, speed: 40, gLat: 0.1, gLong: 0.1 });
+    assert.deepStrictEqual(v.v, { coolant: 90, oil: 104, speed: 50, g: 1 });
+    v.reset();
+    assert.strictEqual(v.v.speed, null);
+});
+
+test('gear: names and wire numbers, selection enum, text', () => {
+    assert.strictEqual(gearOf('G4'), 4); assert.strictEqual(gearOf(6), 4); assert.strictEqual(gearOf(1), -1); assert.strictEqual(gearOf('N_OR_P'), 0);
+    assert.deepStrictEqual(selectionOf(7), { stage: 'D', gear: 3 });
+    assert.deepStrictEqual(selectionOf('_8'), { stage: 'D', gear: 8 });
+    assert.deepStrictEqual(selectionOf('P'), { stage: 'P', gear: 0 });
+    assert.strictEqual(selectionOf('INITIALISIERUNG'), undefined);
+    assert.strictEqual(gearText(4, 'D'), '4');
+    assert.strictEqual(gearText(0, 'P'), 'P');
+    assert.strictEqual(gearText(-1, undefined), 'R');
+    assert.strictEqual(gearText(0, undefined), 'N');
+    assert.strictEqual(gearText(null, null), null);
+});
+
+test('log groups: off leaves its columns out, the core always stays', () => {
+    assert.deepStrictEqual(logColumns(() => true), COLUMNS);
+    const c = logColumns((k) => (k === 'logDriver' || k === 'logRaw' ? false : true));
+    ['throttle_pct', 'gear', 'steer_raw'].forEach((x) => assert.ok(!c.includes(x), x));
+    ['t_iso', 'lat', 'speed_kmh', 'distance_m', 'rpm', 'g_lat'].forEach((x) => assert.ok(c.includes(x), x));
+    const all = [].concat(...Object.keys(LOG_GROUPS).map((k) => LOG_GROUPS[k]));
+    all.forEach((x) => assert.ok(COLUMNS.includes(x), 'group column in COLUMNS: ' + x));
+});
+
+test('SC: boost (0.01 bar) and gearbox oil (raw - 48)', () => {
+    assert.strictEqual(SC.boost({ displayBoostPressure: 145 }), 1.45);
+    assert.strictEqual(SC.boost({ displayBoostPressure: 255 }), null);
+    assert.strictEqual(SC.gearbox({ valueTemperatureTransmissionOil: 138 }), 90);
+    assert.strictEqual(SC.gearbox({ valueTemperatureTransmissionOil: 255 }), null);
+});
+
+/** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */
+function fakeLink(sent) {
+    return {
+        error: null, init: async () => {}, cancel() {},
+        physical: async (ecu, sid, data) => {
+            sent.push([ecu, sid].concat(data));
+            if (ecu === 0x12 && sid === 0x22 && data[0] === 0xF4 && data[1] === 0x0F) return [0x62, 0xF4, 0x0F, 75];
+            if (ecu === 0x18 && sid === 0x22 && data[0] === 0x60 && data[1] === 0x00) return [0x62, 0x60, 0x00, 120];
+            return [0x7F, sid, 0x31];
+        },
+    };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const later = [];      // async tests, run after the sync ones
+
+later.push(['engine reads: IAT and gearbox decoded, only reads leave, stop sends nothing more', async () => {
+    const sent = [], er = new EngineReads({ log: quiet, signals: {} }, new UdsGuard(), { link: () => fakeLink(sent) });
+    er.run(true);
+    await wait(700);
+    assert.strictEqual(er.v.iat, 35);
+    assert.strictEqual(er.v.gearbox, 80);
+    assert.strictEqual(er.status('iat', Date.now()), 'ok');
+    sent.forEach((r) => assert.ok(r[1] === 0x22 || r[1] === 0x01, 'read service only: ' + r[1]));
+    er.run(false);
+    const n = sent.length;
+    await wait(1300);
+    assert.strictEqual(sent.length, n, 'nothing sent after stop');
+}]);
+
+later.push(['engine reads: Stop all (panic) stops it and keeps it stopped', async () => {
+    const sent = [], er = new EngineReads({ log: quiet, signals: {} }, new UdsGuard(), { link: () => fakeLink(sent) });
+    er.panic(true);
+    er.run(true);
+    await wait(300);
+    assert.strictEqual(sent.length, 0);
+    assert.strictEqual(er.on, false);
+}]);
+
+later.push(['engine reads: no link (PC) -> state "no link", no throw', async () => {
+    const er = new EngineReads({ log: quiet, signals: {} }, new UdsGuard(), { link: () => ({ init: async () => { throw new Error('no TASU'); }, cancel() {} }) });
+    er.run(true);
+    await wait(50);
+    assert.strictEqual(er.state, 'no link');
+    assert.strictEqual(er.status('iat', Date.now()), 'none');
+}]);
+
+(async () => {
+    for (const [name, fn] of later) { await fn(); passed++; console.log('ok   ' + name); }
+    console.log('\n' + passed + ' tests passed');
+    process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

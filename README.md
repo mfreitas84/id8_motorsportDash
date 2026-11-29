@@ -113,7 +113,7 @@ shows logs too). Send back what 3, 4 and 6 show: that decides what the track pag
 
 ## Track Dash (`mdev_trackdash`)
 
-**Header menu:** DASH · TRACKS · REC LOG / STOP LOG · SAVE USB (and Settings). Without the Store's
+**Header menu:** DASH · TRACKS · STATS · REC LOG / STOP LOG · SAVE USB (and Settings). Without the Store's
 renderer the same actions are the HMI's bar buttons.
 
 **Track line: record once, reuse.** At a saved track (found by GPS) the map shows its recorded line and
@@ -122,10 +122,28 @@ the car as a dot. Anywhere else it draws the live trail. After one full lap, *Sa
 `data/tracks.json`, in **CanBusTrackAnalyser's format** plus `line`, so the two can share tracks. The dot
 moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
 
+**Dash (0.1.18):** a small `max` line under Coolant, Oil, Speed and the G meter (highest since the screen was
+opened), and the gear in the Speed tile's corner (`1`-`10`, `N`, `R`, `P`).
+
+**Stats (0.1.18):** min / max of the session and the distance driven. Reset at REC LOG, held at STOP LOG
+(before the first REC LOG it counts from the app's start). Which values: Settings → *Stats values*. Max only:
+speed, rpm, braking / accel / lateral left / right g. Min and max: oil, coolant, intake air, boost, gearbox oil.
+
+**New sources (0.1.18, from the MIT kit's apps; to confirm on the car):** boost = FES sport display
+(`displayBoostPressure` × 0.01 bar); gear = `VehicleInformation` `statusGearboxDrive` / `DataPowerTrain2`;
+gearbox oil = `BasicDataSet.valueTemperatureTransmissionOil` − 48, else **read-only UDS** to the gearbox unit
+(0x18, `22 6000`); intake air = **read-only UDS** to the engine unit (0x12, `22 F40F`, else OBD `01 0F`).
+Both UDS reads go through `uds_guard.js` and the kit's `ReadOnlyDiag` (`engine_reads.js`), every 1 s / 5 s, only
+while the screen is shown or a log records. Off: Settings → *Engine unit reads*.
+
 **Log:** REC LOG writes `data/logs/<YYYYMMDD-HHMMSS>.csv` at 10 rows a second, and keeps recording with
 the screen hidden. Columns: `t_iso, t_ms, lat, lon` (smoothed), `gps_lat, gps_lon, gps_age_ms` (the raw
 fix), `heading_deg, speed_kmh, rpm, coolant_c, oil_c, throttle_pct, brake_on, brake_pct, steer_deg,
-g_long, g_lat, yaw_dps, track_id, demo, gps_speed_raw, gps_quality_raw, throttle_raw, steer_raw, steer_raw_nocrc`. The newest 30 sessions are kept.
+g_long, g_lat, yaw_dps, track_id, demo, gps_speed_raw, gps_quality_raw, gps_lat_raw, gps_lon_raw, throttle_raw,
+throttle_virtual_raw, throttle_gradient_raw, steer_raw, steer_raw_nocrc, gear, boost_bar, iat_c, gearbox_c, distance_m`
+(`columns.js`). Settings → *Log values* switches groups off (Engine / Driver / Dynamics / Raw); time, position,
+speed and distance are always logged. The Track Analyser format adds frame `0x704` (boost, intake air, gearbox
+oil, gear: `canlog.js`). The newest 30 sessions are kept.
 
 **Brake:** the car reports "driver braking" (on / off), not pedal travel or pressure. The red bar shows
 how hard from the deceleration (1.3 g = 100 %).

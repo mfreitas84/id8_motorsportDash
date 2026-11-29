@@ -77,6 +77,12 @@ class Demo {
         d.steer = (Math.atan(k * WHEELBASE) * STEER_RATIO * 180) / Math.PI;   // deg at the wheel, + = left
         d.throttle = acc > 0.3 ? Math.min(100, 30 + (acc / A_ACC) * 70) : acc > -0.5 ? 18 : 0;
         d.braking = acc < -2;
+        d.gear = gear; d.stage = 'D';
+        // boost with load: up to ~1.7 bar at full throttle above 3000 rpm; intake air and gearbox oil follow the oil's warm-up
+        const load = d.throttle / 100, spool = Math.min(1, Math.max(0, (d.rpm - 1800) / 1800));
+        d.boost = Math.max(-0.6, 1.7 * load * spool - 0.6 * (1 - load));
+        d.iat = 24 + 14 * load * spool + 6 * Math.max(0, 1 - v / 30);
+        d.gearbox = Number.isFinite(temps.oil) ? temps.oil - 12 : null;
         d.heading = geo.heading(p, q);
         if (!this.lastFix || t - this.lastFix >= GPS_MS) {
             this.lastFix = t;
