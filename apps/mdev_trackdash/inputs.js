@@ -73,6 +73,14 @@ function gearText(gear, stage) {
 }
 
 const GPS = 'de.bmw.infotainment.GPSData';
+// Tyres (0.1.21): TPMS getters, polled once a second. Each record = four UInt16, one per wheel
+// (actualValuePressureTyreFLH / FRH / RLH / RRH, actualValueTemperatureTyre..., targetPressureTyre...), 65535 = none.
+// Their scales aren't in the catalog: shown and logged raw until a drive gives them (CALIBRATED.tyres, TYRE_SCALE).
+// The temperature is the air inside the tyre from the valve sensor (sent every ~30-60 s driving), not the tread.
+const TPMS = 'de.bmw.infotainment.vehicle.TPMS';
+const WHEELS = { fl: 'FLH', fr: 'FRH', rl: 'RLH', rr: 'RRH' };
+/** Raw -> bar / degC once known: { p: fn, t: fn } (null = show raw). */
+const TYRE_SCALE = { p: null, t: null };
 const GPS_FIELD = 'GPSPositionExtendedCAN';
 // The position itself: GPSData's GPSPositionCAN = { statusGPSLongitudeCAN, statusGPSLatitudeCAN }, UInt32 each.
 // Checked on the car (G87, 2026-11-28, parked outside with a fix): offset binary in milliarcseconds:
@@ -97,7 +105,7 @@ const G0 = 9.80665;
 //    (raw & 0xFF) << 4 | raw >> 8 (CSV logs 2026-11-28: raw 250 = 0x0FA -> 0xFA0 = 4000 = floored; raw 1307 /
 //    289 / 3617 = 437 / 529 / 542, a smooth blip that follows the rpm). 0.025 % a count: 4000 = 100 %.
 //    Read as is, the bar jumped up and down while the pedal moved slowly ("like y = sin").
-const CALIBRATED = { throttle: true, steer: true };
+const CALIBRATED = { throttle: true, steer: true, tyres: false };
 const swap16 = (r) => ((r & 0xff) << 8) | ((r >> 8) & 0xff);
 const nib12 = (r) => (r === null || r < 0 || r > 0xfff ? null : ((r & 0xff) << 4) | (r >> 8));
 const steerDeg = (r) => {
@@ -118,6 +126,12 @@ const SC = {
     // steering, the NoCRC message: offset binary, + = left
     steer: (v) => steerDeg(num(v && v.actualValueSteeringAngleDriver)),
     // the CRC message: the same, bytes swapped
+    /** One TPMS record -> { fl, fr, rl, rr } raw numbers (null: no record / 65535 / missing); prefix = the member name before FLH. */
+    wheels: (v, prefix) => {
+        const out = {};
+        Object.keys(WHEELS).forEach((k) => { const r = num(v && v[prefix + WHEELS[k]]); out[k] = r === null || r >= 65534 ? null : r; });
+        return out;
+    },
     steerCrc: (v) => { const r = num(v && v.actualValueSteeringAngleDriver); return r === null || r === 65535 ? null : steerDeg(swap16(r)); },
     // statusBrakingDriver: the G87 sends 16 released / 23 pressed (the kit's demo 0 / 1): pressed = any of the low 3 bits
     // the sport display's boost: 0.01 bar a step (the car set to bar; a psi car would show psi x 0.1 here)
@@ -140,13 +154,15 @@ class Inputs {
         this.v = { rpm: null, speed: null, coolant: null, oil: null, gLong: null, gLat: null, yaw: null,
             throttle: null, steer: null, braking: null, fix: null, fixT: 0, gpsSpeedRaw: null, gpsQualityRaw: null, gpsLatRaw: null, gpsLonRaw: null,
             throttleRaw: null, throttleVirtRaw: null, throttleGradRaw: null, steerRaw: null, steerRawNc: null,   // unscaled, while CALIBRATED says no
-            boost: null, gear: null, stage: null, gearboxBds: null, brakeTorqueRaw: null, torqueCrankRaw: null };
+            boost: null, gear: null, stage: null, gearboxBds: null, brakeTorqueRaw: null, torqueCrankRaw: null,
+            tyreP: null, tyreT: null, tyreTarget: null };      // { fl, fr, rl, rr } raw (TPMS)
         this.gearboxFirst = null; this.gearboxMoved = false;
         this.at = {};
         Object.keys(this.v).forEach((k) => { this.at[k] = 0; });
         this.raw = { braking: [], brakeTorque: null }; // first few raw brake values seen; brake torque min / max / count
         this.poller = new Poller(ctx.signals, ctx.log, 100);
         this.gpsPoller = new Poller(ctx.signals, ctx.log, GPS_MS);
+        this.tyrePoller = new Poller(ctx.signals, ctx.log, 1000);
         this.gps = new GpsDecoder(ctx.log);
         this.odoM = 0;                  // metres driven since start, from road speed
         this.subs = {};
@@ -274,10 +290,31 @@ class Inputs {
             if (fix) { this.v.fix = fix; this.v.fixT = t; this.at.fix = t; }
         }));
         await this.gpsPoller.init();
+        // tyres: once a second (the sensors themselves send far less often)
+        const tyre = (field, k, prefix) => this.tyrePoller.add(TPMS, field, this._tap('TPMS.' + field, (v) => {
+            const w = SC.wheels(v, prefix);
+            if (Object.keys(w).some((x) => w[x] !== null)) this._put(k, w);
+        }));
+        tyre('statusTyrePressure', 'tyreP', 'actualValuePressureTyre');
+        tyre('statusTyreTemperature', 'tyreT', 'actualValueTemperatureTyre');
+        tyre('statusTargetTyrePressure', 'tyreTarget', 'targetPressureTyre');
+        await this.tyrePoller.init();
+    }
+
+    /**
+     * The Tyres box's values: { p, t, target } per wheel and raw (true: unscaled numbers, CALIBRATED.tyres says no).
+     * Stale after 3 minutes (the sensors go quiet when the car stands).
+     */
+    tyres(t) {
+        const fresh = (k) => (this.at[k] && t - this.at[k] < 180000 ? this.v[k] : null);
+        const sc = (w, f) => { if (!w || !f) return w; const o = {}; Object.keys(w).forEach((k) => { o[k] = w[k] === null ? null : f(w[k]); }); return o; };
+        const raw = !CALIBRATED.tyres;
+        return { p: sc(fresh('tyreP'), raw ? null : TYRE_SCALE.p), t: sc(fresh('tyreT'), raw ? null : TYRE_SCALE.t),
+            target: sc(fresh('tyreTarget'), raw ? null : TYRE_SCALE.p), raw };
     }
 
     run(on) {
-        if (on) { this.poller.start(); this.gpsPoller.start(); } else { this.poller.stop(); this.gpsPoller.stop(); }
+        if (on) { this.poller.start(); this.gpsPoller.start(); this.tyrePoller.start(); } else { this.poller.stop(); this.gpsPoller.stop(); this.tyrePoller.stop(); }
     }
 
     /**
@@ -317,6 +354,8 @@ class Inputs {
         const out = { poller: this.poller.mode, GPSData: this.gpsPoller.mode !== 'car' ? 'bench' : g && g.proxy ? 'proxy built' : 'no proxy (service missing?)' };
         Object.keys(this.subs).forEach((i) => { out[i.split('.').pop()] = this.subs[i].error ? 'error: ' + this.subs[i].error : 'subscribed'; });
         Object.keys(this.poller.proxies).forEach((i) => { out[i.split('.').pop()] = this.poller.proxies[i].proxy ? (this.poller.proxies[i].available ? 'available' : 'proxy, not available yet') : 'no proxy'; });
+        const tp = this.tyrePoller.proxies[TPMS];
+        out.TPMS = this.tyrePoller.mode !== 'car' ? 'bench' : tp && tp.proxy ? (tp.available ? 'available' : 'proxy, not available yet') : 'no proxy (service missing?)';
         const bt = this.raw.brakeTorque;
         if (this.subs[ASD]) out['brake torque raw'] = bt ? 'min ' + bt.min + '  max ' + bt.max + '  (' + bt.n + ' values)' : 'no value yet';
         return out;

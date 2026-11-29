@@ -2,7 +2,7 @@
   "id": "mdev_trackdash",
   "title": "Track Dash",
   "description": "Track map with the car's position, coolant / oil / speed / gear, throttle, brake and steering, session stats and a CSV session log",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "vendor": "mdev",
   "loggingId": "MD02",
   "iconGlyph": "flag",
@@ -25,6 +25,12 @@
       "_optional": "the car's GPS: the car's position on the track map",
       "GPSPositionExtendedCAN": "r",
       "GPSPositionCAN": "r"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_optional": "tyre pressure / temperature (the Dash's Tyres box), once a second",
+      "statusTyrePressure": "r",
+      "statusTyreTemperature": "r",
+      "statusTargetTyrePressure": "r"
     },
     "de.bmw.powertrain.AcceleratorPedal": {
       "_optional": "the throttle bar",
@@ -73,6 +79,16 @@
     { "key": "coolWarn", "label": "Coolant warning from", "type": "number", "unit": "°C", "default": 110, "steps": [100, 105, 110, 115, 120] },
     { "key": "oilWarn", "label": "Oil warning from", "type": "number", "unit": "°C", "default": 130, "steps": [115, 120, 125, 130, 135, 140, 145] },
     { "key": "steerRange", "label": "Steering bar full scale", "type": "number", "unit": "°", "default": 180, "steps": [90, 180, 270, 360, 540] },
+    { "key": "driverName", "label": "Driver name (shown on the Dash)", "type": "choice", "default": "Driver 1",
+      "options": [["Driver 1", "Driver 1"], ["Driver 2", "Driver 2"], ["Driver 3", "Driver 3"], ["Guest", "Guest"], ["", "None (hide)"]] },
+    { "key": "rightBox", "label": "Dash right box (tap the box to switch)", "type": "choice", "default": "g",
+      "options": [["g", "G meter"], ["tyres", "Tyres"]] },
+    { "key": "tyreBy", "label": "Tyre colour by", "type": "choice", "default": "temp", "group": "Tyres",
+      "options": [["temp", "Temperature"], ["pressure", "Pressure"], ["both", "Both (hot if either is hot)"]] },
+    { "key": "tyreColdT", "label": "Cold (blue) below", "type": "number", "unit": "°C", "default": 30, "steps": [10, 15, 20, 25, 30, 35, 40], "group": "Tyres" },
+    { "key": "tyreHotT", "label": "Hot (red) above", "type": "number", "unit": "°C", "default": 60, "steps": [40, 45, 50, 55, 60, 65, 70, 75, 80], "group": "Tyres" },
+    { "key": "tyreColdP", "label": "Cold (blue) below", "type": "number", "unit": "bar", "default": 2.2, "steps": [1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4], "group": "Tyres" },
+    { "key": "tyreHotP", "label": "Hot (red) above", "type": "number", "unit": "bar", "default": 2.8, "steps": [2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0, 3.1, 3.2], "group": "Tyres" },
     { "key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
       "options": [["auto", "Auto (until the car answers)"], ["on", "On"], ["off", "Off"]] },
     { "key": "logFormat", "label": "REC LOG format", "type": "choice", "default": "both",

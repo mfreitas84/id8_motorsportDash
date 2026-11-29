@@ -123,6 +123,7 @@ mgu.run({
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
             restartTrail: () => { trail.reset(); toast('Trail restarted'); },
+            rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
             startFinish: () => {
                 const id = selId || (track && track.id);
                 if (store().setStartFinish(id, pos.latLon(), pos.heading())) toast('Start/finish set here');
@@ -193,6 +194,10 @@ mgu.run({
                     gear: gearText(d.gear, d.stage), boost_bar: d.boost, iat_c: d.iat, gearbox_c: d.gearbox, distance_m: stats.distanceM,
                     brake_torque_raw: dm ? null : inputs.v.brakeTorqueRaw, torque_crank_raw: dm ? null : inputs.v.torqueCrankRaw,
                 };
+                ['fl', 'fr', 'rl', 'rr'].forEach((k) => {
+                    row['tyre_p_' + k + '_raw'] = dm || !inputs.v.tyreP ? null : inputs.v.tyreP[k];
+                    row['tyre_t_' + k + '_raw'] = dm || !inputs.v.tyreT ? null : inputs.v.tyreT[k];
+                });
                 // a group turned off (Settings > Log: ...) goes as null to both formats
                 Object.keys(row).forEach((k) => { if (!logOn[k]) row[k] = null; });
                 logger.row(row);
@@ -212,7 +217,9 @@ mgu.run({
             viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);
             const m = {
-                d, demo: dm, src, settings: { coolWarn: S.get('coolWarn'), oilWarn: S.get('oilWarn'), steerRange: S.get('steerRange') },
+                d, demo: dm, src, settings: { coolWarn: S.get('coolWarn'), oilWarn: S.get('oilWarn'), steerRange: S.get('steerRange'), driverName: S.get('driverName'), rightBox: S.get('rightBox'),
+                    tyreBy: S.get('tyreBy'), tyreColdT: S.get('tyreColdT'), tyreHotT: S.get('tyreHotT'), tyreColdP: S.get('tyreColdP'), tyreHotP: S.get('tyreHotP') },
+                tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
                 gpsState: dm ? 'ok' : src.gps, track, trail, lapReady: trail.lapReady(), store: store(), selId,
                 mapTitle: track ? track.name : 'Track',
@@ -225,6 +232,7 @@ mgu.run({
             else if (page === 1) draw.tracks(cv, t, m, act);
             else draw.stats(cv, t, {
                 stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
+                settings: m.settings,
                 src: { iat: dm ? 'ok' : S.get('engineReads') === false ? 'off' : engine.status('iat', now), gearbox: dm || G.isNum(d.gearbox) ? 'ok' : engine.status('gearbox', now) },
             });
             if (now - toastT < 2500) draw.toast(cv, t, toastMsg);

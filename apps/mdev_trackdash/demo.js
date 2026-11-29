@@ -83,6 +83,12 @@ class Demo {
         d.boost = Math.max(-0.6, 1.7 * load * spool - 0.6 * (1 - load));
         d.iat = 24 + 14 * load * spool + 6 * Math.max(0, 1 - v / 30);
         d.gearbox = Number.isFinite(temps.oil) ? temps.oil - 12 : null;
+        // tyres: cold target 2.3 front / 2.5 rear bar, pressure up with temperature (about 0.1 bar per 10 degC)
+        const tt = Number.isFinite(temps.oil) ? 20 + Math.max(0, temps.oil - 20) * 0.5 : null;
+        const tyre = (k, base, dT) => { d.tyreT[k] = tt === null ? null : tt + dT; d.tyreP[k] = tt === null ? null : base + (tt + dT - 20) * 0.01; };
+        d.tyreT = d.tyreT || {}; d.tyreP = d.tyreP || {};
+        tyre('fl', 2.3, 4); tyre('fr', 2.3, 1); tyre('rl', 2.5, 3); tyre('rr', 2.5, 0);
+        d.tyreTarget = { fl: 2.3, fr: 2.3, rl: 2.5, rr: 2.5 };
         d.heading = geo.heading(p, q);
         if (!this.lastFix || t - this.lastFix >= GPS_MS) {
             this.lastFix = t;

@@ -96,25 +96,37 @@ function carDot(cv, t, p) {
 
 /** A horizontal bar, 0..100 %, filled in colour c. */
 function pctBar(cv, t, x, y, w, h, label, pct, c, note, raw) {
-    const ls = Math.round(h * 0.34);
+    const ls = labelSize(h), vs = valueSize(h);
     cv.text(label, x, y - 12, ls, t.dim, { font: 'bold', spacing: 1.5 });
     if (note) cv.text(note, x + w, y - 12, Math.round(ls * 0.82), t.dim, { align: 'right' });
     cv.roundRect(x, y, w, h, 6, G.withAlpha('#ffffff', 0.08));
     if (isRaw(raw)) { rawText(cv, t, x, y, w, h, raw); return; }
     if (G.isNum(pct) && pct > 0) cv.roundRect(x, y, Math.max(h, (w * Math.min(100, pct)) / 100), h, 6, c);
-    cv.text(G.isNum(pct) ? Math.round(pct) + '%' : '--', x + w - 10, y + h * 0.72, h * 0.62, G.isNum(pct) && pct > 55 ? '#000000' : t.text, { align: 'right', font: 'num' });
+    // black only when the fill runs past the number's right end, else white (black half on / half off the fill was unreadable)
+    const txt = G.isNum(pct) ? Math.round(pct) + '%' : '--', tr = x + w - 10;
+    const under = G.isNum(pct) && x + (w * Math.min(100, pct)) / 100 >= tr + 4;
+    cv.text(txt, tr, y + h / 2 + vs * 0.36, vs, under ? '#000000' : t.text, { align: 'right', font: 'num' });
 }
 
 /** Not calibrated yet (inputs.js CALIBRATED): the car's own number, plainly marked, in place of a wrong % / angle. */
 const isRaw = (raw) => raw !== undefined && raw !== null;
 function rawText(cv, t, x, y, w, h, raw) {
-    cv.text('raw', x + 12, y + h * 0.66, h * 0.32, t.dim);
-    cv.text(String(raw), x + w - 10, y + h * 0.72, h * 0.62, t.text, { align: 'right', font: 'num' });
+    const vs = valueSize(h);
+    cv.text('raw', x + 12, y + h / 2 + 7, 20, t.dim);
+    cv.text(String(raw), x + w - 10, y + h / 2 + vs * 0.36, vs, t.text, { align: 'right', font: 'num' });
 }
+/**
+ * Text sizes of the Driver bars. 0.1.21 halved the bars (31 px): the label over a bar keeps its 0.1.20 size and the
+ * number inside fills the thinner bar, so they stay readable at a glance.
+ */
+const labelSize = (h) => Math.max(21, Math.round(h * 0.34));
+const valueSize = (h) => Math.round(Math.min(h * 0.95, Math.max(h * 0.62, 28)));
+/** Height of a bar's label + gap over the bar (the label sits 12 px over it). */
+const barHead = (h) => labelSize(h) + 12;
 
 /** Steering: a centred bar, left of centre = left; full scale = range degrees. */
 function steerBar(cv, t, x, y, w, h, deg, range, raw) {
-    const ls = Math.round(h * 0.34);
+    const ls = labelSize(h);
     cv.text('STEERING', x, y - 12, ls, t.dim, { font: 'bold', spacing: 1.5 });
     cv.roundRect(x, y, w, h, 6, G.withAlpha('#ffffff', 0.08));
     if (isRaw(raw)) { rawText(cv, t, x, y, w, h, raw); return; }
@@ -170,28 +182,121 @@ function dash(cv, t, m) {
     const x0 = sp.x0 + mapW + gap, rw = sp.x1 - x0, h = Math.round(bottom - top - 14 - DRIVER_H), gw = 240, w = (rw - 3 * gap - gw) / 3;
     const size = Math.round(Math.max(80, Math.min(124, w * 0.33)));
     const d = m.d, s = m.settings, raw = m.raw || {};
-    const cz = [{ from: s.coolWarn, to: 999, color: 'warn' }, { from: s.coolWarn + 8, to: 999, color: 'crit' }];
-    const oz = [{ from: s.oilWarn, to: 999, color: 'warn' }, { from: s.oilWarn + 10, to: 999, color: 'crit' }];
+    const z = tempZones(s), cz = z.coolant, oz = z.oil;
     const mx = m.max || {};
-    G.stat(cv, t, x0, top, w, h, { label: 'Coolant', value: d.coolant, unit: '°C', size, zones: cz });
-    G.stat(cv, t, x0 + w + gap, top, w, h, { label: 'Oil', value: d.oil, unit: '°C', size, zones: oz });
+    // over a limit the whole tile turns amber / red (0.1.21), the number stays white: seen out of the corner of the eye
+    const coolAlert = alertFill(cv, t, x0, top, w, h, d.coolant, cz);
+    const oilAlert = alertFill(cv, t, x0 + w + gap, top, w, h, d.oil, oz);
+    // on a coloured tile the grey unit / max line would vanish: a theme copy with a light "dim"
+    const onAlert = (a) => (a ? Object.assign({}, t, { dim: '#ffffffd0' }) : t);
+    G.stat(cv, onAlert(coolAlert), x0, top, w, h, { label: 'Coolant', value: d.coolant, unit: '°C', size });
+    G.stat(cv, onAlert(oilAlert), x0 + w + gap, top, w, h, { label: 'Oil', value: d.oil, unit: '°C', size });
     const sx = x0 + 2 * (w + gap);
     G.stat(cv, t, sx, top, w, h, { label: 'Speed', value: d.speed, unit: 'km/h', size });
     [x0, x0 + w + gap, sx].forEach((x) => plain(cv, t, x, top));
-    maxLine(cv, t, x0, top + h, mx.coolant, '°C');
-    maxLine(cv, t, x0 + w + gap, top + h, mx.oil, '°C');
+    maxLine(cv, onAlert(coolAlert), x0, top + h, mx.coolant, '°C');
+    maxLine(cv, onAlert(oilAlert), x0 + w + gap, top + h, mx.oil, '°C');
     maxLine(cv, t, sx, top + h, mx.speed, 'km/h');
     gearBadge(cv, t, sx + w - 16, top + 12, m.gear);
-    gMeter(cv, t, x0 + 3 * (w + gap), top, gw, h, d.gLat, d.gLong, mx.g);
+    // the right box: G meter or Tyres (Settings > Dash right box); a tap on it switches, where the kit runs the screen
+    const gx = x0 + 3 * (w + gap);
+    if (s.rightBox === 'tyres') tyreBox(cv, t, gx, top, gw, h, m.tyres || {}, s);
+    else gMeter(cv, t, gx, top, gw, h, d.gLat, d.gLong, mx.g);
+    if (cv.own && cv.target && m.act && m.act.rightBox) cv.target(gx, top, gw, h, m.act.rightBox, 'rightBox', 8);
 
     const py = top + h + 14, ph = bottom - py;
     const p = G.panel(cv, t, x0, py, rw, ph, 'Driver');
     plain(cv, t, x0, py);
-    const bh = W > 1700 ? 72 : 62, bx = p.x + 24, bw = (p.w - 24 * 4) / 3, by = p.y + 84;
+    driverTag(cv, t, p, s.driverName);
+    // bars half their 0.1.20 height (36 / 31 px), label + bar centred in the room under the title
+    const bh = W > 1700 ? 36 : 31, bx = p.x + 24, bw = (p.w - 24 * 4) / 3;
+    const roomTop = p.y + 56, roomBottom = p.y + p.h - 16;
+    const by = Math.round(roomTop + (roomBottom - roomTop - barHead(bh) - bh) / 2 + barHead(bh));
     const thrNote = m.src.throttle === 'ok' || m.demo ? '' : m.src.throttle;
     pctBar(cv, t, bx, by, bw, bh, 'THROTTLE', d.throttle, GREEN, thrNote, raw.throttle);
     pctBar(cv, t, bx + bw + 24, by, bw, bh, 'BRAKE', m.brakePct, RED, m.brakeNote);
     steerBar(cv, t, bx + 2 * (bw + 24), by, bw, bh, d.steer, s.steerRange, raw.steer);
+}
+
+/**
+ * Tile alert: the zone v is in (the last one that matches: crit after warn), as a fill of the whole tile drawn
+ * before the tile. Returns the fill colour, or null (no zone: nothing drawn). Dark enough for the white number.
+ */
+/** Warning zones from Settings: amber from the limit, red from +8 (coolant) / +10 (oil). Dash tiles and Stats rows. */
+function tempZones(s) {
+    return {
+        coolant: [{ from: s.coolWarn, to: 999, color: 'warn' }, { from: s.coolWarn + 8, to: 999, color: 'crit' }],
+        oil: [{ from: s.oilWarn, to: 999, color: 'warn' }, { from: s.oilWarn + 10, to: 999, color: 'crit' }],
+    };
+}
+const ALERT_ALPHA = { warn: 0.62, crit: 0.7 };
+function alertLevel(v, zones) {
+    let lvl = null;
+    for (const z of zones || []) if (G.isNum(v) && v >= z.from && v <= z.to) lvl = z.color;
+    return lvl;
+}
+function alertFill(cv, t, x, y, w, h, v, zones) {
+    const lvl = alertLevel(v, zones);
+    if (!lvl) return null;
+    const c = G.withAlpha(t[lvl] || lvl, ALERT_ALPHA[lvl] || 0.65);
+    cv.fillRect(x, y + 6, w, h - 6, c);           // under the white top line (y + 2) and plain()'s 6 px corner: one straight edge
+    return c;
+}
+
+/** "(name)" in grey after the Driver panel's title (Settings > Driver name; empty = nothing). */
+function driverTag(cv, t, p, name) {
+    if (!name) return;
+    const x = p.x + 18 + cv.textWidth('Driver', 26, { font: 'bold' }) + 12;
+    cv.text('(' + name + ')', x, p.y + 42, 26, t.dim, { literal: true });
+}
+
+/* ---------------- tyres ---------------- */
+
+/**
+ * Tyre level, three steps: 'cold' (under the cold limit), 'hot' (over the hot one), else 'normal'; null = no value.
+ * By temperature, pressure or both (Settings > Tyres: tyreBy, tyreColdT / tyreHotT in degC, tyreColdP / tyreHotP in bar).
+ * Both: hot if either is hot (hot wins over cold: it is the one to act on), cold if either is cold, else normal;
+ * a missing value leaves it to the other.
+ */
+function tyreLevel(temp, press, s) {
+    const one = (v, cold, hot) => (!G.isNum(v) ? null : G.isNum(cold) && v < cold ? 'cold' : G.isNum(hot) && v > hot ? 'hot' : 'normal');
+    const lt = one(temp, s && s.tyreColdT, s && s.tyreHotT), lp = one(press, s && s.tyreColdP, s && s.tyreHotP);
+    const by = s && s.tyreBy;
+    if (by === 'pressure') return lp;
+    if (by !== 'both') return lt;
+    const ls = [lt, lp].filter(Boolean);
+    return !ls.length ? null : ls.includes('hot') ? 'hot' : ls.includes('cold') ? 'cold' : 'normal';
+}
+const TYRE_COLOUR = { cold: (t) => t.cold, normal: () => GREEN, hot: (t) => t.crit };
+
+/**
+ * Tyres box: a top view of the car (front up) with its four tyres, each tyre's pressure large beside it and its
+ * temperature small under that. ty = { p, t, target } ({ fl, fr, rl, rr } each), raw = unscaled numbers.
+ * Tyre colour: blue cold / green normal / red hot (tyreLevel, set = Settings); grey while the values are raw
+ * (the limits are in degC / bar) or missing.
+ */
+function tyreBox(cv, t, x, y, w, h, ty, set) {
+    const P = G.panel(cv, t, x, y, w, h, 'Tyres');
+    plain(cv, t, x, y);
+    cv.text(ty.raw ? 'raw' : 'bar  °C', P.x + P.w - 18, P.y + 40, 18, t.dim, { align: 'right', literal: true });
+    const top = P.y + 58, bot = P.y + P.h - 22, len = Math.min(bot - top, 180), cy0 = top + (bot - top - len) / 2;
+    const cx = P.x + P.w / 2, bw = 40, tw = 13, th = Math.round(len * 0.24);
+    // the car: body, windscreen, rear window
+    cv.strokeRoundRect(cx - bw / 2, cy0, bw, len, 14, 2, t.tick);
+    cv.fillRect(cx - bw / 2 + 6, cy0 + len * 0.3, bw - 12, 2, G.withAlpha(t.tick, 0.8));
+    cv.fillRect(cx - bw / 2 + 8, cy0 + len * 0.78, bw - 16, 2, G.withAlpha(t.tick, 0.6));
+    const P0 = ty.p || {}, T0 = ty.t || {};
+    const pf = (v) => (!G.isNum(v) ? '--' : ty.raw ? String(Math.round(v)) : v.toFixed(2));
+    [['fl', -1, 0.1], ['fr', 1, 0.1], ['rl', -1, 0.66], ['rr', 1, 0.66]].forEach(([k, side, fy]) => {
+        const lvl = ty.raw ? null : tyreLevel(T0[k], P0[k], set);
+        const c = lvl ? TYRE_COLOUR[lvl](t) : G.isNum(P0[k]) || G.isNum(T0[k]) ? G.withAlpha(t.text, 0.5) : t.track;
+        const tx = side < 0 ? cx - bw / 2 - tw - 3 : cx + bw / 2 + 3, tyy = cy0 + len * fy;
+        cv.roundRect(tx, tyy, tw, th, 4, c);
+        const lx = side < 0 ? tx - 8 : tx + tw + 8, al = side < 0 ? 'right' : 'left';
+        cv.text(pf(P0[k]), lx, tyy + th * 0.45, ty.raw ? 24 : 30, G.isNum(P0[k]) ? t.text : t.dim, { align: al, font: 'num', literal: true });
+        const tv = G.isNum(T0[k]) ? Math.round(T0[k]) + (ty.raw ? '' : '°') : '--';
+        cv.text(tv, lx, tyy + th * 0.45 + 26, 20, t.dim, { align: al, literal: true });
+    });
 }
 
 /** MAX <value> <unit> along a tile's bottom (yb = the tile's bottom): the highest since the screen was opened. */
@@ -294,6 +399,8 @@ function stats(cv, t, m) {
     const left = m.shown.filter((x) => !x.min), right = m.shown.filter((x) => x.min);
     const py = top + hh + 14, ph = bottom - py, pw = (W - gap) / 2;
     const fmt = (v, dec) => (G.isNum(v) ? v.toFixed(dec) : '--');
+    const zones = m.settings ? tempZones(m.settings) : {};
+    const light = Object.assign({}, t, { dim: '#ffffffd0' });
     const table = (x, list, title, both) => {
         const P = G.panel(cv, t, x, py, pw, ph, title);
         plain(cv, t, x, py);
@@ -303,16 +410,20 @@ function stats(cv, t, m) {
         if (both) cv.text('MIN', cMin, P.y + 40, 16, t.dim, { align: 'right', font: 'bold', spacing: 1.5 });
         list.forEach((s, i) => {
             const y = P.y + 56 + i * rh, base = y + rh * 0.68, v = S.get(s.key) || {};
-            if (i % 2 === 0) cv.roundRect(P.x + 10, y, P.w - 20, rh - 4, 6, G.withAlpha(t.text, 0.04));
+            // oil / coolant whose session max reached the Settings limit: the whole row amber / red, like the Dash tiles
+            const lvl = alertLevel(v.max, zones[s.key]);
+            if (lvl) cv.roundRect(P.x + 10, y, P.w - 20, rh - 4, 6, G.withAlpha(t[lvl], ALERT_ALPHA[lvl]));
+            else if (i % 2 === 0) cv.roundRect(P.x + 10, y, P.w - 20, rh - 4, 6, G.withAlpha(t.text, 0.04));
+            const r = lvl ? light : t;            // this row's colours
             const why = s.key === 'iat' || s.key === 'gearbox' ? m.src[s.key] : 'ok';
-            cv.text(s.label, P.x + 24, base, 24, t.text);
-            if (why !== 'ok' && !G.isNum(v.max)) cv.text(why === 'off' ? 'off in Settings' : why === 'none' ? 'no diag link' : 'waiting', P.x + 260, base, 18, t.dim);
+            cv.text(s.label, P.x + 24, base, 24, r.text);
+            if (why !== 'ok' && !G.isNum(v.max)) cv.text(why === 'off' ? 'off in Settings' : why === 'none' ? 'no diag link' : 'waiting', P.x + 260, base, 18, r.dim);
             const unitW = cv.textWidth(' ' + s.unit, 18);
-            cv.text(fmt(v.max, s.dec), cMax - unitW, base, 32, G.isNum(v.max) ? t.text : t.dim, { align: 'right', font: 'num' });
-            cv.text(' ' + s.unit, cMax, base, 18, t.dim, { align: 'right' });
+            cv.text(fmt(v.max, s.dec), cMax - unitW, base, 32, G.isNum(v.max) ? r.text : r.dim, { align: 'right', font: 'num' });
+            cv.text(' ' + s.unit, cMax, base, 18, r.dim, { align: 'right' });
             if (both) {
-                cv.text(fmt(v.min, s.dec), cMin - unitW, base, 32, G.isNum(v.min) ? t.text : t.dim, { align: 'right', font: 'num' });
-                cv.text(' ' + s.unit, cMin, base, 18, t.dim, { align: 'right' });
+                cv.text(fmt(v.min, s.dec), cMin - unitW, base, 32, G.isNum(v.min) ? r.text : r.dim, { align: 'right', font: 'num' });
+                cv.text(' ' + s.unit, cMin, base, 18, r.dim, { align: 'right' });
             }
         });
     };
@@ -329,4 +440,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { dash, tracks, stats, toast, span, GREEN, RED };
+module.exports = { dash, tracks, stats, toast, span, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

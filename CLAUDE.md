@@ -191,6 +191,21 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   subscribed, logged raw (Raw group), range in Diagnostics. Scales unknown; DSC brake pressure by UDS needs a
   known DID (don't guess one).
 
+- 0.1.21: Settings > Driver name (choice: Driver 1-3, Guest, None) shown grey as "Driver (Driver 1)" in the Dash's
+  Driver panel title (`draw.driverTag`). The settings UI has no text entry, so names are a fixed list; no real
+  names in the repo (it may go public).
+  Driver bars half height (31 px), centred under the title; the % turns black only when the fill passes it.
+  Over a Settings limit the WHOLE Coolant / Oil tile turns amber (from the limit) / red (+8 coolant, +10 oil),
+  number white (`draw.tempZones` / `alertFill`); the Stats page colours the Oil / Coolant row the same way when
+  the session MAX reached the limit. Preview it with `--set coolWarn=30 --set oilWarn=15` (demo temps ~30 °C).
+  Right box of the Dash = G meter or **Tyres** (`draw.tyreBox`): tap switches (`cv.target`, only where the kit runs
+  the screen; Settings > Dash right box = the same setting `rightBox`). Tyres from `vehicle.TPMS` getters
+  statusTyrePressure / statusTyreTemperature / statusTargetTyrePressure (4 x UInt16, 65535 none), polled 1 Hz by
+  `inputs.tyrePoller`; scales unknown -> shown "raw" and logged `tyre_p_*_raw` / `tyre_t_*_raw` until `TYRE_SCALE` +
+  `CALIBRATED.tyres`. Tyre colour, 3 levels (`tyreLevel`): blue cold / green normal / red hot, by temperature,
+  pressure or both (hot if either is hot, then cold if either is cold) (Settings > Tyres: tyreBy, tyreColdT / tyreHotT degC, tyreColdP / tyreHotP bar); grey while raw.
+  Preview: `--set rightBox=tyres`.
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

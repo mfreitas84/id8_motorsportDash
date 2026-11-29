@@ -402,6 +402,64 @@ later.push(['engine reads: Stop all (panic) stops it and keeps it stopped', asyn
     assert.strictEqual(er.on, false);
 }]);
 
+test('Driver name: grey "(name)" after the Driver title; None draws nothing; setting in app.json', () => {
+    const { driverTag } = require(path.join(APP, 'draw'));
+    const calls = [];
+    const cv = { textWidth: () => 80, text: (...a) => calls.push(a) };
+    const t = { dim: '#8a95a6', text: '#ffffff' };
+    driverTag(cv, t, { x: 700, y: 340 }, 'Driver 1');
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0][0], '(Driver 1)');
+    assert.strictEqual(calls[0][4], t.dim);
+    assert.ok(calls[0][1] > 700 + 18 + 80);
+    driverTag(cv, t, { x: 700, y: 340 }, '');
+    assert.strictEqual(calls.length, 1);
+    const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const st = spec.settings.find((x) => x.key === 'driverName');
+    assert.strictEqual(st.default, 'Driver 1');
+    assert.ok(st.options.some((o) => o[0] === ''));
+});
+
+test('Dash tile alert: none under the limit, warn from it, crit from +8 (coolant zones)', () => {
+    const { alertLevel } = require(path.join(APP, 'draw'));
+    const cz = [{ from: 110, to: 999, color: 'warn' }, { from: 118, to: 999, color: 'crit' }];
+    assert.strictEqual(alertLevel(109, cz), null);
+    assert.strictEqual(alertLevel(110, cz), 'warn');
+    assert.strictEqual(alertLevel(117.9, cz), 'warn');
+    assert.strictEqual(alertLevel(118, cz), 'crit');
+    assert.strictEqual(alertLevel(null, cz), null);
+});
+
+test('Tyres: TPMS record -> wheels (65535 = none), colour by pressure vs the cold target', () => {
+    const { tyreLevel } = require(path.join(APP, 'draw'));
+    const w = SC.wheels({ actualValuePressureTyreFLH: 230, actualValuePressureTyreFRH: 65535, actualValuePressureTyreRLH: 250, actualValuePressureTyreRRH: 0 }, 'actualValuePressureTyre');
+    assert.deepStrictEqual(w, { fl: 230, fr: null, rl: 250, rr: 0 });
+    assert.deepStrictEqual(SC.wheels(null, 'x'), { fl: null, fr: null, rl: null, rr: null });
+    const set = { tyreBy: 'temp', tyreColdT: 30, tyreHotT: 60, tyreColdP: 2.2, tyreHotP: 2.8 };
+    assert.strictEqual(tyreLevel(25, 2.5, set), 'cold');
+    assert.strictEqual(tyreLevel(45, 1.5, set), 'normal');     // by temperature: pressure ignored
+    assert.strictEqual(tyreLevel(61, 2.5, set), 'hot');
+    assert.strictEqual(tyreLevel(null, 2.5, set), null);
+    const byP = Object.assign({}, set, { tyreBy: 'pressure' });
+    assert.strictEqual(tyreLevel(80, 2.1, byP), 'cold');
+    assert.strictEqual(tyreLevel(80, 2.5, byP), 'normal');
+    assert.strictEqual(tyreLevel(10, 2.9, byP), 'hot');
+    assert.strictEqual(tyreLevel(40, null, byP), null);
+    const both = Object.assign({}, set, { tyreBy: 'both' });
+    assert.strictEqual(tyreLevel(45, 2.5, both), 'normal');
+    assert.strictEqual(tyreLevel(45, 2.9, both), 'hot');      // pressure hot
+    assert.strictEqual(tyreLevel(65, 2.5, both), 'hot');      // temperature hot
+    assert.strictEqual(tyreLevel(25, 2.5, both), 'cold');
+    assert.strictEqual(tyreLevel(25, 2.9, both), 'hot');      // cold + hot: hot wins
+    assert.strictEqual(tyreLevel(null, 2.1, both), 'cold');   // one missing: the other decides
+    assert.strictEqual(tyreLevel(null, null, both), null);
+    const { COLUMNS: C, LOG_GROUPS: LG } = require(path.join(APP, 'columns'));
+    ['fl', 'fr', 'rl', 'rr'].forEach((k) => assert.ok(C.includes('tyre_p_' + k + '_raw') && LG.logRaw.includes('tyre_t_' + k + '_raw')));
+    const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    assert.strictEqual(spec.settings.find((x) => x.key === 'rightBox').default, 'g');
+    assert.ok(spec.signals['de.bmw.infotainment.vehicle.TPMS'].statusTyrePressure === 'r');
+});
+
 later.push(['engine reads: no link (PC) -> state "no link", no throw', async () => {
     const er = new EngineReads({ log: quiet, signals: {} }, new UdsGuard(), { link: () => ({ init: async () => { throw new Error('no TASU'); }, cancel() {} }) });
     er.run(true);
