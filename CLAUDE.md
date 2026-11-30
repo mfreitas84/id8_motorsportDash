@@ -192,8 +192,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   known DID (don't guess one).
 
 - 0.1.21: Settings > Driver name (choice: Driver 1-3, Guest, None) shown grey as "Driver (Driver 1)" in the Dash's
-  Driver panel title (`draw.driverTag`). The settings UI has no text entry, so names are a fixed list; no real
-  names in the repo (it may go public).
+  Driver panel title (`draw.driverTag`). The HMI settings have no text entry; 0.1.22 adds an on-screen keyboard
+  (see 0.1.22). No real names in the repo (it may go public).
   Driver bars half height (31 px), centred under the title; the % turns black only when the fill passes it.
   Over a Settings limit the WHOLE Coolant / Oil tile turns amber (from the limit) / red (+8 coolant, +10 oil),
   number white (`draw.tempZones` / `alertFill`); the Stats page colours the Oil / Coolant row the same way when
@@ -205,6 +205,18 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `CALIBRATED.tyres`. Tyre colour, 3 levels (`tyreLevel`): blue cold / green normal / red hot, by temperature,
   pressure or both (hot if either is hot, then cold if either is cold) (Settings > Tyres: tyreBy, tyreColdT / tyreHotT degC, tyreColdP / tyreHotP bar); grey while raw.
   Preview: `--set rightBox=tyres`.
+
+- 0.1.22 (2026-11-30): built-in tracks from the owner's `id8-trackdb` JSON (AiM .kmb outlines; owner chose to commit
+  it): `tools/trackdb_import.js` -> `apps/mdev_trackdash/trackdb.js` (generated, a .js because build.py packages
+  only .js). Kept: Estoril, Portimão, Nordschleife, Jerez, Jarama; `DROP`: Nürburgring GP (overlaps the
+  Nordschleife), Braga kart. TrackStore merges them read-only under the user's `tracks.json` (same id = user's
+  copy wins; Start/finish here on a built-in saves a copy; Delete reverts). Start / finish NOT surveyed
+  (`sf_verified: false`). `detect()` prefers the nearest LINE when circles overlap. Names stored WITHOUT accents
+  (the fonts have none; the importer strips them, owner's call).
+  Driver names editable (`names.js`): Settings > "Driver names" (app settings row, GPU settings only) opens an
+  on-screen keyboard per slot; names in hidden settings `driver1Name`..`driver3Name` on the car only (never in the
+  repo). "Driver name" still picks the slot; its rows show "Driver 1: <name>". Keys off while moving (> 3 km/h);
+  A-Z a-z 0-9 space - . ' only, max 16. Preview: `node tools/preview_settings.js` (settings-names-*.png).
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,

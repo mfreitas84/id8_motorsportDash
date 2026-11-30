@@ -147,6 +147,134 @@ test('a demo store never writes', () => {
     assert.strictEqual(st.tracks.length, 1);
 });
 
+// ---- built-in tracks (trackdb.js) -----------------------------------------------------------------
+const TRACKDB = require(path.join(APP, 'trackdb'));
+
+test('trackdb: the five kept tracks, Nürburgring GP and Braga kart left out', () => {
+    const ids = TRACKDB.tracks.map((t) => t.id).sort();
+    assert.deepStrictEqual(ids, ['estoril', 'jarama', 'jerez', 'nurburgring_nordschleife', 'portimao']);
+});
+
+test('trackdb: every track is complete and its line matches its length', () => {
+    for (const t of TRACKDB.tracks) {
+        assert.ok(t.builtin && t.name && t.detect.radius_m > 200, t.id);
+        assert.ok(t.start_finish && t.start_finish.a.length === 2 && t.start_finish.b.length === 2, t.id + ' start/finish');
+        assert.strictEqual(t.sf_verified, false, t.id);
+        assert.ok(t.min_lap_s >= 20 && t.min_lap_s < t.length_m / 50, t.id + ' min_lap_s ' + t.min_lap_s);
+        const pl = geo.plane(t.line[0]), xy = t.line.map((p) => pl.xy(p));
+        const len = geo.length(xy.concat([xy[0]]));
+        assert.ok(Math.abs(len - t.length_m) / t.length_m < 0.01, t.id + ' line ' + Math.round(len) + ' m vs ' + t.length_m);
+        // the whole line sits inside its own detect circle
+        const far = Math.max(...t.line.map((p) => geo.distance(p, [t.detect.lat, t.detect.lon])));
+        assert.ok(far <= t.detect.radius_m, t.id + ' line reaches ' + Math.round(far) + ' m, radius ' + t.detect.radius_m);
+    }
+});
+
+test('built-ins: every point of each line detects its own track', () => {
+    const st = new TrackStore(null, quiet, { memoryOnly: true, builtin: TRACKDB.tracks });
+    for (const t of TRACKDB.tracks) {
+        for (let i = 0; i < t.line.length; i += 25) assert.strictEqual((st.detect(t.line[i]) || {}).id, t.id, t.id + ' point ' + i);
+    }
+    assert.strictEqual(st.detect([38.72, -9.14]), null, 'Lisbon centre is no track');
+});
+
+test('detect: overlapping circles pick the track whose line is nearest', () => {
+    const ns = TRACKDB.tracks.find((t) => t.id === 'nurburgring_nordschleife');
+    // a small track centred on the Nordschleife's start area, whose circle covers part of the big loop
+    const p0 = ns.line[0], pl = geo.plane(p0);
+    const ring = []; for (let a = 0; a < 360; a += 10) ring.push(pl.ll([400 + 300 * Math.cos(a * Math.PI / 180), 300 * Math.sin(a * Math.PI / 180)]));
+    const small = { id: 'small', detect: { lat: ring[0][0], lon: ring[0][1], radius_m: 2000 }, line: ring };
+    small.detect.lat = pl.ll([400, 0])[0]; small.detect.lon = pl.ll([400, 0])[1];
+    const st = new TrackStore(null, quiet, { memoryOnly: true, builtin: [ns, small] });
+    assert.strictEqual(st.detect(p0).id, 'nurburgring_nordschleife', 'on the Nordschleife line, nearer the small centre');
+    assert.strictEqual(st.detect(ring[9]).id, 'small');
+});
+
+test('built-ins: never written; a user copy replaces one; Delete goes back to the built-in', () => {
+    const dir = tmp();
+    const st = new TrackStore(dir, quiet, { builtin: TRACKDB.tracks });
+    assert.strictEqual(st.tracks.length, 5);
+    assert.ok(st.isBuiltin('estoril'));
+    st.add(lapRun.trail.buildTrack('Demo'));
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'tracks.json'), 'utf8')).tracks.length, 1, 'only the user track is saved');
+    // start / finish on a built-in: stored as the user's copy, still one Estoril in the list
+    const est = st.get('estoril'), here = est.line[100];
+    assert.ok(st.setStartFinish('estoril', here, 311));
+    assert.ok(!st.isBuiltin('estoril'));
+    assert.strictEqual(st.tracks.filter((t) => t.id === 'estoril').length, 1);
+    const again = new TrackStore(dir, quiet, { builtin: TRACKDB.tracks });
+    const mine = again.get('estoril');
+    assert.ok(mine.from_builtin && mine.sf_verified && mine.line.length === est.line.length);
+    assert.ok(geo.distance(mine.start_finish.a, here) < 20);
+    assert.strictEqual(TRACKDB.tracks.find((t) => t.id === 'estoril').sf_verified, false, 'the built-in itself is untouched');
+    again.remove('estoril');
+    assert.ok(again.isBuiltin('estoril'));
+    assert.strictEqual(again.get('estoril').sf_verified, false);
+    assert.strictEqual(again.tracks.length, 6);
+});
+
+test('trackdb: names are plain ASCII (the renderer fonts have no accents)', () => {
+    for (const t of TRACKDB.tracks) assert.ok(/^[\x20-\x7e]+$/.test(t.name + t.city + t.notes), t.id + ': ' + t.name);
+    assert.ok(TRACKDB.tracks.some((t) => t.name === 'Autodromo Internacional do Algarve'));
+    assert.ok(TRACKDB.tracks.some((t) => t.name === 'Nurburgring Nordschleife'));
+});
+
+// ---- driver names (names.js) --------------------------------------------------------------------------
+const names = require(path.join(APP, 'names'));
+const fakeSettings = () => {
+    const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const schema = JSON.parse(JSON.stringify(app.settings)), v = {};
+    schema.forEach((x) => { v[x.key] = x.default; });
+    return { v, schema, get: (k) => v[k], set: (k, x) => { v[k] = x; }, item: (k) => schema.find((x) => x.key === k) };
+};
+const fakeSheet = { TOP: 46, pill() {}, list: () => [] };
+
+test('names: hidden settings for three slots; slot names resolve, Guest / None as they are', () => {
+    const S = fakeSettings();
+    for (const n of [1, 2, 3]) { const it = S.item('driver' + n + 'Name'); assert.ok(it && it.hidden && it.default === 'Driver ' + n); }
+    assert.strictEqual(names.nameOf(S, 'Driver 1'), 'Driver 1');
+    S.set('driver1Name', 'Sam R');
+    assert.strictEqual(names.nameOf(S, 'Driver 1'), 'Sam R');
+    assert.strictEqual(names.nameOf(S, 'Guest'), 'Guest');
+    assert.strictEqual(names.nameOf(S, ''), '');
+    names.labels(S);
+    assert.deepStrictEqual(S.item('driverName').options[0], ['Driver 1', 'Driver 1: Sam R']);
+    assert.deepStrictEqual(S.item('driverName').options[1], ['Driver 2', 'Driver 2']);
+});
+
+test('names: clean keeps the font-safe characters, at most 16', () => {
+    assert.strictEqual(names.clean('  Zoë  O\'Neil-2 '), "Zo O'Neil-2");
+    assert.strictEqual(names.clean('ABCDEFGHIJKLMNOPQRS').length, names.MAX);
+    assert.strictEqual(names.clean(null), '');
+});
+
+test('names: keyboard types, capitalises after a space, deletes, saves; empty goes back to the default', () => {
+    const S = fakeSettings(), sh = names.namesSheet({ S, sheet: fakeSheet, moving: () => false });
+    sh.edit(2);
+    assert.strictEqual(sh.text, '', 'a default name starts empty');
+    ['S', 'A', 'M', 'SPACE', 'R', 'X', 'DEL'].forEach((k) => sh.key(k));
+    assert.strictEqual(sh.text, 'Sam R');
+    sh.key('SAVE');
+    assert.strictEqual(S.get('driver2Name'), 'Sam R');
+    assert.strictEqual(sh.slot, 0, 'back to the list');
+    sh.edit(2); sh.key('CLEAR'); sh.key('SAVE');
+    assert.strictEqual(S.get('driver2Name'), 'Driver 2');
+    sh.edit(3); 'ABCDEFGHIJKLMNOPQRS'.split('').forEach((k) => sh.key(k));
+    assert.strictEqual(sh.text.length, names.MAX);
+    sh.key('CANCEL');
+    assert.strictEqual(S.get('driver3Name'), 'Driver 3', 'Cancel keeps the old name');
+});
+
+test('names: no typing while the car moves (Save / Cancel still work)', () => {
+    const S = fakeSettings();
+    let moving = false;
+    const sh = names.namesSheet({ S, sheet: fakeSheet, moving: () => moving });
+    sh.edit(1); sh.key('J'); moving = true; sh.key('O'); sh.key('DEL'); sh.key('CLEAR');
+    assert.strictEqual(sh.text, 'J');
+    sh.key('SAVE');
+    assert.strictEqual(S.get('driver1Name'), 'J');
+});
+
 // ---- logger -----------------------------------------------------------------------------------------
 test('CSV cells: numbers, empties, booleans, quoting', () => {
     assert.strictEqual(cell(1.23456789), '1.234568');

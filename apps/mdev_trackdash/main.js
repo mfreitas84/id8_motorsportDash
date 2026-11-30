@@ -31,6 +31,8 @@ const draw = require('./draw');
 const { Inputs, CALIBRATED } = require('./inputs');
 const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
+const TRACKDB = require('./trackdb');
+const names = require('./names');                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -64,8 +66,8 @@ mgu.run({
         const demo = new Demo();
         const pos = new Position();
         const trail = new TrailRecorder();
-        const realStore = new TrackStore(ctx.dataDir, log);
-        const demoStore = new TrackStore(null, log, { memoryOnly: true });     // demo laps are never written
+        const realStore = new TrackStore(ctx.dataDir, log, { builtin: TRACKDB.tracks });
+        const demoStore = new TrackStore(null, log, { memoryOnly: true, builtin: TRACKDB.tracks });     // demo laps are never written
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
         const colLog = new SessionLogger(ctx.dataDir, log, COLUMNS);
         const logger = new Recorder({ columns: colLog, analyser: new FrameLogger(ctx.dataDir, log) },
@@ -132,7 +134,10 @@ mgu.run({
             remove: () => {
                 const id = selId || (track && track.id);
                 if (!id) return;
+                if (store().isBuiltin(id)) return toast('Built-in track: nothing to delete');
+                const back = store().builtin.some((x) => x.id === id);   // a changed built-in goes back to the original
                 store().remove(id);
+                if (back) { track = null; return toast('Back to the built-in track'); }
                 if (track && track.id === id) track = null;
                 selId = null; toast('Track deleted');
             },
@@ -217,7 +222,7 @@ mgu.run({
             viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);
             const m = {
-                d, demo: dm, src, settings: { coolWarn: S.get('coolWarn'), oilWarn: S.get('oilWarn'), steerRange: S.get('steerRange'), driverName: S.get('driverName'), rightBox: S.get('rightBox'),
+                d, demo: dm, src, settings: { coolWarn: S.get('coolWarn'), oilWarn: S.get('oilWarn'), steerRange: S.get('steerRange'), driverName: names.nameOf(S, S.get('driverName')), rightBox: S.get('rightBox'),
                     tyreBy: S.get('tyreBy'), tyreColdT: S.get('tyreColdT'), tyreHotT: S.get('tyreHotT'), tyreColdP: S.get('tyreColdP'), tyreHotP: S.get('tyreHotP') },
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
@@ -302,6 +307,17 @@ mgu.run({
             };
         });
         dbg.settingsRow();
+        // Settings > Driver names: type a name for Driver 1-3 (keys only while parked); the GPU settings only
+        names.labels(S);
+        if (ctx.settingsRow) {
+            let kitSheet = null;
+            try { kitSheet = require('./kit/sheet'); } catch (e) { /* no kit sheet: no row */ }
+            if (kitSheet) ctx.settingsRow({
+                label: 'Driver names',
+                value: () => [1, 2, 3].map((n) => names.nameOf(S, 'Driver ' + n)).join(', '),
+                open: () => names.namesSheet({ S, sheet: kitSheet, moving: () => !demoWas && inputs.v.speed > 3 }),
+            });
+        }
         diagRow();
         log.info('trackdash: ready');
     },

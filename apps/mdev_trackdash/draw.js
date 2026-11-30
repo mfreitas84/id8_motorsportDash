@@ -50,7 +50,8 @@ function drawMap(cv, t, r, m) {
         // a saved track: its line as a cached layer, the car as a dot
         const c = trackPlane(m.track);
         const map = fitter(c.xy, area, 18);
-        const key = ['trk', m.track.id, c.n, area.w, area.h, t.name].join('|');
+        const sf = m.track.start_finish ? m.track.start_finish.a.join(',') : '';      // a moved start / finish redraws
+        const key = ['trk', m.track.id, c.n, sf, area.w, area.h, t.name].join('|');
         const L = G.layer(key, area.w, area.h, (lc) => {
             const loc = (p) => { const s = map(p); return [s[0] - area.x, s[1] - area.y]; };
             const pts = c.xy.map(loc); pts.push(pts[0]);
@@ -349,8 +350,9 @@ function tracks(cv, t, m, act) {
     if (!list.length) cv.text('None yet. Drive a lap, then "Save lap as track".', L.x + 24, L.y + 90, 24, t.dim);
     list.slice(0, 7).forEach((tr, i) => {
         const here = m.track && m.track.id === tr.id;
-        const label = tr.name + (tr.line ? '' : '  (no line)') + (here ? '  - here' : '');
-        G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id));
+        const label = tr.name + (tr.line ? '' : '  (no line)') + (tr.builtin ? '  (built-in)' : '') + (here ? '  - here' : '');
+        if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id));
+        else cv.text(label, L.x + 24, L.y + 90 + i * 40, 24, here ? t.text : t.dim);      // no GPU renderer: no chips, just the list
     });
 
     const R = G.panel(cv, t, 732, top, 852, bottom - top, 'Track');
@@ -361,7 +363,9 @@ function tracks(cv, t, m, act) {
     line(1, 'Detected: ' + (m.track ? m.track.name : 'none'), t.dim);
     if (sel) {
         line(2, sel.name + (sel.length_m ? '   ' + (sel.length_m / 1000).toFixed(2) + ' km' : ''));
-        line(3, (sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : 'imported') + (sel.start_finish ? '   start/finish set' : '   no start/finish'), t.dim);
+        const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
+        const sf = !sel.start_finish ? '   no start/finish' : sel.sf_verified === false ? '   start/finish not surveyed' : '   start/finish set';
+        line(3, origin + sf, t.dim);
     }
     const by = R.y + R.h - 150, bw = 260, bh = 56;
     if (!cv.own) {
@@ -373,7 +377,7 @@ function tracks(cv, t, m, act) {
     G.button(cv, t, R.x + 24, by, bw, bh, 'Save lap as track', act.saveLap, { primary: true, busy: !m.lapReady, key: 'save' });
     G.button(cv, t, R.x + 24 + bw + 16, by, bw, bh, 'Restart trail', act.restartTrail, { key: 'restart' });
     G.button(cv, t, R.x + 24, by + bh + 14, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
-    G.button(cv, t, R.x + 24 + bw + 16, by + bh + 14, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel, key: 'del' });
+    G.button(cv, t, R.x + 24 + bw + 16, by + bh + 14, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
     if (!m.lapReady) cv.text('Save is enabled after one full lap of trail.', R.x + 24, by - 18, 20, t.dim);
 }
 

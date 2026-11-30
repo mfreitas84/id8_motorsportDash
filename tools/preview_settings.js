@@ -22,7 +22,8 @@ const settings = {
 };
 const t = (themes.theme || themes.default.theme)('m_tricolour');
 // the app's own rows (ctx.settingsRow) aren't in app.json: Track Dash's Diagnostics row stands in for them
-const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
+const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Driver names', value: 'Driver 1, Driver 2, Driver 3', open: () => null },
+  { label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
 // the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
 Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
 Canvas.prototype.noclip = function () {
@@ -46,4 +47,16 @@ groups.forEach((g, i) => {
   shot(s, 'settings-' + (3 + 2 * i) + '-' + slug + '.png');
   if (n > 5) { s.focus = n - 1; shot(s, 'settings-' + (4 + 2 * i) + '-' + slug + '-bottom.png'); }
 });
+// Track Dash: the Driver names sheet (names.js): the slots, the keyboard parked, the keyboard while moving
+if (appId === 'mdev_trackdash') {
+  const names = require(path.join(root, 'apps', appId, 'names'));
+  settings.item = (k) => app.settings.find((x) => x.key === k);
+  let moving = false;
+  const ns = names.namesSheet({ S: settings, sheet: K('sheet'), moving: () => moving });
+  vals.driver2Name = 'Alex';
+  shot(ns, 'settings-names-1-list.png');
+  ns.edit(1); 'Sam R'.split('').forEach((c) => ns.key(c === ' ' ? 'SPACE' : c.toUpperCase()));
+  shot(ns, 'settings-names-2-keyboard.png');
+  moving = true; shot(ns, 'settings-names-3-moving.png');
+}
 console.log('settings previews in ' + outDir);

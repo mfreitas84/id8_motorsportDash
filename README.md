@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.21, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.22, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.0, to verify on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
@@ -114,6 +114,19 @@ the car as a dot. Anywhere else it draws the live trail. After one full lap, *Sa
 (Tracks page) stores a smoothed, closed line with a start / finish. Tracks live in the app's
 `data/tracks.json`, in **CanBusTrackAnalyser's format** plus `line`, so the two can share tracks. The dot
 moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
+
+**Built-in tracks (0.1.22):** Estoril, Portimão, Nürburgring Nordschleife, Jerez and Jarama ship with the app
+(`apps/mdev_trackdash/trackdb.js`), so the map shows the real circuit on the first visit, no lap needed. Generated
+from an `id8-trackdb` JSON (outlines converted from AiM `.kmb` track files) by
+`node tools/trackdb_import.js <trackdb.json>`; its `DROP` list leaves out Nürburgring GP (overlaps the
+Nordschleife) and Braga kart. Their start / finish is the outline's first point, **not surveyed** (Estoril's is
+~280 m off): set it at the track with *Start/finish here*, which stores your copy in `tracks.json` (Delete goes
+back to the built-in). Your own tracks come first and replace a built-in of the same id. When several detect
+circles hold the car, the track whose line passes nearest wins.
+
+**Driver names (0.1.22):** Settings → *Driver names* opens an on-screen keyboard to name Driver 1–3 (parked only;
+letters, digits, space, `-` `.` `'`, up to 16). *Driver name* picks who drives; the Dash shows the typed name. Names
+stay in the car's settings file, never in the repo. Needs the GPU settings (MGU Store's mgu-render).
 
 **Dash (0.1.18):** a small `max` line under Coolant, Oil, Speed and the G meter (highest since the screen was
 opened), and the gear in the Speed tile's corner (`1`-`10`, `N`, `R`, `P`).
