@@ -344,41 +344,57 @@ function gMeter(cv, t, x, y, w, h, gLat, gLong, gMax) {
 const clampG = (v) => Math.max(-G_MAX, Math.min(G_MAX, v));
 
 function tracks(cv, t, m, act) {
-    const top = G.TOP + 8, bottom = G.BOTTOM - 6;
-    const L = G.panel(cv, t, 16, top, 700, bottom - top, 'Saved tracks');
+    // full width (span, as the Dash): track list | details + buttons | the selected track's outline (0.1.23)
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
+    const listW = Math.round(W * 0.31), infoW = Math.round(W * 0.31);
+    const L = G.panel(cv, t, sp.x0, top, listW, bottom - top, 'Saved tracks');
     const list = m.store.tracks;
-    if (!list.length) cv.text('None yet. Drive a lap, then "Save lap as track".', L.x + 24, L.y + 90, 24, t.dim);
+    const cut = (s, size, w) => { s = String(s); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
+    if (!list.length) cv.text('None yet. Drive a lap, then "Save lap as track".', L.x + 24, L.y + 90, 22, t.dim);
     list.slice(0, 7).forEach((tr, i) => {
         const here = m.track && m.track.id === tr.id;
-        const label = tr.name + (tr.line ? '' : '  (no line)') + (tr.builtin ? '  (built-in)' : '') + (here ? '  - here' : '');
+        const label = tr.name + (tr.line ? '' : '  (no line)') + (here ? '  - here' : '');
         if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id));
-        else cv.text(label, L.x + 24, L.y + 90 + i * 40, 24, here ? t.text : t.dim);      // no GPU renderer: no chips, just the list
+        else cv.text(cut(label, 24, L.w - 48), L.x + 24, L.y + 90 + i * 40, 24, here ? t.text : t.dim);   // no GPU renderer: no chips, just the list
     });
 
-    const R = G.panel(cv, t, 732, top, 852, bottom - top, 'Track');
-    plain(cv, t, 732, top);
+    const ix = sp.x0 + listW + gap;
+    const R = G.panel(cv, t, ix, top, infoW, bottom - top, 'Track');
+    plain(cv, t, ix, top);
     const sel = m.store.get(m.selId) || m.track;
-    const line = (i, s, c) => cv.text(s, R.x + 24, R.y + 84 + i * 34, 24, c || t.text);
+    const tw = R.w - 48;
+    const line = (i, s, c) => cv.text(cut(s, 24, tw), R.x + 24, R.y + 84 + i * 32, 24, c || t.text, { literal: true });
     line(0, 'GPS: ' + (m.gpsState === 'ok' ? 'fix ' + (m.fixAge / 1000).toFixed(1) + ' s ago' : (GPS_TEXT[m.gpsState] || GPS_TEXT.nodata)[0]), m.gpsState === 'ok' ? t.text : t.dim);
     line(1, 'Detected: ' + (m.track ? m.track.name : 'none'), t.dim);
     if (sel) {
-        line(2, sel.name + (sel.length_m ? '   ' + (sel.length_m / 1000).toFixed(2) + ' km' : ''));
+        line(2, sel.name);
         const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
-        const sf = !sel.start_finish ? '   no start/finish' : sel.sf_verified === false ? '   start/finish not surveyed' : '   start/finish set';
-        line(3, origin + sf, t.dim);
+        line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
+        line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified === false ? 'start/finish not surveyed' : 'start/finish set', t.dim);
     }
-    const by = R.y + R.h - 150, bw = 260, bh = 56;
+
+    // the outline on the right: the selected track (the car's dot only when it is the track the car is on),
+    // else the live trail, as on the Dash
+    const mx = ix + infoW + gap;
+    // (nothing selected or detected: the first track of the list, so the panel is never empty; buttons stay off it)
+    const shown = sel || list.find((x) => x.line) || null;
+    const onIt = shown && m.track && shown.id === m.track.id;
+    drawMap(cv, t, { x: mx, y: top, w: sp.x1 - mx, h: bottom - top },
+        Object.assign({}, m, { track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Track' }));
+    plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
+
+    const by = R.y + R.h - 140, bw = Math.floor((R.w - 48 - 12) / 2), bh = 54;
     if (!cv.own) {
         // software path (no mgu-render running the screen): page buttons can't be tapped here
-        cv.text('Track buttons need the GPU renderer (MGU Store\'s mgu-render).', R.x + 24, by + 40, 22, t.dim);
-        cv.text(m.lapReady ? 'A lap is ready to save.' : 'Drive one full lap to record a track.', R.x + 24, by + 74, 22, t.dim);
+        cv.text('Buttons need the GPU renderer (mgu-render).', R.x + 24, by + 40, 20, t.dim);
+        cv.text(m.lapReady ? 'A lap is ready to save.' : 'Drive one full lap to record a track.', R.x + 24, by + 70, 20, t.dim);
         return;
     }
-    G.button(cv, t, R.x + 24, by, bw, bh, 'Save lap as track', act.saveLap, { primary: true, busy: !m.lapReady, key: 'save' });
-    G.button(cv, t, R.x + 24 + bw + 16, by, bw, bh, 'Restart trail', act.restartTrail, { key: 'restart' });
-    G.button(cv, t, R.x + 24, by + bh + 14, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
-    G.button(cv, t, R.x + 24 + bw + 16, by + bh + 14, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
-    if (!m.lapReady) cv.text('Save is enabled after one full lap of trail.', R.x + 24, by - 18, 20, t.dim);
+    G.button(cv, t, R.x + 24, by, bw, bh, 'Save lap', act.saveLap, { primary: true, busy: !m.lapReady, key: 'save' });
+    G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'Restart trail', act.restartTrail, { key: 'restart' });
+    G.button(cv, t, R.x + 24, by + bh + 12, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
+    G.button(cv, t, R.x + 24 + bw + 12, by + bh + 12, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
+    if (!m.lapReady) cv.text('Save lap: after one full lap of trail.', R.x + 24, by - 16, 20, t.dim);
 }
 
 /**

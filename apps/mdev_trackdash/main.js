@@ -32,7 +32,9 @@ const { Inputs, CALIBRATED } = require('./inputs');
 const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
 const TRACKDB = require('./trackdb');
-const names = require('./names');                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
+const names = require('./names');
+const { Alerts } = require('./alerts');              // warning overlay: which and when
+const { drawOverlay } = require('./overlay');       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -83,6 +85,7 @@ mgu.run({
         let statsFrom = 'app';                                     // 'app' until the first REC LOG, then 'rec'
         stats.reset(Date.now());
         const usb = new UsbBridge(log);
+        const alerts = new Alerts((k) => S.get(k));
 
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -240,6 +243,17 @@ mgu.run({
                 settings: m.settings,
                 src: { iat: dm ? 'ok' : S.get('engineReads') === false ? 'off' : engine.status('iat', now), gearbox: dm || G.isNum(d.gearbox) ? 'ok' : engine.status('gearbox', now) },
             });
+            // warning overlay over any page (alerts.js decides, overlay.js draws); a tap anywhere closes it
+            alerts.update(d, m.tyres, now);
+            const al = alerts.overlay();
+            if (al) {
+                const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
+                drawOverlay(cv, t, al, area);
+                if (cv.own && cv.target) {
+                    if (Array.isArray(cv.targets)) cv.targets.length = 0;          // nothing under it can be pressed
+                    cv.target(area.x0, area.top, area.x1 - area.x0, area.bottom - area.top, () => alerts.close(Date.now()), 'alertClose', 0);
+                }
+            }
             if (now - toastT < 2500) draw.toast(cv, t, toastMsg);
             return ctx.ui.image('MAIN_GFX', cv);
         });

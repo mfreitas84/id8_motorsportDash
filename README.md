@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.22, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.23, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.0, to verify on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
@@ -127,6 +127,15 @@ circles hold the car, the track whose line passes nearest wins.
 **Driver names (0.1.22):** Settings → *Driver names* opens an on-screen keyboard to name Driver 1–3 (parked only;
 letters, digits, space, `-` `.` `'`, up to 16). *Driver name* picks who drives; the Dash shows the typed name. Names
 stay in the car's settings file, never in the repo. Needs the GPU settings (MGU Store's mgu-render).
+
+**Warning overlay (0.1.23):** a large box over the screen (7/8 of the width, ~5 cm high) for coolant too hot, oil too
+hot, engine cold, tyre too hot and tyre pressure high (the tyre ones once the TPMS scales are known). Each one in
+Settings → *Warning: …*: on / off, show for 2 / 5 / 10 s or until cleared, priority 1–5 (the highest active one shows),
+background colour (gray, blue, yellow, red, green). A tap closes it; while the condition stays true it comes back
+after *Warnings repeat every* (60 s) from the close.
+
+**Tracks page (0.1.23):** full width; the right panel shows the selected track's outline (the car's dot when you are
+on it).
 
 **Dash (0.1.18):** a small `max` line under Coolant, Oil, Speed and the G meter (highest since the screen was
 opened), and the gear in the Speed tile's corner (`1`-`10`, `N`, `R`, `P`).

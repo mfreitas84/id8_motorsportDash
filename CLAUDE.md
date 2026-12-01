@@ -218,6 +218,17 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   repo). "Driver name" still picks the slot; its rows show "Driver 1: <name>". Keys off while moving (> 3 km/h);
   A-Z a-z 0-9 space - . ' only, max 16. Preview: `node tools/preview_settings.js` (settings-names-*.png).
 
+- 0.1.23 (2026-12-01): **warning overlay** (`alerts.js` rules, `overlay.js` drawing, preview
+  `node tools/preview_overlay.js <dash.png>`). Coolant >= coolWarn, Oil >= oilWarn, Engine cold (rpm >= 400 and oil <
+  alColdT 70), Tyre temp >= tyreHotT, Tyre pressure >= tyreHotP (tyre ones only once TPMS scales are known, never raw).
+  Per warning (Settings groups "Warning: ..."): On, Show for 2/5/10 s or Until cleared, Priority 1-5 (1 wins, takes over
+  at once), Background gray/blue/yellow/red/green. Closed by tap (anywhere; page targets off while it shows) or time;
+  back after alRepeat (60 s) counted from the close while still true; a cleared condition (2 degC / 0.05 bar under the
+  limit) shows at once next time. Box 7/8 of the page width x 272 px (~5 cm on the 14.9" display). No timing text on it
+  (owner: not needed). Tests: tests/test_alerts.js.
+  **Tracks page full width** (span, as the Dash): list | details + buttons | outline of the selected track (else the
+  detected one, else the first in the list); the car's dot only on the track it is on.
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

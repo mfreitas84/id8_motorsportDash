@@ -4,16 +4,15 @@
  * oil hot, coolant hot). DRAWING ONLY: which warning shows, when and for how long is alerts.js.
  *
  * Size: the G87's centre display is 14.9" at 2880 x 960 (~8 px/mm); the app's 1600 x 520 page is
- * scaled ~1.47x onto it, so 1 page px ~ 0.18 mm. The box is 1400 x 272 page px: 88 % of the page
- * width and ~5 cm high on the glass.
+ * scaled ~1.47x onto it, so 1 page px ~ 0.18 mm. The box is 272 page px high (~5 cm on the glass) and
+ * 7/8 of the page's width (1400 of 1600; wider pages get a wider box).
  *
  * Layout (as an ECUMaster dash's alarm): a darker title band with the warning's name; the symbol left,
- * the value big on the right; a footer with the limit and how it goes away. Background colour from
+ * the value big on the right; the limit at the bottom left. Background colour from
  * Settings (gray, blue, yellow, red, green); text black on yellow, white on the others.
  *
  * a = { kind: 'cold'|'tyreHot'|'tyrePress'|'oil'|'coolant', title, value (text), unit, sub (e.g. wheel),
- *       limit (text), auto (ms the overlay stays, 0 = until the condition clears), left (ms left of auto),
- *       repeatS, color: 'gray'|'blue'|'yellow'|'red'|'green' }
+ *       limit (text), color: 'gray'|'blue'|'yellow'|'red'|'green' }
  */
 
 const BOX_W = 1400, BOX_H = 272;
@@ -100,7 +99,7 @@ function drawOverlay(cv, t, a, page) {
     const C = COLORS[a.color] || COLORS.red, fg = C.text;
     // dim the page behind, so the box reads as on top
     cv.fillRect(P.x0, P.top, P.x1 - P.x0, P.bottom - P.top, '#0000008c');
-    const W = Math.min(BOX_W, (P.x1 - P.x0) - 40), x = Math.round((P.x0 + P.x1 - W) / 2);
+    const W = Math.round((P.x1 - P.x0) * BOX_W / 1600), x = Math.round((P.x0 + P.x1 - W) / 2);
     const y = Math.round((P.top + P.bottom - BOX_H) / 2), R = 18;
     cv.roundRect(x - 4, y - 4, W + 8, BOX_H + 8, R + 4, alpha('#000000', 0.5));             // edge
     cv.roundRect(x, y, W, BOX_H, R, C.bg);
@@ -117,18 +116,8 @@ function drawOverlay(cv, t, a, page) {
     const unitW = a.unit ? cv.textWidth(a.unit, 46, { font: 'bold' }) + 14 : 0;
     cv.text(String(a.value == null ? '--' : a.value), x + W - 36 - unitW, y + bandH + 142, 150, fg, { font: 'num', align: 'right', literal: true });
     if (a.unit) cv.text(a.unit, x + W - 36, y + bandH + 142, 46, fg, { font: 'bold', align: 'right', literal: true });
-    // footer: a thin line, the limit left, how it goes away right
-    const fy = y + BOX_H - 44;
-    cv.fillRect(x + 24, fy - 18, W - 48, 2, alpha(fg, 0.45));
-    if (a.limit) cv.text(String(a.limit), x + 30, fy + 14, 26, fg, { font: 'bold', spacing: 1, literal: true });
-    const how = (a.auto ? 'CLOSES IN ' + Math.max(0, Math.ceil((a.left == null ? a.auto : a.left) / 1000)) + ' s' : 'TAP TO CLOSE') +
-        '  -  AGAIN AFTER ' + (a.repeatS || 60) + ' s';
-    cv.text(how, x + W - 30, fy + 14, 26, fg, { font: 'bold', spacing: 1, align: 'right', literal: true });
-    // auto-closing: a bar along the bottom edge runs out
-    if (a.auto) {
-        const f = Math.max(0, Math.min(1, (a.left == null ? a.auto : a.left) / a.auto));
-        cv.fillRect(x + R, y + BOX_H - 8, (W - 2 * R) * f, 5, alpha(fg, 0.8));
-    }
+    // footer: the limit (how long it stays and when it comes back are Settings, not shown here)
+    if (a.limit) cv.text(String(a.limit), x + 30, y + BOX_H - 30, 28, fg, { font: 'bold', spacing: 1, literal: true });
     return { x, y, w: W, h: BOX_H };
 }
 
