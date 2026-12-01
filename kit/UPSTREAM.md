@@ -16,4 +16,4 @@ ru / zh-CN fault-text databases).
 ## Local patches (re-applied by every sync, marked `[id8 patch]` in the code)
 
 - `kit/runtime/mgu.js`: lets an app switch the kit's data/<id>.log off completely (Settings > Logging = Off)
-- `kit/runtime/gauges.js`: header badges can be a picture ({ image: { id, w, h, rgba } }): Track Dash's mini logo at the right end of the menu bar
+- `kit/runtime/gauges.js`: header badges can be a picture ({ image: { id, w, h, rgba, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar

@@ -245,6 +245,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   owner's logo_under2_v2.pdf via `pdftoppm -r 300`): a header badge `{ image }` (first badge = rightmost). Needs the
   **2nd local kit patch** (`tools/sync_kit.py` PATCHES, gauges.js `badgeW` / `badgeImage`): the GPU header is drawn by
   the kit, whose badges were text only. `python tools/logo_import.py` regenerates both logo modules.
+  The mini logo is stored at each bar height (24 slim bar, 30 GPU header) and drawn 1:1 (`badgePic`): nearest-pixel
+  scaling from a bigger mask lost its thin cuts ("resolution seems off"). The PDF is the better source than the
+  1024 px FLEXFUEL tile (same result at 30 px). The 24 px one is baked on the slim bar's colour (bg + 7 % white).
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,

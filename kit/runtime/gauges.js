@@ -703,10 +703,14 @@ function frame(cv, t, tabs, sel, badges) {
 }
 
 /* [id8 patch] a badge may be a picture: { image: { id (setImage), w, h, rgba } }, as wide as its aspect at height h */
+/* (an image with sizes: the one made for this height, drawn 1:1) */
+function badgePic(im, h) { return im && im.sizes ? im.sizes.find((s) => s.h === Math.round(h)) || im : im; }
 function badgeW(cv, b, h, size, opt) {
-    return b.image ? Math.round(h * b.image.w / b.image.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);
+    const im = badgePic(b.image, h);
+    return im ? Math.round(h * im.w / im.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);
 }
 function badgeImage(cv, im, x, y, w, h) {
+    im = badgePic(im, h);
     if (typeof cv.image === 'function') cv.image(im.id, x, y, w, h);
     else if (typeof cv.drawImage === 'function' && im.rgba) cv.drawImage(im.rgba, im.w, im.h, x, y, w, h);
 }

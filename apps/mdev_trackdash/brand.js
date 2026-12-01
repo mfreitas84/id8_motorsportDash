@@ -37,7 +37,7 @@ function colourMask(logo, bg, fg) {
 /** A coloured logo, cached per colours and registered for the GPU path: { id, w, h, rgba }. */
 const cache = new Map();
 function image(logo, id, bg, fg) {
-    const key = id + '|' + String(bg) + '|' + String(fg);
+    const key = id + '|' + String(bg) + '|' + String(fg);           // (an array colour joins as 'r,g,b')
     let im = cache.get(key);
     if (!im) {
         im = { id, w: logo.w, h: logo.h, rgba: colourMask(logo, bg, fg), gpu: false };
@@ -47,10 +47,20 @@ function image(logo, id, bg, fg) {
     return im;
 }
 
-const MINI_ID = 0x5a1a6;
-/** The menu bar's logo as a header badge (first in the list = the right end). */
+const MINI_ID = 0x5a1a6;            // + i for each size
+/**
+ * The menu bar's logo as a header badge (first in the list = the right end). The image carries every size
+ * (logo_mini.js: one per bar height); the kit's badge drawing takes the one as high as the bar (id8 patch),
+ * so it is drawn 1:1, never rescaled.
+ */
 function miniBadge(t) {
-    return { text: '', image: image(MINI, MINI_ID, t.bg || '#000000', t.text || '#ffffff') };
+    const bg = t.bg || '#000000', fg = t.text || '#ffffff';
+    // the slim tab bar (24 px, software path) lays 7 % white over the background (kit gauges.js frame); the GPU
+    // header's bar is the plain background: each size baked on its own bar's colour, so no box shows round it
+    const slim = rgb(bg).map((v) => Math.round(v + (255 - v) * 0.07));
+    const sizes = MINI.sizes.map((s, i) => image(s, MINI_ID + i, s.h === 24 ? slim : bg, fg));
+    const big = sizes[sizes.length - 1];
+    return { text: '', image: { id: big.id, w: big.w, h: big.h, rgba: big.rgba, sizes } };
 }
 
 module.exports = { colourMask, image, miniBadge, MINI_ID };
