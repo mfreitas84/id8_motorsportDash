@@ -237,6 +237,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Warnings = repeat + groups Coolant / Oil / Tyre temp / Tyre pressure / Engine cold. Those settings are `hidden` in
   app.json (out of the main list and the HMI's own settings screen). The old bottom "Driver names" row is gone (owner
   couldn't find it at the end of the list).
+  **Splash** (`splash.js`): the owner's company logo (#UNDER2 motorsport, `assets/under2_logo.jpg`) for 2 s from the
+  first frame after start() (all loaded), once per app start; tap skips. `tools/logo_import.py` (Pillow) makes
+  `logo.js` = an 8-bit mask, deflated + base64; splash.js colours it white on the theme bg (the kit's image path
+  copies pixels without blending) and draws with cv.image + kit record.js setImage (GPU) or cv.drawImage.
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,

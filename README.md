@@ -134,6 +134,9 @@ Settings → *Warnings* (top of the list) → its own entry: on / off, show for 
 background colour (gray, blue, yellow, red, green). A tap closes it; while the condition stays true it comes back
 after *Warnings repeat every* (60 s) from the close.
 
+**Splash (0.1.24):** the #UNDER2 motorsport logo for 2 s once the app has loaded (tap skips). New logo:
+`python tools/logo_import.py <image>`.
+
 **Tracks page (0.1.23):** full width; the right panel shows the selected track's outline (the car's dot when you are
 on it).
 

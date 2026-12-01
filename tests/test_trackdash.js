@@ -346,6 +346,26 @@ test('tyres: pressure raw / 10 = bar, temperature raw - 40 = degC (checked on th
     assert.strictEqual(ty.target.rl, 2.5);
 });
 
+// ---- splash (splash.js) -------------------------------------------------------------------------------
+test('splash: 2 s from the first frame, once; a tap skips it', () => {
+    const { Splash } = require(path.join(APP, 'splash'));
+    const sp = new Splash();
+    assert.ok(sp.active(10000)); assert.ok(sp.active(11999));
+    assert.ok(!sp.active(12000)); assert.ok(!sp.active(10000), 'never again in this run');
+    const s2 = new Splash(); s2.active(0); s2.skip();
+    assert.ok(!s2.active(1));
+});
+
+test('splash: the logo mask colours to white on the background', () => {
+    const { colour } = require(path.join(APP, 'splash'));
+    const LOGO = require(path.join(APP, 'logo'));
+    const px = colour('#000000', '#ffffff');
+    assert.strictEqual(px.length, LOGO.w * LOGO.h * 4);
+    let white = 0, black = 0;
+    for (let i = 0; i < px.length; i += 4) { if (px[i] === 255) white++; else if (px[i] === 0) black++; assert.strictEqual(px[i + 3], 255); }
+    assert.ok(white > px.length / 4 * 0.15 && black > px.length / 4 * 0.3, 'logo and background both there');
+});
+
 // ---- logger -----------------------------------------------------------------------------------------
 test('CSV cells: numbers, empties, booleans, quoting', () => {
     assert.strictEqual(cell(1.23456789), '1.234568');

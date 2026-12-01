@@ -35,7 +35,8 @@ const TRACKDB = require('./trackdb');
 const names = require('./names');
 const menus = require('./menus');                   // Settings > Driver / Warnings
 const { Alerts } = require('./alerts');              // warning overlay: which and when
-const { drawOverlay } = require('./overlay');       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
+const { drawOverlay } = require('./overlay');
+const { Splash } = require('./splash');              // #UNDER2 logo, 2 s once loaded       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -87,6 +88,7 @@ mgu.run({
         stats.reset(Date.now());
         const usb = new UsbBridge(log);
         const alerts = new Alerts((k) => S.get(k));
+        const splash = new Splash();
 
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -217,6 +219,12 @@ mgu.run({
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
+            if (splash.active(now)) {                      // the logo, 2 s from the first frame (all loaded by now)
+                const sp = draw.span(cv);
+                splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });
+                if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);
+                return ctx.ui.image('MAIN_GFX', cv);
+            }
             const st = logger.status();
             const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
