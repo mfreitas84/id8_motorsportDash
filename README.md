@@ -168,7 +168,7 @@ while the screen is shown or a log records. Off: Settings → *Engine unit reads
 the screen hidden. Columns: `t_iso, t_ms, lat, lon` (smoothed), `gps_lat, gps_lon, gps_age_ms` (the raw
 fix), `heading_deg, speed_kmh, rpm, coolant_c, oil_c, throttle_pct, brake_on, brake_pct, steer_deg,
 g_long, g_lat, yaw_dps, track_id, demo, gps_speed_raw, gps_quality_raw, gps_lat_raw, gps_lon_raw, throttle_raw,
-throttle_virtual_raw, throttle_gradient_raw, steer_raw, steer_raw_nocrc, gear, boost_bar, iat_c, gearbox_c, distance_m, brake_torque_raw, torque_crank_raw`
+throttle_virtual_raw, throttle_gradient_raw, steer_raw, steer_raw_nocrc, gear, boost_bar, iat_c, gearbox_c, distance_m`
 (`columns.js`). Settings → *Log values* switches groups off (Engine / Driver / Dynamics / Raw); time, position,
 speed and distance are always logged. The Track Analyser format adds frame `0x704` (boost, intake air, gearbox
 oil, gear: `canlog.js`). The newest 30 sessions are kept.
