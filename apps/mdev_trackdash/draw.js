@@ -357,58 +357,119 @@ function gMeter(cv, t, x, y, w, h, gLat, gLong, gMax) {
 }
 const clampG = (v) => Math.max(-G_MAX, Math.min(G_MAX, v));
 
+/**
+ * The line of a track being made (0.1.33, maker.js): m.make = { kind: 'circuit' | 'stage', state: 'rec' | 'review',
+ * line: [[lat, lon], ...], start: { a, b }, finish: { a, b } | null, lengthM, ms, name } - drawn in rect r, with the
+ * start gate green and the finish gate red, and the car's dot while recording.
+ */
+function drawMake(cv, t, r, m) {
+    const mk = m.make;
+    const box = G.panel(cv, t, r.x, r.y, r.w, r.h, mk.state === 'rec' ? (mk.kind === 'stage' ? 'New stage' : 'New circuit') + ' - recording' : mk.name);
+    const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
+    if (!mk.line || mk.line.length < 2) {
+        cv.text('Drive: the line draws from here.', area.x + 10, area.y + 40, 22, t.dim);
+        return;
+    }
+    const pl = geo.plane(mk.line[0]);
+    const xy = mk.line.map((p) => pl.xy(p));
+    const gates = [mk.start, mk.finish].filter(Boolean);
+    const all = xy.concat(...gates.map((g) => [pl.xy(g.a), pl.xy(g.b)]));
+    const map = fitter(all, area, 24);
+    const pts = xy.map(map);
+    if (mk.kind === 'circuit' && mk.state === 'review') pts.push(pts[0]);
+    cv.polyline(pts, 9, G.withAlpha(t.text, 0.14));
+    cv.polyline(pts, 3, mk.state === 'rec' ? G.withAlpha(t.accent, 0.9) : G.withAlpha(t.text, 0.85));
+    const gate = (g, c) => { const a = map(pl.xy(g.a)), b = map(pl.xy(g.b)); cv.line(a[0], a[1], b[0], b[1], 6, c); };
+    if (mk.start) gate(mk.start, GREEN);
+    if (mk.finish) gate(mk.finish, RED);
+    if (mk.state === 'rec' && m.pos) carDot(cv, t, map(pl.xy(m.pos)));
+    const legend = (mk.start ? 'green = start' : '') + (mk.finish ? '   red = finish' : mk.kind === 'circuit' && mk.state === 'rec' ? '   closes back at the start' : '');
+    cv.text(legend, area.x + 10, area.y + area.h - 8, 18, t.dim);
+}
+
 function tracks(cv, t, m, act) {
-    // full width (span, as the Dash): track list | details + buttons | the selected track's outline (0.1.23)
+    // full width (span, as the Dash): track list | details + buttons | the outline
+    // 0.1.33: New circuit / New stage are made here (maker.js): start, drive, Finish here (a circuit also closes by
+    // itself back at its start), review, Save. Start and finish can be set while moving (a passenger presses).
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
     const listW = Math.round(W * 0.31), infoW = Math.round(W * 0.31);
+    const mk = m.make || null;
     const L = G.panel(cv, t, sp.x0, top, listW, bottom - top, 'Saved tracks');
     const list = m.store.tracks;
     const cut = (s, size, w) => { s = String(s); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
-    if (!list.length) cv.text('None yet. Drive a lap, then "Save lap as track".', L.x + 24, L.y + 90, 22, t.dim);
+    if (!list.length) cv.text('None yet: New circuit or New stage.', L.x + 24, L.y + 90, 22, t.dim);
     list.slice(0, 7).forEach((tr, i) => {
         const here = m.track && m.track.id === tr.id;
-        const label = tr.name + (tr.line ? '' : '  (no line)') + (here ? '  - here' : '');
-        if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id));
+        const label = tr.name + (tr.type === 'stage' ? '  (stage)' : '') + (tr.line ? '' : '  (no line)') + (here ? '  - here' : '');
+        if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id), { busy: !!mk });
         else cv.text(cut(label, 24, L.w - 48), L.x + 24, L.y + 90 + i * 40, 24, here ? t.text : t.dim);   // no GPU renderer: no chips, just the list
     });
 
     const ix = sp.x0 + listW + gap;
-    const R = G.panel(cv, t, ix, top, infoW, bottom - top, 'Track');
+    const R = G.panel(cv, t, ix, top, infoW, bottom - top, !mk ? 'Track' : mk.state === 'rec' ? 'Recording' : 'Save it?');
     plain(cv, t, ix, top);
-    const sel = m.store.get(m.selId) || m.track;
     const tw = R.w - 48;
-    const line = (i, s, c) => cv.text(cut(s, 24, tw), R.x + 24, R.y + 84 + i * 32, 24, c || t.text, { literal: true });
-    line(0, 'GPS: ' + (m.gpsState === 'ok' ? 'fix ' + (m.fixAge / 1000).toFixed(1) + ' s ago' : (GPS_TEXT[m.gpsState] || GPS_TEXT.nodata)[0]), m.gpsState === 'ok' ? t.text : t.dim);
-    line(1, 'Detected: ' + (m.track ? m.track.name : 'none'), t.dim);
-    if (sel) {
-        line(2, sel.name);
-        const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
-        line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
-        line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
-    }
-
-    // the outline on the right: the selected track (the car's dot only when it is the track the car is on),
-    // else the live trail, as on the Dash
-    const mx = ix + infoW + gap;
-    // (nothing selected or detected: the first track of the list, so the panel is never empty; buttons stay off it)
-    const shown = sel || list.find((x) => x.line) || null;
-    const onIt = shown && m.track && shown.id === m.track.id;
-    drawMap(cv, t, { x: mx, y: top, w: sp.x1 - mx, h: bottom - top },
-        Object.assign({}, m, { track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Track' }));
-    plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
-
+    const line = (i, s, c, size) => cv.text(cut(s, size || 24, tw), R.x + 24, R.y + 84 + i * 32, size || 24, c || t.text, { literal: true });
     const by = R.y + R.h - 140, bw = Math.floor((R.w - 48 - 12) / 2), bh = 54;
-    if (!cv.own) {
-        // software path (no mgu-render running the screen): page buttons can't be tapped here
-        cv.text('Buttons need the GPU renderer (mgu-render).', R.x + 24, by + 40, 20, t.dim);
-        cv.text(m.lapReady ? 'A lap is ready to save.' : 'Drive one full lap to record a track.', R.x + 24, by + 70, 20, t.dim);
-        return;
+    const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+    if (mk && mk.state === 'rec') {
+        // recording: what, how far, how long; Finish here / Cancel
+        cv.text((mk.kind === 'stage' ? 'RECORDING STAGE' : 'RECORDING CIRCUIT'), R.x + 24, R.y + 88, 26, t.crit, { font: 'bold', spacing: 1.5 });
+        G.readout(cv, t, R.x + 24, R.y + 110, { label: 'Distance', text: (mk.lengthM / 1000).toFixed(2), unit: 'km', size: 52, labelSize: 15 });
+        G.readout(cv, t, R.x + 24 + R.w / 2, R.y + 110, { label: 'Time', text: mmss(mk.ms), size: 52, labelSize: 15 });
+        cv.text(mk.kind === 'stage' ? 'At the end: Finish here.' : 'Closes by itself back at the start, or Finish here.', R.x + 24, by - 16, 19, t.dim);
+        if (!cv.own) return;
+        G.button(cv, t, R.x + 24, by, bw, bh, 'Finish here', act.makeFinish, { primary: true, busy: m.gpsState !== 'ok' || mk.lengthM < 50, key: 'mk_finish' });
+        G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'Cancel', act.makeCancel, { color: t.crit, confirm: true, key: 'mk_cancel' });
+    } else if (mk && mk.state === 'review') {
+        // review: name (tap = keyboard), length, kind; Save / Discard
+        cv.text('NAME', R.x + 24, R.y + 80, 15, t.dim, { font: 'bold', spacing: 2 });
+        cv.roundRect(R.x + 18, R.y + 90, R.w - 36, 50, 10, G.withAlpha('#ffffff', 0.07));
+        cv.text(cut(mk.name, 26, R.w - 150), R.x + 32, R.y + 124, 26, t.text, { font: 'bold', literal: true });
+        if (cv.own && cv.target) {
+            cv.text('RENAME', R.x + R.w - 30, R.y + 121, 15, t.sel || t.accent, { align: 'right', font: 'bold', spacing: 1.5 });
+            cv.target(R.x + 18, R.y + 90, R.w - 36, 50, act.makeRename, 'mk_rename', 10);
+        }
+        line(2.4, (mk.kind === 'stage' ? 'Stage' : 'Circuit') + '   ' + (mk.lengthM / 1000).toFixed(2) + ' km   ' + mmss(mk.ms), t.text);
+        line(3.4, mk.kind === 'stage' ? 'Start and finish where you pressed.' : 'Start / finish where the lap began.', t.dim, 20);
+        if (!cv.own) return;
+        G.button(cv, t, R.x + 24, by, bw, bh, 'Save', act.makeSave, { primary: true, key: 'mk_save' });
+        G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'Discard', act.makeDiscard, { color: t.crit, confirm: true, key: 'mk_discard' });
+    } else {
+        const sel = m.store.get(m.selId) || m.track;
+        line(0, 'GPS: ' + (m.gpsState === 'ok' ? 'fix ' + (m.fixAge / 1000).toFixed(1) + ' s ago' : (GPS_TEXT[m.gpsState] || GPS_TEXT.nodata)[0]), m.gpsState === 'ok' ? t.text : t.dim);
+        line(1, 'Detected: ' + (m.track ? m.track.name : 'none'), t.dim);
+        if (sel) {
+            line(2, sel.name + (sel.type === 'stage' ? '  (stage)' : ''));
+            const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
+            line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
+            if (sel.type !== 'stage') line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
+        }
+        if (!cv.own) {
+            // software path (no mgu-render running the screen): page buttons can't be tapped here
+            cv.text('Buttons need the GPU renderer (mgu-render).', R.x + 24, by + 40, 20, t.dim);
+        } else {
+            const noFix = m.gpsState !== 'ok';
+            G.button(cv, t, R.x + 24, by, bw, bh, 'New circuit', () => act.makeStart('circuit'), { primary: true, busy: noFix, key: 'mk_circuit' });
+            G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'New stage', () => act.makeStart('stage'), { primary: true, busy: noFix, key: 'mk_stage' });
+            G.button(cv, t, R.x + 24, by + bh + 12, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && sel.type !== 'stage' && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
+            G.button(cv, t, R.x + 24 + bw + 12, by + bh + 12, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
+            cv.text('New: press at the start; a passenger can do it on the move.', R.x + 24, by - 16, 18, t.dim);
+        }
     }
-    G.button(cv, t, R.x + 24, by, bw, bh, 'Save lap', act.saveLap, { primary: true, busy: !m.lapReady, key: 'save' });
-    G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'Restart trail', act.restartTrail, { key: 'restart' });
-    G.button(cv, t, R.x + 24, by + bh + 12, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
-    G.button(cv, t, R.x + 24 + bw + 12, by + bh + 12, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
-    if (!m.lapReady) cv.text('Save lap: after one full lap of trail.', R.x + 24, by - 16, 20, t.dim);
+
+    // the outline on the right: the track being made; else the selected track (the car's dot only when it is the
+    // track the car is on); else the track the car is on; else what the Dash shows (the live trail) - 0.1.33: no
+    // more "the first saved track" there, the Dash and this page show the same thing
+    const mx = ix + infoW + gap, rect = { x: mx, y: top, w: sp.x1 - mx, h: bottom - top };
+    if (mk) drawMake(cv, t, rect, m);
+    else {
+        const shown = m.store.get(m.selId) || m.track || null;
+        const onIt = shown && m.track && shown.id === m.track.id;
+        drawMap(cv, t, rect, Object.assign({}, m, { track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail' }));
+    }
+    plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
 }
 
 /**
@@ -474,4 +535,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { dash, tracks, stats, toast, span, holdRing, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+module.exports = { dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
