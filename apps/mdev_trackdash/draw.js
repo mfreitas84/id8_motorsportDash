@@ -397,12 +397,25 @@ function tracks(cv, t, m, act) {
     const list = m.store.tracks;
     const cut = (s, size, w) => { s = String(s); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
     if (!list.length) cv.text('None yet: New circuit or New stage.', L.x + 24, L.y + 90, 22, t.dim);
-    list.slice(0, 7).forEach((tr, i) => {
+    // the list scrolls past 7 (0.1.35): a finger dragged on the page or the controller turned moves it a row at a time
+    // (ctx.onScroll in main.js, m.listScroll px); a tap still selects
+    const ROW = 58, fit = Math.max(1, Math.floor((L.h - 56 - 6) / ROW));
+    const first = Math.max(0, Math.min(Math.max(0, list.length - fit), Math.floor((m.listScroll || 0) / ROW)));
+    m.listMaxPx = Math.max(0, list.length - fit) * ROW;        // (main.js clamps the scroll with it)
+    list.slice(first, first + fit).forEach((tr, j) => {
         const here = m.track && m.track.id === tr.id;
         const label = tr.name + (tr.type === 'stage' ? '  (stage)' : '') + (tr.line ? '' : '  (no line)') + (here ? '  - here' : '');
-        if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + i * 58, L.w - 36, 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id), { busy: !!mk });
-        else cv.text(cut(label, 24, L.w - 48), L.x + 24, L.y + 90 + i * 40, 24, here ? t.text : t.dim);   // no GPU renderer: no chips, just the list
+        if (cv.own) G.chip(cv, t, L.x + 18, L.y + 56 + j * ROW, L.w - 36 - (list.length > fit ? 14 : 0), 50, label, m.selId === tr.id ? true : null, () => act.select(tr.id), { busy: !!mk });
+        else cv.text(cut(label, 24, L.w - 48), L.x + 24, L.y + 90 + j * 40, 24, here ? t.text : t.dim);   // no GPU renderer: no chips, just the list
     });
+    if (list.length > fit) {
+        // the scroll bar: where the visible rows sit in the whole list
+        const bx = L.x + L.w - 22, by0 = L.y + 56, bh0 = fit * ROW - 8;
+        const bh = Math.max(30, bh0 * fit / list.length), byy = by0 + (bh0 - bh) * (first / (list.length - fit));
+        cv.roundRect(bx, by0, 6, bh0, 3, G.withAlpha(t.text, 0.08));
+        cv.roundRect(bx, byy, 6, bh, 3, G.withAlpha(t.text, 0.45));
+        if (cv.own) cv.scroll = { y: by0, bar: { x: bx - 4, y: by0, w: 14, h: bh0 } };
+    }
 
     const ix = sp.x0 + listW + gap;
     const R = G.panel(cv, t, ix, top, infoW, bottom - top, !mk ? 'Track' : mk.state === 'rec' ? 'Recording' : 'Save it?');

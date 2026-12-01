@@ -499,6 +499,26 @@ test('header (GPU, compact): a right: true badge puts the badges at the right en
     assert.ok(plain < 1200, 'without it the kit keeps the header short (' + Math.round(plain) + ')');
 });
 
+test('Tracks list scrolls past what fits (0.1.35): each track reachable, scroll bar declared', () => {
+    const rec = KR('record'), draw = require(path.join(APP, 'draw'));
+    const st = new TrackStore(null, quiet, { memoryOnly: true, builtin: TRACKDB.tracks });
+    const est = st.get('estoril');
+    for (let i = 0; i < 7; i++) st.add(Object.assign({}, est, { id: 'x' + i, name: 'Extra ' + i, builtin: false }));
+    const labels = (scroll) => {
+        const r = new rec.Recorder(1600, 520); r.own = true; const keys = [];
+        r.target = (x, y, w, h, fn, key) => keys.push(key);
+        const m = { store: st, gpsState: 'ok', fixAge: 0, track: null, selId: null, trail: new TrailRecorder(), heading: 0, listScroll: scroll };
+        draw.tracks(r, themeT, m, new Proxy({}, { get: () => () => {} }));
+        return { names: st.tracks.filter((x) => keys.some((k) => String(k).indexOf(x.name) === 0)).map((x) => x.name), max: m.listMaxPx, scroll: r.scroll };
+    };
+    const top = labels(0), end = labels(1e6);
+    assert.strictEqual(st.tracks.length, 12);
+    assert.ok(top.names.length >= 6 && top.names.length < 12 && top.scroll && top.scroll.bar, 'a window + a scroll bar');
+    assert.ok(top.max > 0);
+    assert.ok(end.names.indexOf('Circuito del Jarama') >= 0 && top.names.indexOf('Circuito del Jarama') < 0, 'the last one reachable');
+    assert.ok(top.names.indexOf('Extra 0') >= 0);
+});
+
 test('hold: 2 s on the map fires once; a short tap, a slide or outside does nothing', () => {
     const { Hold } = require(path.join(APP, 'hold'));
     const R = { x: 16, y: 52, w: 650, h: 450 };

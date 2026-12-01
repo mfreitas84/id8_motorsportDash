@@ -331,6 +331,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   head unit's receiver; its rate is unknown, maybe > 1 Hz), and `NMEARawData(2)` event `GNSSRawDataAll` (lat / lon
   UInt32, speed, course, accuracy, satellites). Both events only (no getter): may never fire, as other notifiers.
 
+- 0.1.35 (2026-12-01): **Tracks list scrolls** past what fits (6 rows; it was cut at 7, owner): kit page scroll
+  (`cv.scroll = { y, bar }` + `ctx.onScroll`; a drag on the page or the controller moves it a row at a time, a tap still
+  selects), scroll bar on the list's right; back to the top after Save. The GPS test CSV is written with REC LOG in
+  every Log format (Track Analyser too).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

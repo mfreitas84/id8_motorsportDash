@@ -120,6 +120,7 @@ mgu.run({
         });
 
         let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
+        let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -192,7 +193,7 @@ mgu.run({
                 const tr = m.build(tgt && !tgt.line ? tgt : null);
                 if (!tr) return toast('Nothing to save');
                 store().add(tr); m.clear();
-                selId = tr.id; lastDetect = 0;                                   // (the trail stays as it is)
+                selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
@@ -218,6 +219,13 @@ mgu.run({
         const hold = new Hold({ ms: 2000 });
         let holdRect = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => hold.touch(phase, x, y, Date.now(), holdRect));
+        // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
+        if (ctx.onScroll) ctx.onScroll((dy) => {
+            if (page !== 1) return false;
+            const was = listScroll;
+            listScroll = Math.max(0, Math.min(listMax, listScroll + dy));
+            return listScroll !== was;
+        });
         if (ctx.onTab) ctx.onTab((i) => {
             if (i === TAB_REC) return act.toggleRec();
             if (i === TAB_USB) return act.saveUsb();
@@ -325,7 +333,7 @@ mgu.run({
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
             m.hold = page === 0 ? hold.view(now) : null;
             if (page === 0) draw.dash(cv, t, m);
-            else if (page === 1) draw.tracks(cv, t, m, act);
+            else if (page === 1) { m.listScroll = listScroll; draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
             else draw.stats(cv, t, {
                 stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
                 settings: m.settings,
