@@ -33,27 +33,33 @@ SKIP_DIRS = {'renderd', 'emu', 'icons', 'fixtures', '__pycache__', '.font-cache'
 # (file under kit/, exact text upstream has, what replaces it, why)
 PATCHES = [
     ('runtime/mgu.js',
-     "function fileLog(level, msg) {\n    try {\n",
-     "function fileLog(level, msg) {\n"
-     "    if (process.env.MGU_FILE_LOG === 'off') return;   // [id8 patch] the app's Logging = Off: write no log file\n"
-     "    try {\n",
+     'function fileLog(level, msg) {\n    try {\n',
+     "function fileLog(level, msg) {\n    if (process.env.MGU_FILE_LOG === 'off') return;   // [id8 patch] the app's Logging = Off: write no log file\n    try {\n",
      "lets an app switch the kit's data/<id>.log off completely (Settings > Logging = Off)"),
     ('runtime/gauges.js',
      '/** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */\nfunction badgeRow(',
-     "/* [id8 patch] a badge may be a picture: { image: { id (setImage), w, h, rgba } }, as wide as its aspect at height h */\n/* (an image with sizes: the one made for this height, drawn 1:1) */\nfunction badgePic(im, h) { return im && im.sizes ? im.sizes.find((s) => s.h === Math.round(h)) || im : im; }\nfunction badgeW(cv, b, h, size, opt) {\n    const im = badgePic(b.image, h);\n    return im ? Math.round(h * im.w / im.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);\n}\nfunction badgeImage(cv, im, x, y, w, h) {\n    im = badgePic(im, h);\n    if (typeof cv.image === 'function') cv.image(im.id, x, y, w, h);\n    else if (typeof cv.drawImage === 'function' && im.rgba) cv.drawImage(im.rgba, im.w, im.h, x, y, w, h);\n}\n/** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */\nfunction badgeRow(",
-     "header badges can be a picture ({ image: { id, w, h, rgba, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
+     "/* [id8 patch] a badge may be a picture: one glyph of an app's own font (fonts.register), { image: { font, ch,\n * w, h, sizes: [{ w, h }] } }: the size made for the bar height, drawn 1:1, as wide as its aspect. A glyph, not a\n * pixel image: mgu-render/1 (the Store's renderer) takes font atlases but no pixel images. */\nfunction badgePic(im, h) { return im && im.sizes ? im.sizes.find((s) => s.h === Math.round(h)) || im : im; }\nfunction badgeW(cv, b, h, size, opt) {\n    const im = badgePic(b.image, h);\n    return im ? Math.round(h * im.w / im.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);\n}\nfunction badgeImage(cv, im, x, y, w, h, c) {\n    cv.text(im.ch, x, y + h, h, c, { font: im.font, literal: true });\n}\n/** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */\nfunction badgeRow(",
+     "header badges can be a picture: a glyph of an app font ({ image: { font, ch, w, h, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
     ('runtime/gauges.js',
      '        const bw = Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h), c = t[b.color] || b.color || t.warn;\n        cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));\n        cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);\n',
-     '        const bw = badgeW(cv, b, h, size, opt), c = t[b.color] || b.color || t.warn;   // [id8 patch] picture badges\n        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h);\n        else {\n            cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));\n            cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);\n        }\n',
-     "header badges can be a picture ({ image: { id, w, h, rgba, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
+     '        const bw = badgeW(cv, b, h, size, opt), c = t[b.color] || b.color || t.warn;   // [id8 patch] picture badges\n        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h, t[b.color] || b.color || t.text);\n        else {\n            cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));\n            cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);\n        }\n',
+     "header badges can be a picture: a glyph of an app font ({ image: { font, ch, w, h, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
     ('runtime/gauges.js',
      '    const badgesW = live.reduce((a, b) => a + Math.max(24 * 3.5, cv.textWidth(b.text, 18, opt) + 24) + 24 * 0.4, 0);\n',
      '    const badgesW = live.reduce((a, b) => a + badgeW(cv, b, 24, 18, opt) + 24 * 0.4, 0);   // [id8 patch] picture badges\n',
-     "header badges can be a picture ({ image: { id, w, h, rgba, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
+     "header badges can be a picture: a glyph of an app font ({ image: { font, ch, w, h, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
     ('runtime/gauges.js',
      '    const bws = (badges || []).map((b) => Math.max(bh * 3.5, cv.textWidth(b.text, bsize, bopt) + bh));\n',
      '    const bws = (badges || []).map((b) => badgeW(cv, b, bh, bsize, bopt));   // [id8 patch] picture badges\n',
-     "header badges can be a picture ({ image: { id, w, h, rgba, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
+     "header badges can be a picture: a glyph of an app font ({ image: { font, ch, w, h, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar"),
+    ('runtime/fonts.js',
+     '/** Smallest baked size >= requested (downscaling looks better), else largest. */\n',
+     "/**\n * [id8 patch] An app's own family, from memory instead of a fonts/*.json file: j = { cacheKey, sizes: [{ size, ascent,\n * descent, atlasW, atlasH, alpha (zlib + base64), glyphs }] }, as the baked files. (Track Dash: its logos as glyphs.)\n */\nfunction register(name, j) {\n    families[name] = j.sizes.map((s) => ({\n        size: s.size, ascent: s.ascent, descent: s.descent, atlasW: s.atlasW, atlasH: s.atlasH,\n        glyphs: s.glyphs, _alpha: s.alpha, alpha: null, family: name, cacheKey: j.cacheKey || '',\n    }));\n}\n\n/** Smallest baked size >= requested (downscaling looks better), else largest. */\n",
+     'an app can add its own glyph-atlas family from memory (fonts.register): Track Dash draws its logos as glyphs'),
+    ('runtime/fonts.js',
+     'module.exports = { get, has, measure, piece, PIECE_H };',
+     'module.exports = { get, has, measure, piece, PIECE_H, register };   // [id8 patch] register',
+     'an app can add its own glyph-atlas family from memory (fonts.register): Track Dash draws its logos as glyphs'),
 ]
 SKIP_FILES = {'diagnostic-full.ru.json', 'diagnostic-full.zh-CN.json'}
 

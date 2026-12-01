@@ -230,7 +230,7 @@ mgu.run({
             const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
             G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
-                [brand.miniBadge(t), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner (the logo)
+                [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner (the logo)
 
             viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);

@@ -356,30 +356,45 @@ test('splash: 2 s from the first frame, once; a tap skips it', () => {
     assert.ok(!s2.active(1));
 });
 
-test('splash: the logo mask colours to white on the background', () => {
-    const { colour } = require(path.join(APP, 'splash'));
-    const LOGO = require(path.join(APP, 'logo'));
-    const px = colour('#000000', '#ffffff');
-    assert.strictEqual(px.length, LOGO.w * LOGO.h * 4);
-    let white = 0, black = 0;
-    for (let i = 0; i < px.length; i += 4) { if (px[i] === 255) white++; else if (px[i] === 0) black++; assert.strictEqual(px[i + 3], 255); }
-    assert.ok(white > px.length / 4 * 0.15 && black > px.length / 4 * 0.3, 'logo and background both there');
+const KR = (m) => require(path.join(__dirname, '..', 'kit', 'runtime', m));
+const brandT = require(path.join(APP, 'brand'));
+brandT.register(KR('fonts'));                   // (in the package brand.js finds ./kit/fonts itself)
+const themeT = (KR('themes').theme || KR('themes').default.theme)('m_tricolour');
+
+test('brand: on the GPU path the logos go out as font glyphs with their atlases, never as pixel images', () => {
+    // mgu-render/1 (the Store's renderer) drops pixel images: 0.1.24's first build showed no logo on the car
+    const rec = KR('record');
+    const r = new rec.Recorder(1600, 520);
+    const { Splash } = require(path.join(APP, 'splash'));
+    new Splash().draw(r, themeT, '9.9.9');
+    KR('gauges').header(r, themeT, 0, 0, 1920, 76, 'Track Dash', ['Dash', 'Tracks'], 0, [brandT.miniBadge(), { text: 'v1' }], true, false);
+    assert.strictEqual(r.images.size, 0, 'no pixel images');
+    const used = rec.atlasList.filter((a) => (a.f.family === 'u2logo' || a.f.family === 'u2mini') && r.atlases.has(a.id));
+    assert.deepStrictEqual(used.map((a) => a.f.family + '@' + a.f.size).sort(), ['u2logo@334', 'u2mini@30']);
+    used.forEach((a) => {
+        assert.strictEqual(a.f.atlasW, 1024, 'atlas as wide as the kit\'s own (' + a.f.atlasW + ')');
+        assert.strictEqual(a.f.alpha.length, a.f.atlasW * a.f.atlasH, 'atlas alpha complete');
+    });
 });
 
-test('brand: the menu-bar logo is a picture badge; the kit header sizes and draws it (id8 patch)', () => {
-    const brand = require(path.join(APP, 'brand'));
-    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
-    const { Canvas } = require(path.join(__dirname, '..', 'kit', 'runtime', 'canvas'));
-    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
-    const t = (themes.theme || themes.default.theme)('m_tricolour');
-    const b = brand.miniBadge(t);
-    assert.ok(b.image && b.image.w > b.image.h * 5 && b.image.rgba.length === b.image.w * b.image.h * 4);
-    const cv = new Canvas(1600, 520); cv.clear(t.bg);
-    G.frame(cv, t, ['Dash', 'Tracks'], 0, [b, { text: 'v1' }]);
-    // the logo's white pixels end up in the top right corner of the bar
+test('brand: the menu-bar logo is a glyph badge at the bar height; the software header draws it (id8 patch)', () => {
+    const G = KR('gauges'), { Canvas } = KR('canvas');
+    const b = brandT.miniBadge();
+    assert.ok(b.image && b.image.font === 'u2mini' && b.image.sizes.some((x) => x.h === 24) && b.image.sizes.some((x) => x.h === 30));
+    const cv = new Canvas(1600, 520); cv.clear(themeT.bg);
+    G.frame(cv, themeT, ['Dash', 'Tracks'], 0, [b, { text: 'v1' }]);
     let white = 0;
     for (let y = 4; y < 32; y++) for (let x = 1400; x < 1590; x++) { const i = (y * 1600 + x) * 4; if (cv.d[i] > 200 && cv.d[i + 1] > 200 && cv.d[i + 2] > 200) white++; }
     assert.ok(white > 300, 'logo drawn at the right end (' + white + ' white px)');
+});
+
+test('splash: the big logo draws (software canvas)', () => {
+    const { Canvas } = KR('canvas'), { Splash } = require(path.join(APP, 'splash'));
+    const cv = new Canvas(1600, 520);
+    new Splash().draw(cv, themeT, '1');
+    let white = 0;
+    for (let i = 0; i < cv.d.length; i += 4) if (cv.d[i] > 230 && cv.d[i + 1] > 230 && cv.d[i + 2] > 230) white++;
+    assert.ok(white > 40000, 'logo pixels: ' + white);
 });
 
 // ---- logger -----------------------------------------------------------------------------------------

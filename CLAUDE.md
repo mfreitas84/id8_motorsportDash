@@ -241,6 +241,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   first frame after start() (all loaded), once per app start; tap skips. `tools/logo_import.py` (Pillow) makes
   `logo.js` = an 8-bit mask, deflated + base64; splash.js colours it white on the theme bg (the kit's image path
   copies pixels without blending) and draws with cv.image + kit record.js setImage (GPU) or cv.drawImage.
+  (Superseded in 0.1.25: glyphs, see below.)
   **Mini logo** at the right end of the menu bar (`brand.js`, `logo_mini.js` from `assets/under2_mini.png` = the
   owner's logo_under2_v2.pdf via `pdftoppm -r 300`): a header badge `{ image }` (first badge = rightmost). Needs the
   **2nd local kit patch** (`tools/sync_kit.py` PATCHES, gauges.js `badgeW` / `badgeImage`): the GPU header is drawn by
@@ -248,6 +249,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   The mini logo is stored at each bar height (24 slim bar, 30 GPU header) and drawn 1:1 (`badgePic`): nearest-pixel
   scaling from a bigger mask lost its thin cuts ("resolution seems off"). The PDF is the better source than the
   1024 px FLEXFUEL tile (same result at 30 px). The 24 px one is baked on the slim bar's colour (bg + 7 % white).
+
+- 0.1.25 (2026-12-01): **logos as glyphs.** On the car 0.1.24 showed NO logo (splash text yes): the kit talks
+  mgu-render/1 (the Store's renderer) to every app with a header, and that dialect has no pixel images (renderd.js
+  "pixel images need the upstream dialect"; only `"chrome": false` apps get the upstream one). Now `brand.js`
+  registers two app fonts, `u2logo` (1000 x 334 splash) and `u2mini` (24 / 30 px), each logo one glyph U+E000,
+  atlases padded to 1024 wide like the kit's own; drawn with cv.text, so they get the text colour and real
+  transparency (no baked background). Kit patches now 3 files (`tools/sync_kit.py` PATCHES): mgu.js (log off),
+  gauges.js (glyph badges `badgePic`/`badgeW`/`badgeImage`), fonts.js (`register`). Test: the GPU recorder gets the
+  logo atlases and no images (tests/test_trackdash.js). Never use setImage / cv.image in a header app.
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,

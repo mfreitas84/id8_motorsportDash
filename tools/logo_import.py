@@ -3,7 +3,7 @@
     python tools/logo_import.py                       both: splash logo.js + menu-bar logo_mini.js
     python tools/logo_import.py <image> <width> <out.js>
 
-  splash:   assets/under2_logo.jpg -> apps/mdev_trackdash/logo.js       (1200 px wide)
+  splash:   assets/under2_logo.jpg -> apps/mdev_trackdash/logo.js       (1000 px wide: atlases are <= 1024)
   menu bar: assets/under2_mini.png -> apps/mdev_trackdash/logo_mini.js  (24 and 30 px high, drawn 1:1; from logo_under2_v2.pdf,
             pdftoppm -r 300 -png -singlefile)
 
@@ -61,6 +61,6 @@ if __name__ == '__main__':
     if len(sys.argv) > 3:
         convert(sys.argv[1], int(sys.argv[2]), os.path.abspath(sys.argv[3]))
     else:
-        convert(os.path.join(ROOT, 'assets', 'under2_logo.jpg'), 1200, os.path.join(APP, 'logo.js'))
+        convert(os.path.join(ROOT, 'assets', 'under2_logo.jpg'), 1000, os.path.join(APP, 'logo.js'))   # <= 1024: a glyph atlas row
         # 24 = the slim tab bar (software path), 30 = the GPU header's badge height (kit gauges.js header / headerCompact)
         convert_sizes(os.path.join(ROOT, 'assets', 'under2_mini.png'), [24, 30], os.path.join(APP, 'logo_mini.js'))

@@ -24,6 +24,17 @@ function family(name) {
     return fam;
 }
 
+/**
+ * [id8 patch] An app's own family, from memory instead of a fonts/*.json file: j = { cacheKey, sizes: [{ size, ascent,
+ * descent, atlasW, atlasH, alpha (zlib + base64), glyphs }] }, as the baked files. (Track Dash: its logos as glyphs.)
+ */
+function register(name, j) {
+    families[name] = j.sizes.map((s) => ({
+        size: s.size, ascent: s.ascent, descent: s.descent, atlasW: s.atlasW, atlasH: s.atlasH,
+        glyphs: s.glyphs, _alpha: s.alpha, alpha: null, family: name, cacheKey: j.cacheKey || '',
+    }));
+}
+
 /** Smallest baked size >= requested (downscaling looks better), else largest. */
 function get(name, size, text) {
     // Shared supplemental atlases avoid duplicating glyphs in every numeric size.
@@ -91,4 +102,4 @@ function measure(f, s) {
     return w;
 }
 
-module.exports = { get, has, measure, piece, PIECE_H };
+module.exports = { get, has, measure, piece, PIECE_H, register };   // [id8 patch] register

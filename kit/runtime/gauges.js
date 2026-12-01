@@ -702,17 +702,16 @@ function frame(cv, t, tabs, sel, badges) {
     badgeRow(cv, t, W - 16, 6, 24, 18, (badges || []).filter(Boolean));
 }
 
-/* [id8 patch] a badge may be a picture: { image: { id (setImage), w, h, rgba } }, as wide as its aspect at height h */
-/* (an image with sizes: the one made for this height, drawn 1:1) */
+/* [id8 patch] a badge may be a picture: one glyph of an app's own font (fonts.register), { image: { font, ch,
+ * w, h, sizes: [{ w, h }] } }: the size made for the bar height, drawn 1:1, as wide as its aspect. A glyph, not a
+ * pixel image: mgu-render/1 (the Store's renderer) takes font atlases but no pixel images. */
 function badgePic(im, h) { return im && im.sizes ? im.sizes.find((s) => s.h === Math.round(h)) || im : im; }
 function badgeW(cv, b, h, size, opt) {
     const im = badgePic(b.image, h);
     return im ? Math.round(h * im.w / im.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);
 }
-function badgeImage(cv, im, x, y, w, h) {
-    im = badgePic(im, h);
-    if (typeof cv.image === 'function') cv.image(im.id, x, y, w, h);
-    else if (typeof cv.drawImage === 'function' && im.rgba) cv.drawImage(im.rgba, im.w, im.h, x, y, w, h);
+function badgeImage(cv, im, x, y, w, h, c) {
+    cv.text(im.ch, x, y + h, h, c, { font: im.font, literal: true });
 }
 /** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */
 function badgeRow(cv, t, xr, y, h, size, badges) {
@@ -720,7 +719,7 @@ function badgeRow(cv, t, xr, y, h, size, badges) {
     let bx = xr;
     badges.forEach((b) => {
         const bw = badgeW(cv, b, h, size, opt), c = t[b.color] || b.color || t.warn;   // [id8 patch] picture badges
-        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h);
+        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h, t[b.color] || b.color || t.text);
         else {
             cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));
             cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);
