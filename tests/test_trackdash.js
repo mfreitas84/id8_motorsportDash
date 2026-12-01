@@ -366,6 +366,22 @@ test('splash: the logo mask colours to white on the background', () => {
     assert.ok(white > px.length / 4 * 0.15 && black > px.length / 4 * 0.3, 'logo and background both there');
 });
 
+test('brand: the menu-bar logo is a picture badge; the kit header sizes and draws it (id8 patch)', () => {
+    const brand = require(path.join(APP, 'brand'));
+    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
+    const { Canvas } = require(path.join(__dirname, '..', 'kit', 'runtime', 'canvas'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const b = brand.miniBadge(t);
+    assert.ok(b.image && b.image.w > b.image.h * 5 && b.image.rgba.length === b.image.w * b.image.h * 4);
+    const cv = new Canvas(1600, 520); cv.clear(t.bg);
+    G.frame(cv, t, ['Dash', 'Tracks'], 0, [b, { text: 'v1' }]);
+    // the logo's white pixels end up in the top right corner of the bar
+    let white = 0;
+    for (let y = 4; y < 32; y++) for (let x = 1400; x < 1590; x++) { const i = (y * 1600 + x) * 4; if (cv.d[i] > 200 && cv.d[i + 1] > 200 && cv.d[i + 2] > 200) white++; }
+    assert.ok(white > 300, 'logo drawn at the right end (' + white + ' white px)');
+});
+
 // ---- logger -----------------------------------------------------------------------------------------
 test('CSV cells: numbers, empties, booleans, quoting', () => {
     assert.strictEqual(cell(1.23456789), '1.234568');

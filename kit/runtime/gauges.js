@@ -687,7 +687,7 @@ function frame(cv, t, tabs, sel, badges) {
     const opt = { align: 'center', font: 'bold', spacing: 1.5 };
     const live = (badges || []).filter(Boolean);
     const labels = (tabs || []).map((n) => upperText(n));
-    const badgesW = live.reduce((a, b) => a + Math.max(24 * 3.5, cv.textWidth(b.text, 18, opt) + 24) + 24 * 0.4, 0);
+    const badgesW = live.reduce((a, b) => a + badgeW(cv, b, 24, 18, opt) + 24 * 0.4, 0);   // [id8 patch] picture badges
     const widths = tabWidths(cv, labels, 20, opt, 150, 48, W - 32 - badgesW, 20);
     let x = 16;
     cv.tabRects = [];
@@ -702,14 +702,25 @@ function frame(cv, t, tabs, sel, badges) {
     badgeRow(cv, t, W - 16, 6, 24, 18, (badges || []).filter(Boolean));
 }
 
+/* [id8 patch] a badge may be a picture: { image: { id (setImage), w, h, rgba } }, as wide as its aspect at height h */
+function badgeW(cv, b, h, size, opt) {
+    return b.image ? Math.round(h * b.image.w / b.image.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);
+}
+function badgeImage(cv, im, x, y, w, h) {
+    if (typeof cv.image === 'function') cv.image(im.id, x, y, w, h);
+    else if (typeof cv.drawImage === 'function' && im.rgba) cv.drawImage(im.rgba, im.w, im.h, x, y, w, h);
+}
 /** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */
 function badgeRow(cv, t, xr, y, h, size, badges) {
     const opt = { align: 'center', font: 'bold', spacing: 1.5 };
     let bx = xr;
     badges.forEach((b) => {
-        const bw = Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h), c = t[b.color] || b.color || t.warn;
-        cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));
-        cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);
+        const bw = badgeW(cv, b, h, size, opt), c = t[b.color] || b.color || t.warn;   // [id8 patch] picture badges
+        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h);
+        else {
+            cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));
+            cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);
+        }
         bx -= bw + h * 0.4;
     });
     return bx;
@@ -757,7 +768,7 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     const bopt = { align: 'center', font: 'bold', spacing: 1.5 };
     const names = (tabs || []).map((n) => upperText(n));
     const bh = 30, bsize = 17;
-    const bws = (badges || []).map((b) => Math.max(bh * 3.5, cv.textWidth(b.text, bsize, bopt) + bh));
+    const bws = (badges || []).map((b) => badgeW(cv, b, bh, bsize, bopt));   // [id8 patch] picture badges
     const badgesW = bws.reduce((a, b) => a + b + bh * 0.4, 0);
     const tsize = 32, titleW = title ? cv.textWidth(title, tsize) : 0;
     const room = w - 20 - (badgesW ? badgesW + 12 : 0);

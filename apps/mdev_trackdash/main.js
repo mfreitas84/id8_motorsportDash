@@ -36,7 +36,8 @@ const names = require('./names');
 const menus = require('./menus');                   // Settings > Driver / Warnings
 const { Alerts } = require('./alerts');              // warning overlay: which and when
 const { drawOverlay } = require('./overlay');
-const { Splash } = require('./splash');              // #UNDER2 logo, 2 s once loaded       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
+const { Splash } = require('./splash');
+const brand = require('./brand');                   // the mini logo at the right end of the menu bar              // #UNDER2 logo, 2 s once loaded       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -229,7 +230,7 @@ mgu.run({
             const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
             G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
-                [ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner
+                [brand.miniBadge(t), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner (the logo)
 
             viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);

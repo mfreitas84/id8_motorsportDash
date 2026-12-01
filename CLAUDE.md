@@ -241,11 +241,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   first frame after start() (all loaded), once per app start; tap skips. `tools/logo_import.py` (Pillow) makes
   `logo.js` = an 8-bit mask, deflated + base64; splash.js colours it white on the theme bg (the kit's image path
   copies pixels without blending) and draws with cv.image + kit record.js setImage (GPU) or cv.drawImage.
+  **Mini logo** at the right end of the menu bar (`brand.js`, `logo_mini.js` from `assets/under2_mini.png` = the
+  owner's logo_under2_v2.pdf via `pdftoppm -r 300`): a header badge `{ image }` (first badge = rightmost). Needs the
+  **2nd local kit patch** (`tools/sync_kit.py` PATCHES, gauges.js `badgeW` / `badgeImage`): the GPU header is drawn by
+  the kit, whose badges were text only. `python tools/logo_import.py` regenerates both logo modules.
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).
-- Off = no files at all: deletes app + debug logs, sets `MGU_FILE_LOG=off`, which the one local kit
+- Off = no files at all: deletes app + debug logs, sets `MGU_FILE_LOG=off`, which a local kit
   patch (`tools/sync_kit.py` PATCHES, re-applied on every sync) honours in `mgu.js` fileLog. Session CSVs kept.
 - New apps: create `new Debug(ctx)` first in start(), feed `dbg.raw()` from every signal handler,
   `dbg.stats()`, `dbg.settingsRow()` (QR export), add the `logging` setting to app.json.

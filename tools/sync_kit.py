@@ -38,6 +38,22 @@ PATCHES = [
      "    if (process.env.MGU_FILE_LOG === 'off') return;   // [id8 patch] the app's Logging = Off: write no log file\n"
      "    try {\n",
      "lets an app switch the kit's data/<id>.log off completely (Settings > Logging = Off)"),
+    ('runtime/gauges.js',
+     '/** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */\nfunction badgeRow(',
+     "/* [id8 patch] a badge may be a picture: { image: { id (setImage), w, h, rgba } }, as wide as its aspect at height h */\nfunction badgeW(cv, b, h, size, opt) {\n    return b.image ? Math.round(h * b.image.w / b.image.h) : Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h);\n}\nfunction badgeImage(cv, im, x, y, w, h) {\n    if (typeof cv.image === 'function') cv.image(im.id, x, y, w, h);\n    else if (typeof cv.drawImage === 'function' && im.rgba) cv.drawImage(im.rgba, im.w, im.h, x, y, w, h);\n}\n/** Badges right-aligned at xr (right edge), top y, height h, text size. Returns the left edge. */\nfunction badgeRow(",
+     "header badges can be a picture ({ image: { id, w, h, rgba } }): Track Dash's mini logo at the right end of the menu bar"),
+    ('runtime/gauges.js',
+     '        const bw = Math.max(h * 3.5, cv.textWidth(b.text, size, opt) + h), c = t[b.color] || b.color || t.warn;\n        cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));\n        cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);\n',
+     '        const bw = badgeW(cv, b, h, size, opt), c = t[b.color] || b.color || t.warn;   // [id8 patch] picture badges\n        if (b.image) badgeImage(cv, b.image, bx - bw, y, bw, h);\n        else {\n            cv.roundRect(bx - bw, y, bw, h, h * 0.2, withAlpha(c, 0.2));\n            cv.text(b.text, bx - bw / 2, y + h / 2 + size * 0.36, size, c, opt);\n        }\n',
+     "header badges can be a picture ({ image: { id, w, h, rgba } }): Track Dash's mini logo at the right end of the menu bar"),
+    ('runtime/gauges.js',
+     '    const badgesW = live.reduce((a, b) => a + Math.max(24 * 3.5, cv.textWidth(b.text, 18, opt) + 24) + 24 * 0.4, 0);\n',
+     '    const badgesW = live.reduce((a, b) => a + badgeW(cv, b, 24, 18, opt) + 24 * 0.4, 0);   // [id8 patch] picture badges\n',
+     "header badges can be a picture ({ image: { id, w, h, rgba } }): Track Dash's mini logo at the right end of the menu bar"),
+    ('runtime/gauges.js',
+     '    const bws = (badges || []).map((b) => Math.max(bh * 3.5, cv.textWidth(b.text, bsize, bopt) + bh));\n',
+     '    const bws = (badges || []).map((b) => badgeW(cv, b, bh, bsize, bopt));   // [id8 patch] picture badges\n',
+     "header badges can be a picture ({ image: { id, w, h, rgba } }): Track Dash's mini logo at the right end of the menu bar"),
 ]
 SKIP_FILES = {'diagnostic-full.ru.json', 'diagnostic-full.zh-CN.json'}
 
@@ -123,7 +139,7 @@ def main():
             'ru / zh-CN fault-text databases).\n\n'
             '## Local patches (re-applied by every sync, marked `[id8 patch]` in the code)\n\n'
             % (commit, commit, date, count)
-            + ''.join('- `kit/%s`: %s\n' % (rel, why) for rel, why in applied))
+            + ''.join('- `kit/%s`: %s\n' % (rel, why) for rel, why in dict.fromkeys(applied)))   # one line per change
     print('kit/ synced from %s (%s): %d files' % (commit[:10], date, count))
 
 
