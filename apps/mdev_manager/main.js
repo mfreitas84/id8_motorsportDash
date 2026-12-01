@@ -4,6 +4,7 @@
  *
  *   Apps   each app: running / stopped / no answer, memory, CPU, logs; Stop / Resume
  *   Logs   list the logs of the apps and kinds picked; Read one; Copy to USB; Delete (logs only: owner's decision)
+ *   USB    the stick's car folders (<VIN>_logs), their apps and files; delete an app folder or a car folder (0.1.2)
  *   Header how many of our apps report, how many run; version; the #UNDER2 mini logo (right end)
  *
  * How (agent.js, the same file in every app): apps run as different users, so the App Manager cannot read another
@@ -21,10 +22,12 @@ const ui = require('./ui');
 const brand = require('./brand');
 const { Agent, Requests, readAll, readView } = require('./agent');
 const { UsbBridge } = require('./usb');
+const { Vin } = require('./vin');
 const { Debug } = require('./debug');
 
 const SCREEN = 'MAIN';
-const PAGES = ['Apps', 'Logs'];
+const PAGES = ['Apps', 'Logs', 'USB'];
+const STICK_EVERY_MS = 5000;    // the USB page lists the stick again this often while it shows (it is read-only)
 const STALE_MS = 6000;          // no status for this long: the app does not answer (gone, or not started)
 const HIST = 30;                // CPU bars kept per app (one a status, every 2 s: a minute)
 const RESULT_MS = 30000;        // how long a request waits for answers
@@ -34,7 +37,8 @@ mgu.run({
     async start(ctx) {
         const log = ctx.log;
         const dbg = new Debug(ctx);
-        const usb = new UsbBridge(log);
+        const vin = new Vin(ctx); vin.start();
+        const usb = new UsbBridge(log, { folder: () => vin.folder() });
         // the App Manager is an mdev app too: it reports itself (its own logs can be listed / copied / deleted)
         const agent = new Agent(ctx, { usb });
         const req = new Requests();
@@ -46,6 +50,17 @@ mgu.run({
         let lastT = {};                   // id -> status time last added to hist
         let pending = null;               // { seq, op, ids, at }
         let view = null;                  // Read: { id, seq, title, name, text, cut, bytes, scroll, failed }
+        // USB page: the stick's listing (usb.listStick, read-only), what is picked, the last delete's result
+        let stickList = null, stickT = 0, stickMsg = '';
+        const usbSel = { car: null, app: null };
+        const listStick = () => { stickList = usb.listStick(); stickT = Date.now();
+            if (stickList && !stickList.cars.some((c) => c.name === usbSel.car)) { usbSel.car = (stickList.cars.find((c) => c.name === vin.folder()) || stickList.cars[0] || {}).name || null; usbSel.app = null; } };
+        const removeOnStick = (target, what) => {
+            stickMsg = 'Deleting ' + what + '...';
+            usb.removeOnStick([target]).then((r) => { stickMsg = 'Deleted ' + what + ': ' + r.removed + ' file' + (r.removed === 1 ? '' : 's'); usbSel.app = null; listStick(); },
+                (e) => { stickMsg = 'USB: ' + e.message; listStick(); });
+            dbg.event('usb delete', target);
+        };
 
         let cache = [], cacheT = 0;
         const statuses = (now) => { if (now - cacheT >= READ_EVERY_MS) { cache = readAll(); cacheT = now; } return cache; };
@@ -78,6 +93,11 @@ mgu.run({
             },
             scroll: (n) => { if (view) view.scroll = Math.max(0, (view.scroll || 0) + n); },
             closeView: () => { view = null; },
+            pickCar: (name) => { usbSel.car = name; usbSel.app = null; stickMsg = ''; },
+            pickStickApp: (name) => { usbSel.app = usbSel.app === name ? null : name; },
+            refresh: () => { listStick(); stickMsg = ''; },
+            delApp: () => { if (usbSel.car && usbSel.app != null) removeOnStick({ car: usbSel.car, app: usbSel.app }, usbSel.car + '/' + (usbSel.app || 'loose files')); },
+            delCar: () => { if (usbSel.car) removeOnStick({ car: usbSel.car, app: null }, usbSel.car); },
             toggleFile: (id, cat, name) => { const k = ui.fileKey(id, cat, name); if (sel.files.has(k)) sel.files.delete(k); else sel.files.add(k); pending = null; },
             clearFiles: () => { sel.files.clear(); },
             // Copy / Delete: the ticked files when there are some (one request, each app takes its own), else whole kinds
@@ -140,7 +160,13 @@ mgu.run({
             }
             m.view = view;
             if (view) ui.reader(cv, t, m, act);
-            else if (page === 0) ui.apps(cv, t, m, act); else ui.logs(cv, t, m, act);
+            else if (page === 0) ui.apps(cv, t, m, act);
+            else if (page === 1) ui.logs(cv, t, m, act);
+            else {
+                if (now - stickT > STICK_EVERY_MS && !usb.busy) listStick();
+                Object.assign(m, { stick: stickList, usbSel, folder: vin.folder(), stickMsg });
+                ui.stick(cv, t, m, act);
+            }
             agent.banner(cv, t, G.TOP + 6);
             if (now - toastT < 2500 && toastMsg) {
                 const w = Math.min(1200, cv.textWidth(toastMsg, 26) + 60), x = (1600 - w) / 2, y = G.BOTTOM - 70;

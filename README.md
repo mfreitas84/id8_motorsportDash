@@ -6,9 +6,9 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.31, in use on the car |
-| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.2, to verify on the car |
-| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files) | v0.1.1, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.32, in use on the car |
+| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.3, to verify on the car |
+| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files); the USB stick's car folders, delete by car or app | v0.1.2, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
 did. Its gate and poller tests moved to `tests/test_guard.js`.
@@ -144,8 +144,14 @@ not again after leaving the app or a car popup), and a small #UNDER2 with the ve
 status to `/dev/shm/mdev-apps/<id>.json` every 2 s and does the App Manager's requests from `manager.json` (Stop /
 Resume, Read / Copy to USB / Delete its logs). Stop = the app goes idle and shows a "Stopped by App Manager" strip;
 the process is never ended (an unexpected exit makes the platform wipe the app's data). Only logs are listed, read,
-copied (to `M2_logs/<app>/<kind>/`) or deleted; settings and tracks are not touched. Preview the manager's pages
+copied (to `<VIN>_logs/<app>/<kind>/`) or deleted; settings and tracks are not touched. Preview the manager's pages
 from live app previews: `MDEV_APPS_DIR=<folder> node tools/preview_manager.js`.
+
+**USB stick: one folder per car (0.1.32, every app):** everything goes to `<stick>/<VIN>_logs/`, then one folder per
+app (`Track Dash/session`, `Track Dash/diag`, `Exhaust Flap/app`, ...), so one stick serves several cars. The VIN comes
+from the head unit (`LogisticInternalVIN.readInternalVIN`), else Track Dash asks the engine unit (OBD 09 02 / UDS
+22 F190, read-only); until one is known the folder is `CAR_logs`. Older sticks keep their `M2_logs`. The App
+Manager's **USB** page lists the car folders, their apps and files, and deletes an app folder or a car folder.
 
 **Tracks page (0.1.23):** full width; the right panel shows the selected track's outline (the car's dot when you are
 on it).
@@ -217,8 +223,8 @@ SAVE USB copies both kinds; upload them on the analyser's page ("Upload zip / CS
 
 **Settings > Diagnostics** (no SSH needed): a fixed, read-only report. It holds every GPS / latitude /
 longitude / position name in the car's SOME/IP catalog with short excerpts, the last raw value of each car
-record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `M2_logs/diag-<time>.txt`
-; **Catalog to USB** copies the whole catalog to `M2_logs/someip-interfaces.json` (~5 MB, for browsing every
+record, versions, and the stick's mount and USB-helper state. **Save to USB** writes `<VIN>_logs/Track Dash/diag/diag-<time>.txt`
+; **Catalog to USB** copies the whole catalog to `<VIN>_logs/someip-interfaces.json` (~5 MB, for browsing every
 signal on the PC: put it in `reference/`); **To log** puts the report in the app log (and the QR debug log with
 Logging = Debug). It runs nothing from outside the app. The USB helper (0.1.2) keeps a readable copy of the
 catalog in `/dev/shm/mdev-usb/` for this (refreshed when the car's file changes), since the app's own user may
@@ -239,7 +245,7 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   rewritten every second while copying), then `sync` and read-only again about 10 s later. It touches only
   FAT / exFAT mounts directly under `/media`, and only a stick it made writable itself.
 - SAVE USB works any time a stick is in (no parked rule: restarting the car to copy didn't help). It copies every session CSV to
-  `<stick>/M2_logs/` (a file already there with the same size is skipped; the one still recording is left out).
+  `<stick>/<VIN>_logs/Track Dash/session/` (a file already there with the same size is skipped; the one still recording is left out).
 - Without the tool the button says "install mdev USB helper from the Store".
 
 **What to check on the car (v0.1.0):**

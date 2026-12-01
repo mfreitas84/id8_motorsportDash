@@ -2,13 +2,18 @@
   "id": "mdev_flap",
   "title": "Exhaust Flap",
   "description": "Exhaust flap Open / Close / OEM through the DME's diagnostic flap job, held by re-sending the command",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "vendor": "mdev",
   "loggingId": "MD03",
   "iconGlyph": "gauge",
   "mguHmi": ["ID8"],
 
   "signals": {
+    "com.harman.infotainment.systemfunctions.logistic.logistic.LogisticInternalVIN": {
+      "_optional": "the car's VIN, only for the USB stick folder <VIN>_logs (vin.js)",
+      "_instances": "SystemFunctionsLogisticDataVinInst1",
+      "_methods": ["readInternalVIN"]
+    },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": ["sendTasuRequest"],

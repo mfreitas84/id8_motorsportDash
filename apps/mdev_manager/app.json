@@ -1,18 +1,24 @@
 {
   "id": "mdev_manager",
   "title": "App Manager",
-  "description": "This repo's apps on one screen: running or stopped, memory, CPU; Stop / Resume; read, copy to USB and delete their logs",
-  "version": "0.1.1",
+  "description": "This repo's apps on one screen: running or stopped, memory, CPU; Stop / Resume; read, copy to USB and delete their logs; the USB stick's car folders",
+  "version": "0.1.2",
   "vendor": "mdev",
   "loggingId": "MD04",
   "iconGlyph": "wrench",
   "mguHmi": ["ID8"],
 
-  "signals": {},
+  "signals": {
+    "com.harman.infotainment.systemfunctions.logistic.logistic.LogisticInternalVIN": {
+      "_optional": "the car's VIN, only for the USB stick folder <VIN>_logs (vin.js)",
+      "_instances": "SystemFunctionsLogisticDataVinInst1",
+      "_methods": ["readInternalVIN"]
+    }
+  },
 
   "screens": [
     { "name": "MAIN", "kind": "canvas", "title": "App Manager",
-      "buttons": [["BTN_PAGE", "Apps / Logs"], ["BTN_SETTINGS", "Settings"]] }
+      "buttons": [["BTN_PAGE", "Apps / Logs / USB"], ["BTN_SETTINGS", "Settings"]] }
   ],
 
   "settings": [

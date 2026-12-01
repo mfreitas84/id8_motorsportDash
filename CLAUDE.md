@@ -296,6 +296,20 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   throttle reaches 100 %, statusBrakingDriver catches every press (25 of 25, down to 0.09 g), brake bar 0 % whenever
   the brake is off, logging 9.7 Hz, GPS 1 fix/s.
 
+- 0.1.32 (2026-12-01; Flap 0.1.3, Manager 0.1.2): **stick folder `<VIN>_logs`** (owner: several cars, one stick).
+  `vin.js` (same file in every app): Harman `com.harman.infotainment.systemfunctions.logistic.logistic.LogisticInternalVIN`
+  instance `SystemFunctionsLogisticDataVinInst1`, method `readInternalVIN()` -> { length, internalVin: UInt8[] } (from
+  the unit's catalog; "_optional" in every app.json); else Track Dash's `engine_reads.readVin()` (OBD 09 02, else UDS
+  22 F190, DME 0x12, through the gate, only with Engine unit reads on); shared via /dev/shm/mdev-apps/vin.json and
+  cached in data/vin.txt; none yet = `CAR_logs` (not M2-specific: the repo goes public). The VIN never goes in a log
+  (only "...<last 6>") nor in the repo (tests use a made-up one). All copies in per-app folders: Save USB ->
+  `<VIN>_logs/Track Dash/session/` (same place as the App Manager's copy), Diagnostics -> `Track Dash/diag/`, catalog at
+  the car folder's top. usb.js: `folder` option, `listStick()` (read-only listing of *_logs folders), `removeOnStick()`
+  (app folder, loose files or car folder; only inside *_logs, names only). App Manager page **USB**: cars | apps |
+  files, Delete app / Delete car folder (pressed twice), refreshed every 5 s while shown.
+  Owner's CAN tip "brake pressure ID 239, offset 2, length 2": raw CAN, which these apps cannot read (SOME/IP only; the
+  head unit is not on that bus): an external CAN logger would be needed.
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the
@@ -306,7 +320,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (status every 2 s: pid, mem rss/heap, cpu % via process.cpuUsage, logs listed every 10 s, `done` answers, `view`);
   the manager writes `manager.json` (numbered requests, last 20; requests present at an app's start are not
   replayed). Read = the newest 64 KB of a listed log by name to `<id>.view.txt`. Copy = usb.js `saveFiles` to
-  `M2_logs/<title>/<kind>/` (mdev-usb root helper). Folder made 1777.
+  `<VIN>_logs/<title>/<kind>/` (mdev-usb root helper; M2_logs before 0.1.32). Folder made 1777.
 - `agent.js`, `usb.js`, `debug.js` are the SAME FILE in every app (tests/test_agent.js). New app: `new Agent(ctx, {
   usb, logs: [extra kinds], onStop, onResume })`, gate its work on `agent.stopped`, draw `agent.banner(cv, t, y)`.
 - Track Dash 0.1.27 stop: recording saved, SOME/IP + UDS polling off, alerts off. Flap 0.1.1 stop: flap handed back

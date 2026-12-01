@@ -1,6 +1,8 @@
 'use strict';
 /**
- * usb.js - "Save USB": copy the session logs to a USB stick.
+ * usb.js - the USB stick: copy logs to it ("Save USB", the App Manager), list it and delete on it (App Manager).
+ * The SAME FILE in every app. Everything goes under <stick>/<VIN>_logs/ (opts.folder, from vin.js; 0.1.32), one
+ * folder per car, so one stick serves several cars; inside, one folder per app (<title>/<kind>/).
  *
  * The car mounts USB sticks read-only (for its media player), and an app runs as its own sandbox
  * user, so the app cannot make a stick writable itself. The Store tool "mdev USB helper"
@@ -19,7 +21,8 @@ const path = require('path');
 const SHM = '/dev/shm/mdev-usb';
 const STALE_S = 10;            // a status older than this: the helper is not running
 const WAIT_RW_MS = 15000;      // how long save() waits for the stick to become writable
-const FOLDER = 'M2_logs';
+const FOLDER = 'CAR_logs';     // the stick folder while no VIN is known (opts.folder: '<VIN>_logs' from vin.js; 0.1.32)
+const LOGS_DIR = /^[A-Za-z0-9-]+_logs$/;   // a car's folder on the stick (<VIN>_logs, CAR_logs, the old M2_logs)
 
 /**
  * Copies by reading and writing, then fsync. NOT fs.copyFile: Node's copyfile also sets the file
@@ -59,6 +62,37 @@ async function writePlain(to, data) {
     }
 }
 
+/* plain fs helpers for the stick (Node 8: no recursive mkdir / rm) */
+function mkdirs(top, sub) {
+    let dir = top;
+    for (const part of [].concat(sub || [])) { dir = path.join(dir, part); if (!fs.existsSync(dir)) fs.mkdirSync(dir); }
+    return dir;
+}
+const stat = (p) => { try { return fs.statSync(p); } catch (e) { return null; } };
+const isDir = (p) => { const s = stat(p); return !!(s && s.isDirectory()); };
+const readdir = (p) => { try { return fs.readdirSync(p); } catch (e) { return []; } };
+/** Every file under dir: [{ n, b, t, sub }] (sub: the folder below dir, '' at its top). */
+function walk(dir, sub) {
+    const out = [];
+    readdir(dir).forEach((n) => {
+        const p = path.join(dir, n), s = stat(p);
+        if (!s) return;
+        if (s.isDirectory()) out.push(...walk(p, sub ? sub + '/' + n : n));
+        else out.push({ n, b: s.size, t: s.mtime.getTime(), sub });
+    });
+    return out;
+}
+/** Remove a folder and everything in it; returns how many files went. */
+function rmTree(p) {
+    const s = stat(p);
+    if (!s) return 0;
+    if (!s.isDirectory()) { try { fs.unlinkSync(p); return 1; } catch (e) { return 0; } }
+    let n = 0;
+    readdir(p).forEach((x) => { n += rmTree(path.join(p, x)); });
+    try { fs.rmdirSync(p); } catch (e) { /* not empty (a file it could not remove) */ }
+    return n;
+}
+
 class UsbBridge {
     constructor(log, opts) {
         const o = opts || {};
@@ -66,6 +100,7 @@ class UsbBridge {
         this.shm = o.shm || SHM;
         this.now = o.now || (() => Date.now());
         this.tick = o.tick || 1000;
+        this.folder = typeof o.folder === 'function' ? o.folder : () => FOLDER;   // the car's folder name, asked at each copy
         this.busy = false;
     }
 
@@ -102,10 +137,10 @@ class UsbBridge {
     }
 
     /**
-     * Copies the .csv files of dir to <stick>/M2_logs/ (a file already there with the same size is
+     * Copies the .csv files of dir to <stick>/<car>_logs/<sub...>/ (a file already there with the same size is
      * skipped; skip = a file name left out, the one being recorded). Resolves { copied, dst }.
      */
-    save(dir, skip) {
+    save(dir, skip, sub) {
         const u = this.status();
         if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
         let names;
@@ -115,7 +150,8 @@ class UsbBridge {
         const bytes = names.reduce((a, n) => a + fs.statSync(path.join(dir, n)).size, 0);
         if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));
 
-        return this._withRw(async (dst) => {
+        return this._withRw(async (top) => {
+            const dst = mkdirs(top, sub);
             let copied = 0;
             for (const n of names) {
                 const from = path.join(dir, n), to = path.join(dst, n);
@@ -130,33 +166,33 @@ class UsbBridge {
         });
     }
 
-    /** Writes one text file (the diagnostics report) to <stick>/M2_logs/name. Resolves { dst }. */
-    saveText(name, text) {
+    /** Writes one text file (the diagnostics report) to <stick>/<car>_logs/<sub...>/name. Resolves { dst }. */
+    saveText(name, text, sub) {
         const u = this.status();
         if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
-        return this._withRw((dst) => writePlain(path.join(dst, name), Buffer.from(text, 'utf8')).then(() => {
+        return this._withRw((top) => { const dst = mkdirs(top, sub); return writePlain(path.join(dst, name), Buffer.from(text, 'utf8')).then(() => {
             this.log.info('usb: wrote ' + name + ' to ' + dst);
             return {};
-        })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
+        }); }).then((r) => Object.assign(r, { dst: r.dst + '/' + [].concat(sub || [], [name]).join('/') }));
     }
 
     /**
-     * Copies one file to <stick>/M2_logs/name (the SOME/IP catalog: Settings > Diagnostics). Resolves { dst, bytes }.
+     * Copies one file to <stick>/<car>_logs/<sub...>/name (the SOME/IP catalog: Settings > Diagnostics). Resolves { dst, bytes }.
      */
-    saveFile(from, name) {
+    saveFile(from, name, sub) {
         const u = this.status();
         if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
         let bytes;
         try { bytes = fs.statSync(from).size; } catch (e) { return Promise.reject(new Error('cannot read ' + from + ' (' + (e.code || e.message) + ')')); }
         if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));
-        return this._withRw((dst) => copyPlain(from, path.join(dst, name)).then(() => {
+        return this._withRw((top) => { const dst = mkdirs(top, sub); return copyPlain(from, path.join(dst, name)).then(() => {
             this.log.info('usb: copied ' + from + ' to ' + dst + '/' + name + ' (' + bytes + ' bytes)');
             return { bytes };
-        })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
+        }); }).then((r) => Object.assign(r, { dst: r.dst + '/' + [].concat(sub || [], [name]).join('/') }));
     }
 
     /**
-     * Copies files to <stick>/M2_logs/<sub...>/<name> (the App Manager's "Copy to USB", agent.js): list =
+     * Copies files to <stick>/<car>_logs/<sub...>/<name> (the App Manager's "Copy to USB", agent.js): list =
      * [{ from, sub: ['Track Dash', 'session'], name, bytes }]. A file already there with the same size is skipped.
      * Resolves { copied, total, dst }.
      */
@@ -182,7 +218,57 @@ class UsbBridge {
         });
     }
 
-    /** Ask the helper for read-write, run fn(<stick>/M2_logs), let go. Resolves fn's result + { dst }. */
+    /**
+     * What the stick holds (the App Manager's USB page; read-only, no helper needed): every car folder
+     * (*_logs) with its apps (sub-folders) and their files, and the loose files at the car folder's top.
+     * Returns { mount, label, cars: [{ name, files, bytes, apps: [{ name, files, bytes, list: [{ n, b, t, sub }] }],
+     * loose: [{ n, b, t }] }] } or null without a stick.
+     */
+    listStick() {
+        const u = this._status();
+        if (!u || !u.mount) return null;
+        let names = [];
+        try { names = fs.readdirSync(u.mount); } catch (e) { return { mount: u.mount, label: u.label, cars: [], error: e.code || e.message }; }
+        const cars = names.filter((n) => LOGS_DIR.test(n) && isDir(path.join(u.mount, n))).sort().map((car) => {
+            const dir = path.join(u.mount, car), apps = [], loose = [];
+            readdir(dir).forEach((n) => {
+                const p = path.join(dir, n);
+                if (isDir(p)) {
+                    const list = walk(p, '').sort((a, b) => b.t - a.t);
+                    apps.push({ name: n, files: list.length, bytes: list.reduce((a, f) => a + f.b, 0), list: list.slice(0, 200) });
+                } else { const st = stat(p); if (st) loose.push({ n, b: st.size, t: st.mtime.getTime() }); }
+            });
+            const files = apps.reduce((a, x) => a + x.files, 0) + loose.length, bytes = apps.reduce((a, x) => a + x.bytes, 0) + loose.reduce((a, f) => a + f.b, 0);
+            return { name: car, files, bytes, apps: apps.sort((a, b) => a.name.localeCompare(b.name)), loose: loose.sort((a, b) => b.t - a.t) };
+        });
+        return { mount: u.mount, label: u.label, cars };
+    }
+
+    /**
+     * Deletes on the stick (the App Manager's USB page): targets = [{ car, app }] - a whole car folder (app null), or
+     * one app folder in it; app '' = the car folder's loose files. Only inside *_logs folders, by name, never a path
+     * from elsewhere. Resolves { removed (files), dst }.
+     */
+    removeOnStick(targets) {
+        const u = this.status();
+        if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
+        const ok = (targets || []).filter((x) => x && LOGS_DIR.test(String(x.car)) && (x.app == null || x.app === '' || /^[^/\\]+$/.test(x.app) && x.app !== '..' && x.app !== '.'));
+        if (!ok.length) return Promise.reject(new Error('nothing to delete'));
+        return this._withRw(async () => {
+            const s = this._status();
+            let removed = 0;
+            for (const x of ok) {
+                const car = path.join(s.mount, x.car);
+                if (x.app == null) removed += rmTree(car);
+                else if (x.app === '') readdir(car).forEach((n) => { const p = path.join(car, n); if (!isDir(p)) { try { fs.unlinkSync(p); removed++; } catch (e) { /* */ } } });
+                else removed += rmTree(path.join(car, x.app));
+            }
+            this.log.info('usb: removed ' + removed + ' files (' + ok.map((x) => x.car + (x.app == null ? '' : '/' + (x.app || '*'))).join(', ') + ')');
+            return { removed };
+        });
+    }
+
+    /** Ask the helper for read-write, run fn(<stick>/<car>_logs), let go. Resolves fn's result + { dst }. */
     _withRw(fn) {
         if (this.busy) return Promise.reject(new Error('a copy is already running'));
         this.busy = true;
@@ -190,11 +276,12 @@ class UsbBridge {
         const keep = setInterval(() => this._ask(), this.tick);
         const done = () => { clearInterval(keep); this._letGo(); this.busy = false; };
         return this._waitRw().then((s) => {
-            const dst = path.join(s.mount, FOLDER);
+            const folder = this.folder();
+            const dst = path.join(s.mount, folder);
             if (!fs.existsSync(dst)) fs.mkdirSync(dst);
-            return Promise.resolve(fn(dst)).then((r) => { done(); return Object.assign(r || {}, { dst: (s.label || 'USB') + '/' + FOLDER }); });
+            return Promise.resolve(fn(dst)).then((r) => { done(); return Object.assign(r || {}, { dst: (s.label || 'USB') + '/' + folder }); });
         }).catch((e) => { if (this.busy) done(); throw e; });
     }
 }
 
-module.exports = { UsbBridge, SHM, FOLDER };
+module.exports = { UsbBridge, SHM, FOLDER, LOGS_DIR };

@@ -47,8 +47,8 @@ const agentFor = (shared, id, opts) => {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function settle(ag) { ag._look(); await ag.queue; }
 
-test('agent.js, usb.js and debug.js are the same file in every app', () => {
-    for (const f of ['agent.js', 'usb.js', 'debug.js']) {
+test('agent.js, usb.js, debug.js and vin.js are the same file in every app', () => {
+    for (const f of ['agent.js', 'usb.js', 'debug.js', 'vin.js']) {
         const first = fs.readFileSync(path.join(ROOT, 'apps', APPS[0], f), 'utf8');
         APPS.slice(1).forEach((a) => assert.strictEqual(fs.readFileSync(path.join(ROOT, 'apps', a, f), 'utf8'), first, a + '/' + f + ' differs'));
     }
@@ -188,9 +188,116 @@ test('usb.js saveFiles copies into sub-folders and skips files already there (fa
     const list = [{ from: path.join(from, 'x.csv'), sub: ['Track Dash', 'session'], name: 'x.csv', bytes: 5 }];
     let r = await u.saveFiles(list);
     assert.strictEqual(r.copied, 1);
-    assert.strictEqual(fs.readFileSync(path.join(stick, 'M2_logs', 'Track Dash', 'session', 'x.csv'), 'utf8'), 'hello');
+    assert.strictEqual(fs.readFileSync(path.join(stick, 'CAR_logs', 'Track Dash', 'session', 'x.csv'), 'utf8'), 'hello');
     r = await u.saveFiles(list);
     assert.strictEqual(r.copied, 0, 'same size: skipped');
+});
+
+// ---- VIN (vin.js) and the stick (usb.js listStick / removeOnStick) -----------------------------------------
+const { Vin, decode } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'vin'));
+const FAKE_VIN = 'WBS00000000000001';                      // a made-up VIN of the right shape (never a real one here)
+
+test('vin: decode the answer of readInternalVIN in its likely shapes; refuse what is not a VIN', () => {
+    const bytes = Array.from(Buffer.from(FAKE_VIN));
+    assert.strictEqual(decode({ length: 17, internalVin: bytes }), FAKE_VIN);
+    assert.strictEqual(decode({ length: 17, internalVin: Buffer.from(FAKE_VIN) }), FAKE_VIN);
+    const obj = {}; bytes.forEach((b, i) => { obj[i] = b; });
+    assert.strictEqual(decode({ internalVin: obj }), FAKE_VIN);
+    assert.strictEqual(decode({ internalVin: [0, 0].concat(bytes) }), FAKE_VIN, 'padding dropped');
+    assert.strictEqual(decode(' wbs00000000000001 '), FAKE_VIN);
+    assert.strictEqual(decode({ internalVin: Array.from(Buffer.from('NOTAVIN')) }), null);
+    assert.strictEqual(decode({ internalVin: Array.from(Buffer.from('WBS0000000000000I')) }), null, 'I is never in a VIN');
+});
+
+test('vin: the car first, then the fallback, then another app; kept for the next start; folder name', async () => {
+    const shared = tmp(), data = tmp(), quietLog = quiet;
+    const car = (ok) => ({ hasNative: () => true, proxy: async () => ({}), call: async () => (ok ? { length: 17, internalVin: Array.from(Buffer.from(FAKE_VIN)) } : { length: 0, internalVin: [] }) });
+    const v1 = new Vin({ log: quietLog, dataDir: data, signals: car(true) }, { dir: shared });
+    assert.strictEqual(v1.folder(), 'CAR_logs', 'none known yet');
+    assert.strictEqual(await v1.start(), FAKE_VIN);
+    assert.strictEqual(v1.folder(), FAKE_VIN + '_logs');
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(shared, 'vin.json'), 'utf8')).vin, FAKE_VIN, 'shared');
+    assert.strictEqual(fs.readFileSync(path.join(data, 'vin.txt'), 'utf8'), FAKE_VIN, 'cached');
+    // another app, which cannot ask the car: has it at once from the shared file
+    const v2 = new Vin({ log: quietLog, dataDir: tmp(), signals: car(false) }, { dir: shared });
+    assert.strictEqual(v2.folder(), FAKE_VIN + '_logs');
+    // the fallback (Track Dash: the engine unit) when the head unit gives none
+    const v3 = new Vin({ log: quietLog, dataDir: tmp(), signals: car(false) }, { dir: tmp(), fallback: async () => 'VIN ' + FAKE_VIN.toLowerCase() });
+    assert.strictEqual(await v3.start(), FAKE_VIN);
+    // a later start with nothing to ask: the cached VIN
+    const v4 = new Vin({ log: quietLog, dataDir: data, signals: null }, { dir: tmp() });
+    assert.strictEqual(v4.folder(), FAKE_VIN + '_logs');
+});
+
+test('Track Dash readVin: OBD 09 02 through the gate, else 22 F190', async () => {
+    const Module = require('module');
+    const { EngineReads } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'engine_reads'));
+    const { UdsGuard } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'uds_guard'));
+    const sent = [];
+    const link = (obdOk) => () => ({ init: async () => {}, cancel() {}, physical: async (ecu, sid, data) => {
+        sent.push([ecu, sid].concat(data));
+        if (sid === 0x09 && obdOk) return [0x49, 0x02, 0x01].concat(Array.from(Buffer.from(FAKE_VIN)));
+        if (sid === 0x22) return [0x62, 0xF1, 0x90].concat(Array.from(Buffer.from(FAKE_VIN)));
+        return [0x7F, sid, 0x11];
+    } });
+    let er = new EngineReads({ log: quiet }, new UdsGuard({ freshMs: 2000 }), { link: link(true) });
+    assert.strictEqual(decode(await er.readVin()), FAKE_VIN);
+    assert.deepStrictEqual(sent[0], [0x12, 0x09, 0x02]);
+    sent.length = 0;
+    er = new EngineReads({ log: quiet }, new UdsGuard({ freshMs: 2000 }), { link: link(false) });
+    assert.strictEqual(decode(await er.readVin()), FAKE_VIN);
+    assert.deepStrictEqual(sent.map((x) => x[1]), [0x09, 0x22]);
+});
+
+/** A fake stick + a helper status that says it is mounted and writable. */
+function fakeStick() {
+    const stick = tmp(), shm = tmp();
+    fs.writeFileSync(path.join(shm, 'status'), JSON.stringify({ t: Math.floor(Date.now() / 1000), mount: stick, label: 'STICK', freeMb: 100, rw: true }));
+    const mk = (p, body) => { fs.mkdirSync(path.dirname(path.join(stick, p)), { recursive: true }); fs.writeFileSync(path.join(stick, p), body || 'x'); };
+    mk(FAKE_VIN + '_logs/Track Dash/session/a.csv', 'aaaa'); mk(FAKE_VIN + '_logs/Track Dash/app/mdev_trackdash.log');
+    mk(FAKE_VIN + '_logs/Exhaust Flap/app/mdev_flap.log');
+    mk('M2_logs/can_log_20261201_173327.csv', 'old'); mk('M2_logs/diag-1.txt');
+    mk('Music/song.mp3'); mk('notes.txt');
+    return { stick, shm };
+}
+
+test('usb listStick: car folders only (*_logs), their apps, files and loose files', () => {
+    const { UsbBridge } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'usb'));
+    const { stick, shm } = fakeStick();
+    const l = new UsbBridge(quiet, { shm }).listStick();
+    assert.deepStrictEqual(l.cars.map((c) => c.name), ['M2_logs', FAKE_VIN + '_logs'], 'no Music, no loose stick files');
+    const mine = l.cars[1];
+    assert.deepStrictEqual(mine.apps.map((a) => a.name + ':' + a.files), ['Exhaust Flap:1', 'Track Dash:2']);
+    assert.ok(mine.apps[1].list.some((f) => f.sub === 'session' && f.n === 'a.csv' && f.b === 4));
+    assert.deepStrictEqual(l.cars[0].loose.map((f) => f.n).sort(), ['can_log_20261201_173327.csv', 'diag-1.txt']);
+});
+
+test('usb removeOnStick: an app folder, loose files or a car folder; never outside *_logs', async () => {
+    const { UsbBridge } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'usb'));
+    const { stick, shm } = fakeStick();
+    const u = new UsbBridge(quiet, { shm, tick: 20, folder: () => FAKE_VIN + '_logs' });
+    let r = await u.removeOnStick([{ car: FAKE_VIN + '_logs', app: 'Track Dash' }]);
+    assert.strictEqual(r.removed, 2);
+    assert.ok(!fs.existsSync(path.join(stick, FAKE_VIN + '_logs', 'Track Dash')) && fs.existsSync(path.join(stick, FAKE_VIN + '_logs', 'Exhaust Flap')));
+    r = await u.removeOnStick([{ car: 'M2_logs', app: '' }]);
+    assert.strictEqual(r.removed, 2); assert.ok(fs.existsSync(path.join(stick, 'M2_logs')), 'loose files only: the folder stays');
+    r = await u.removeOnStick([{ car: 'M2_logs', app: null }]);
+    assert.ok(!fs.existsSync(path.join(stick, 'M2_logs')), 'whole car folder');
+    for (const bad of [{ car: 'Music', app: null }, { car: '..', app: null }, { car: FAKE_VIN + '_logs', app: '..' }, { car: FAKE_VIN + '_logs', app: 'a/b' }]) {
+        await assert.rejects(u.removeOnStick([bad]), /nothing to delete/, JSON.stringify(bad));
+    }
+    assert.ok(fs.existsSync(path.join(stick, 'Music', 'song.mp3')) && fs.existsSync(path.join(stick, 'notes.txt')), 'the rest of the stick untouched');
+});
+
+test('usb: copies go to the car folder from vin.js, in sub-folders', async () => {
+    const { UsbBridge } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'usb'));
+    const { stick, shm } = fakeStick(), from = tmp();
+    fs.writeFileSync(path.join(from, 'x.csv'), 'hello');
+    const u = new UsbBridge(quiet, { shm, tick: 20, folder: () => FAKE_VIN + '_logs' });
+    await u.save(from, [], ['Track Dash', 'session']);
+    assert.ok(fs.existsSync(path.join(stick, FAKE_VIN + '_logs', 'Track Dash', 'session', 'x.csv')));
+    const r = await u.saveText('diag-x.txt', 'report', ['Track Dash', 'diag']);
+    assert.ok(/Track Dash\/diag\/diag-x.txt$/.test(r.dst) && fs.existsSync(path.join(stick, FAKE_VIN + '_logs', 'Track Dash', 'diag', 'diag-x.txt')));
 });
 
 test('banner: drawn only while stopped; a tap resumes (where the kit runs the screen)', () => {

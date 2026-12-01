@@ -18,6 +18,7 @@
  *   const er = new EngineReads(ctx, guard);
  *   er.run(true);  er.v.iat / er.v.gearbox (deg C or null);  er.at.iat (ms);  er.state / er.note
  *   er.wantGearbox = () => false      // main.js: the car's own gearbox signal moves, no need to ask the EGS
+ *   await er.readVin()                // once: the VIN from the DME (OBD 09 02, else 22 F190), for vin.js
  */
 const { DidReader } = require('./kit/dids');
 
@@ -62,8 +63,10 @@ class EngineReads {
         else if (this.state === 'stopped (Stop all)') this.state = 'off';
     }
 
-    async _start() {
-        if (!this.link) {
+    /** The gated link, built on first use. Resolves true when there is one (else state 'no link'). */
+    async _link() {
+        if (this.link) return true;
+        if (!this._linking) this._linking = (async () => {
             try {
                 const l = this.mk();
                 await l.init();
@@ -76,13 +79,20 @@ class EngineReads {
                     this.stats.asked++;
                     return l.physical(ecu, sid, data, ...rest);
                 } };
+                this.gated = gated;
                 this.rd = new DidReader(gated, { ecu: 0x12 });
+                return true;
             } catch (e) {
                 this.state = 'no link'; this.note = String((e && e.message) || e); this.on = false;
                 this.log.warn('engine reads: ' + this.note);
-                return;
-            }
-        }
+                return false;
+            } finally { this._linking = null; }
+        })();
+        return this._linking;
+    }
+
+    async _start() {
+        if (!(await this._link())) return;
         if (!this.on) return;
         this.state = 'running'; this.note = '';
         this.log.info('engine reads: start (IAT from DME 0x12 every 1 s, gearbox oil from EGS 0x18 every 5 s)');
@@ -126,6 +136,26 @@ class EngineReads {
         } catch (e) {
             this.note = String((e && e.message) || e);
         } finally { this.busy = false; }
+    }
+
+    /**
+     * The VIN from the engine unit, once (vin.js fallback when the head unit's readInternalVIN gives none): OBD-II
+     * mode 09 PID 02 (SAE J1979, every petrol car since 2001), else UDS 22 F190 (the standard VIN identifier). Both
+     * reads, through the gate like the rest. Resolves the 17 characters' text (vin.js cleans it) or null.
+     */
+    async readVin() {
+        if (this.paused || !(await this._link())) return null;
+        const ascii = (b, from) => (b || []).slice(from).filter((c) => c >= 32 && c < 127).map((c) => String.fromCharCode(c)).join('');
+        const ask = async (sid, data, ok, from) => {
+            try {
+                const r = await this.gated.physical(0x12, sid, data, 3000);
+                const b = r ? Array.prototype.slice.call(r) : null;
+                return b && b[0] === ok ? ascii(b, from) : null;
+            } catch (e) { return null; }
+        };
+        const obd = await ask(0x09, [0x02], 0x49, 3);          // 49 02 <count> <17 bytes>
+        if (obd && obd.replace(/[^A-Z0-9]/gi, '').length >= 17) return obd;
+        return ask(0x22, [0xF1, 0x90], 0x62, 3);                 // 62 F1 90 <17 bytes>
     }
 
     /** 'ok' / 'waiting' / 'off' / 'none' (no link) for one value. */

@@ -8,6 +8,8 @@
  *          picked: tap a file to tick it, READ to open it. Copy to USB / Delete (pressed twice) act on the ticked
  *          files, or, with none ticked, on every file of the rows. Results come back from each app.
  *   Read   a log's text (the newest 64 KB), wrapped to the width, newest at the bottom; Older / Newer / Close.
+ *   USB    what the stick holds: car folders (<VIN>_logs; this car marked; M2_logs = the old name), the apps in the one
+ *          picked and their files; Delete an app's folder or the whole car folder (pressed twice). 0.1.2.
  *
  * m = { apps: [status + { state, cpuHist }], now, sel: { apps: Set, kinds: Set, row, files: Set of fileKey() },
  *       usb: UsbBridge status,
@@ -211,6 +213,76 @@ function logs(cv, t, m, act) {
     cv.text((pick.k.list || []).some((f) => f.busy) ? 'Tap = tick for Copy / Delete.  Amber = being written.' : 'Tap = tick for Copy / Delete.', R.x + 18, R.y + R.h - 20, 16, t.dim);
 }
 
+/* ---------------- USB ---------------- */
+
+/**
+ * m.stick = usb.listStick() (null: no stick), m.usbSel = { car, app } (app: a folder name, '' = loose files),
+ * m.folder = this car's folder name, m.usb = status. act: pickCar(name), pickStickApp(name), delApp(), delCar(), refresh()
+ */
+function stick(cv, t, m, act) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), gap = 16, W = sp.x1 - sp.x0;
+    const lw = Math.round(W * 0.28), rw = Math.round(W * 0.34), mw = W - lw - rw - 2 * gap;
+    const st = m.stick, S2 = t.sel || t.accent, u = m.usb || {};
+    const L = G.panel(cv, t, sp.x0, top, lw, bottom - top, 'USB stick');
+    if (!st) {
+        cv.text(u.why || 'No USB stick', L.x + 18, L.y + 76, 22, t.dim, { literal: true });
+        cv.text('Insert a stick: its <VIN>_logs folders show here.', L.x + 18, L.y + 108, 18, t.dim);
+        return;
+    }
+    cv.text(fit(cv, (st.label || 'stick') + (u.freeMb != null ? '   ' + u.freeMb + ' MB free' : ''), 18, L.w - 150), L.x + 18, L.y + 70, 18, t.dim, { literal: true });
+    if (cv.own && cv.target) {
+        cv.text('Refresh', L.x + L.w - 18, L.y + 70, 18, S2, { align: 'right', font: 'bold' });
+        cv.target(L.x + L.w - 110, L.y + 48, 100, 34, act.refresh, 'stick_refresh', 6);
+    }
+    if (!st.cars.length) cv.text('No car folders on this stick.', L.x + 18, L.y + 112, 20, t.dim);
+    let y = L.y + 90;
+    st.cars.slice(0, 7).forEach((c) => {
+        const tag = c.name === m.folder ? '  (this car)' : c.name === 'M2_logs' ? '  (old name)' : '';
+        const label = c.name.replace(/_logs$/, '') + tag;
+        G.chip(cv, t, L.x + 14, y, L.w - 28, 44, fit(cv, label, 15, L.w - 110), m.usbSel.car === c.name ? true : null, () => act.pickCar(c.name), { key: 'car_' + c.name });
+        y += 52;
+    });
+
+    // middle: the apps of the car picked
+    const mx = sp.x0 + lw + gap;
+    const car = st.cars.find((c) => c.name === m.usbSel.car);
+    const M = G.panel(cv, t, mx, top, mw, bottom - top, car ? fit(cv, car.name, 26, mw - 60, { font: 'bold' }) : 'Apps');
+    plain(cv, t, mx, top);
+    if (!car) { cv.text('Pick a car folder on the left.', M.x + 18, M.y + 76, 20, t.dim); return; }
+    cv.text(car.files + ' file' + (car.files === 1 ? '' : 's') + '   ' + kb(car.bytes), M.x + 18, M.y + 70, 18, t.dim);
+    const rows = car.apps.map((a) => ({ name: a.name, label: a.name, files: a.files, bytes: a.bytes }));
+    if (car.loose.length) rows.push({ name: '', label: 'Loose files (old Save USB, reports)', files: car.loose.length, bytes: car.loose.reduce((a, f) => a + f.b, 0) });
+    let ry = M.y + 86;
+    rows.slice(0, 6).forEach((r) => {
+        const on = m.usbSel.app === r.name;
+        if (on) cv.roundRect(M.x + 8, ry, M.w - 16, 40, 8, G.withAlpha(S2, 0.22));
+        cv.text(fit(cv, r.label, 21, M.w * 0.6), M.x + 18, ry + 27, 21, t.text, { literal: true });
+        cv.text(r.files + '   ' + kb(r.bytes), M.x + M.w - 18, ry + 27, 19, t.dim, { align: 'right' });
+        if (cv.own && cv.target) cv.target(M.x + 8, ry, M.w - 16, 40, () => act.pickStickApp(r.name), 'sapp_' + (r.name || 'loose'), 8);
+        ry += 44;
+    });
+    if (!rows.length) cv.text('Empty folder.', M.x + 18, ry + 26, 20, t.dim);
+    const by = M.y + M.h - 72, bw = (M.w - 36 - 14) / 2;
+    const picked = m.usbSel.app != null && rows.find((r) => r.name === m.usbSel.app);
+    G.button(cv, t, M.x + 18, by, bw, 54, picked ? 'Delete ' + (picked.name || 'loose files') : 'Delete app', act.delApp, { color: t.crit, confirm: true, busy: !picked || !!u.why, key: 'del_sapp' });
+    G.button(cv, t, M.x + 18 + bw + 14, by, bw, 54, 'Delete car folder', act.delCar, { color: t.crit, confirm: true, busy: !!u.why, key: 'del_car' });
+    if (m.stickMsg) cv.text(fit(cv, m.stickMsg, 18, M.w - 36), M.x + 18, by - 14, 18, t.dim, { literal: true });
+
+    // right: the files of the app picked (newest first)
+    const rx = mx + mw + gap;
+    const R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, 'Files');
+    plain(cv, t, rx, top);
+    if (!picked) { cv.text('Tap an app to see its files.', R.x + 18, R.y + 74, 20, t.dim); return; }
+    const list = picked.name === '' ? car.loose.map((f) => Object.assign({ sub: '' }, f)) : (car.apps.find((a) => a.name === picked.name) || { list: [] }).list;
+    let yy = R.y + 76;
+    list.slice(0, 9).forEach((f) => {
+        cv.text(fit(cv, (f.sub ? f.sub + '/' : '') + f.n, 19, R.w - 130), R.x + 18, yy, 19, t.text, { literal: true });
+        cv.text(kb(f.b), R.x + R.w - 18, yy, 18, t.dim, { align: 'right' });
+        yy += 34;
+    });
+    if (list.length > 9) cv.text('+ ' + (list.length - 9) + ' more', R.x + 18, yy, 18, t.dim);
+}
+
 /* ---------------- Read ---------------- */
 
 /** Lines of text wrapped to w px at size (cached on the view: the same text and width each frame). */
@@ -265,4 +337,4 @@ function summary(list) {
     return list.length + ' APP' + (list.length === 1 ? '' : 'S') + '  ' + run + ' RUNNING' + (stop ? '  ' + stop + ' STOPPED' : '');
 }
 
-module.exports = { apps, logs, reader, summary, span, kb, wrap, ticked, fileKey, STATE, KINDS };
+module.exports = { apps, logs, reader, stick, summary, span, kb, wrap, ticked, fileKey, STATE, KINDS };

@@ -61,4 +61,23 @@ const f = appKind && appKind.list[0];
 const text = (f && readView(withLogs.id)) || (f && fs.existsSync(process.env.PREVIEW_LOG || '') ? fs.readFileSync(process.env.PREVIEW_LOG, 'utf8') : null);
 m.view = { title: withLogs.title, name: f ? f.n : '(none)', text: text || 'no Read yet', cut: 0, bytes: text ? text.length : 0, scroll: null };
 shot('manager-3-read.png', (cv) => ui.reader(cv, t, m, act));
+// the USB page from a sample stick (made-up VINs of the right shape)
+const now2 = Date.now(), sf = (n, kb, sub, ago) => ({ n, b: kb * 1024, t: now2 - (ago || 0) * 60000, sub: sub || '' });
+const sample = { mount: '/media/STICK', label: 'STICK', cars: [
+    { name: 'M2_logs', files: 9, bytes: 1900000, apps: [], loose: [sf('can_log_20261201_181124.csv', 396, '', 900), sf('diag-20261201-174201.txt', 48, '', 940), sf('someip-interfaces.json', 5133, '', 950)] },
+    { name: 'WBS00000000000001_logs', files: 14, bytes: 2300000, apps: [
+        { name: 'App Manager', files: 1, bytes: 4096, list: [sf('mdev_manager.log', 4, 'app', 3)] },
+        { name: 'Exhaust Flap', files: 2, bytes: 6000, list: [sf('mdev_flap.log', 2, 'app', 5), sf('mdev_flap.log.1', 4, 'app', 600)] },
+        { name: 'Track Dash', files: 11, bytes: 2290000, list: [sf('20261201-202059.csv', 67, 'session', 10), sf('can_log_20261201_202059.csv', 63, 'session', 10), sf('20261201-201559.csv', 66, 'session', 15), sf('can_log_20261201_201559.csv', 62, 'session', 15), sf('20261201-201556.log', 122, 'debug', 16), sf('mdev_trackdash.log', 28, 'app', 2), sf('diag-20261201-203000.txt', 49, 'diag', 1)] }],
+      loose: [] },
+    { name: 'WBA00000000000002_logs', files: 3, bytes: 410000, apps: [{ name: 'Track Dash', files: 3, bytes: 410000, list: [] }], loose: [] }] };
+const usbSel = { car: 'WBS00000000000001_logs', app: 'Track Dash' };
+const mU = Object.assign({}, m, { stick: sample, usbSel, folder: 'WBS00000000000001_logs', stickMsg: '', usb: { present: true, label: 'STICK', freeMb: 14820, why: '' } });
+const shotUsb = (name) => {
+    const r = new rec.Recorder(1600, 520); r.own = true; r.clear(t.bg);
+    G.frame(r, t, ['Apps', 'Logs', 'USB'], 2, [brand.miniBadge(), { text: 'v' + spec.version, color: 'dim' }, { text: ui.summary(apps), color: 'text' }]);
+    ui.stick(r, t, mU, act);
+    const cv = new Canvas(1600, 520); rec.play(r.words(), cv); fs.writeFileSync(path.join(outDir, name), cv.png());
+};
+shotUsb('manager-4-usb.png');
 console.log('manager previews in ' + outDir + ' (' + apps.length + ' apps)');

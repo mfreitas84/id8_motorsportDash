@@ -22,6 +22,7 @@ const { SimDme } = require('./sim');
 const { Debug } = require('./debug');
 const { Agent } = require('./agent');              // reports to / obeys the App Manager (same file in every app)
 const { UsbBridge } = require('./usb');             // the App Manager's "Copy to USB" (mdev-usb root helper)
+const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs
 
 const SCREEN = 'MAIN';
 const MODES = ['open', 'close', 'oem'];
@@ -50,11 +51,12 @@ mgu.run({
         if (!bench && link.error) { flap.state.link = 'down'; flap.state.last = 'no diagnostic link: ' + link.error; }
         else flap.init().catch((e) => log.warn('flap: ' + e));
 
+        const vin = new Vin(ctx); vin.start();
         let paused = false, toastMsg = '', toastT = 0;
         const toast = (s) => { toastMsg = s; toastT = Date.now(); };
         // App Manager: Stop = the flap handed back to the DME and nothing sent or read until Resume (no process exit)
         const agent = new Agent(ctx, {
-            usb: new UsbBridge(log),
+            usb: new UsbBridge(log, { folder: () => vin.folder() }),
             onStop: () => { flap.panic(); toast('Stopped by App Manager: flap handed back to the DME'); },
             onResume: () => toast('Resumed'),
         });

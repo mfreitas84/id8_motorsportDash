@@ -2,13 +2,18 @@
   "id": "mdev_trackdash",
   "title": "Track Dash",
   "description": "Track map with the car's position, coolant / oil / speed / gear, throttle, brake and steering, session stats and a CSV session log",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "vendor": "mdev",
   "loggingId": "MD02",
   "iconGlyph": "flag",
   "mguHmi": ["ID8"],
 
   "signals": {
+    "com.harman.infotainment.systemfunctions.logistic.logistic.LogisticInternalVIN": {
+      "_optional": "the car's VIN, only for the USB stick folder <VIN>_logs (vin.js)",
+      "_instances": "SystemFunctionsLogisticDataVinInst1",
+      "_methods": ["readInternalVIN"]
+    },
     "de.bmw.infotainment.vehicle.CDS": {
       "statusEngineSpeed2": "r",
       "statusEngineTemperature": "r"

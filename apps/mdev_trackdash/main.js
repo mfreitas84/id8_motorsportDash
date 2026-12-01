@@ -39,7 +39,8 @@ const { drawOverlay } = require('./overlay');       // ... and how it looks
 const { Splash } = require('./splash');              // #UNDER2 logo, 4 s at the app's start
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
-const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
+const { Hold } = require('./hold');
+const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)                 // press and hold the Dash map: clear the trail
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -89,7 +90,11 @@ mgu.run({
         const stats = new Stats(), viewMax = new ViewMax();
         let statsFrom = 'app';                                     // 'app' until the first REC LOG, then 'rec'
         stats.reset(Date.now());
-        const usb = new UsbBridge(log);
+        // USB stick folder per car, <VIN>_logs: the head unit's readInternalVIN, else the engine unit (OBD 09 02 / UDS
+        // 22 F190, read-only through the gate, only with Settings "Engine unit reads" on), else another app's
+        const vin = new Vin(ctx, { fallback: () => (S.get('engineReads') !== false ? engine.readVin() : null) });
+        vin.start();
+        const usb = new UsbBridge(log, { folder: () => vin.folder() });
         const alerts = new Alerts((k) => S.get(k));
         const splash = new Splash();
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
@@ -136,7 +141,7 @@ mgu.run({
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
                 const skip = logger.current();                     // still recording
-                return usb.save(logger.dir, skip)
+                return usb.save(logger.dir, skip, ['Track Dash', 'session'])        // where the App Manager copies them too
                     .then((r) => toast(r.copied ? 'Saved ' + r.copied + ' log' + (r.copied > 1 ? 's' : '') + ' to ' + r.dst
                         : 'USB: all ' + r.total + ' logs already on ' + r.dst))
                     .catch((e) => toast('Save USB: ' + e.message));
@@ -311,7 +316,7 @@ mgu.run({
                 if (!u.present) { diagMsg = 'USB: ' + (u.why || 'no USB stick'); return null; }
                 const name = 'diag-' + new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-') + '.txt';
                 diagMsg = 'Writing ' + name + '...';
-                return usb.saveText(name, diagText()).then((r) => { diagMsg = 'Saved ' + r.dst; }, (e) => { diagMsg = 'USB: ' + e.message; });
+                return usb.saveText(name, diagText(), ['Track Dash', 'diag']).then((r) => { diagMsg = 'Saved ' + r.dst; }, (e) => { diagMsg = 'USB: ' + e.message; });
             };
             // the whole SOME/IP catalog (~5 MB) to the stick, for browsing every signal on the PC
             const catToUsb = () => {
