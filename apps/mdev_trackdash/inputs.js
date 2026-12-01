@@ -128,10 +128,10 @@ const SC = {
     // steering, the NoCRC message: offset binary, + = left
     steer: (v) => steerDeg(num(v && v.actualValueSteeringAngleDriver)),
     // the CRC message: the same, bytes swapped
-    /** One TPMS record -> { fl, fr, rl, rr } raw numbers (null: no record / 65535 / missing); prefix = the member name before FLH. */
+    /** One TPMS record -> { fl, fr, rl, rr } raw numbers (null: no record / 65533-65535 / missing); prefix = the member name before FLH. */
     wheels: (v, prefix) => {
         const out = {};
-        Object.keys(WHEELS).forEach((k) => { const r = num(v && v[prefix + WHEELS[k]]); out[k] = r === null || r >= 65534 ? null : r; });
+        Object.keys(WHEELS).forEach((k) => { const r = num(v && v[prefix + WHEELS[k]]); out[k] = r === null || r >= 65533 ? null : r; });     // 65533..65535: none / not set (G87: target 65533)
         return out;
     },
     steerCrc: (v) => { const r = num(v && v.actualValueSteeringAngleDriver); return r === null || r === 65535 ? null : steerDeg(swap16(r)); },

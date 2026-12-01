@@ -324,6 +324,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   stage with a line, and on the 2 s hold. **Delete** removes built-ins too (`hidden_builtin` in tracks.json; no
   restore yet). No timing (no external GPS yet). Later (owner): import tracks from Settings (no git needed).
 
+- 0.1.34 (2026-12-01): TPMS 65533 = not set (the G87 sends it as the target pressure; was read as 6553 bar, unused).
+  Owner's 0.1.33 logs: VIN folder, per-app stick folders, Diagnostics all ok (parked tests only; track / stage recording
+  not yet tried on the road). **Lead for timing without an external antenna** (catalog, not tried):
+  `de.bmw.infotainment.SatellitePositioning` event `updatePosition` (32770) = `nmeaString` (raw NMEA from the
+  head unit's receiver; its rate is unknown, maybe > 1 Hz), and `NMEARawData(2)` event `GNSSRawDataAll` (lat / lon
+  UInt32, speed, course, accuracy, satellites). Both events only (no getter): may never fire, as other notifiers.
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

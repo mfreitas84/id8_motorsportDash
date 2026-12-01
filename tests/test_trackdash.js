@@ -819,6 +819,7 @@ test('Tyres: TPMS record -> wheels (65535 = none), colour by pressure vs the col
     const w = SC.wheels({ actualValuePressureTyreFLH: 230, actualValuePressureTyreFRH: 65535, actualValuePressureTyreRLH: 250, actualValuePressureTyreRRH: 0 }, 'actualValuePressureTyre');
     assert.deepStrictEqual(w, { fl: 230, fr: null, rl: 250, rr: 0 });
     assert.deepStrictEqual(SC.wheels(null, 'x'), { fl: null, fr: null, rl: null, rr: null });
+    assert.deepStrictEqual(SC.wheels({ targetPressureTyreFLH: 65533, targetPressureTyreFRH: 65533, targetPressureTyreRLH: 23, targetPressureTyreRRH: 65534 }, 'targetPressureTyre'), { fl: null, fr: null, rl: 23, rr: null }, 'G87 target 65533 = not set');
     const set = { tyreBy: 'temp', tyreColdT: 30, tyreHotT: 60, tyreColdP: 2.2, tyreHotP: 2.8 };
     assert.strictEqual(tyreLevel(25, 2.5, set), 'cold');
     assert.strictEqual(tyreLevel(45, 1.5, set), 'normal');     // by temperature: pressure ignored
