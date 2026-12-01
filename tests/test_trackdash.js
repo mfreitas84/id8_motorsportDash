@@ -190,7 +190,7 @@ test('detect: overlapping circles pick the track whose line is nearest', () => {
     assert.strictEqual(st.detect(ring[9]).id, 'small');
 });
 
-test('built-ins: never written; a user copy replaces one; Delete goes back to the built-in', () => {
+test('built-ins: never written; a user copy replaces one; Delete removes it, built-in too (0.1.33)', () => {
     const dir = tmp();
     const st = new TrackStore(dir, quiet, { builtin: TRACKDB.tracks });
     assert.strictEqual(st.tracks.length, 5);
@@ -208,9 +208,70 @@ test('built-ins: never written; a user copy replaces one; Delete goes back to th
     assert.ok(geo.distance(mine.start_finish.a, here) < 20);
     assert.strictEqual(TRACKDB.tracks.find((t) => t.id === 'estoril').sf_verified, false, 'the built-in itself is untouched');
     again.remove('estoril');
-    assert.ok(again.isBuiltin('estoril'));
-    assert.strictEqual(again.get('estoril').sf_verified, false);
-    assert.strictEqual(again.tracks.length, 6);
+    assert.strictEqual(again.get('estoril'), null, 'deleted: the built-in does not come back');
+    assert.strictEqual(again.tracks.length, 5);
+    again.remove('jarama');                                     // an untouched built-in
+    const third = new TrackStore(dir, quiet, { builtin: TRACKDB.tracks });
+    assert.strictEqual(third.get('jarama'), null, 'stays deleted after a restart');
+    assert.strictEqual(third.tracks.length, 4);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'tracks.json'), 'utf8')).hidden_builtin, ['estoril', 'jarama']);
+});
+
+// ---- 0.1.33: New circuit / New stage (maker.js) ------------------------------------------------------------
+const { Maker } = require(path.join(APP, 'maker'));
+const driveMk = (mk, line, t0, every) => { let t = t0; line.forEach((p, i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], pl = geo.plane(a);
+    mk.feed(p, geo.heading([0, 0], pl.xy(b)), t); t += every || 200; }); return t; };
+
+test('maker: a stage - start, drive, Finish here, saved open with a start and a finish gate', () => {
+    const dir = tmp(), mk = new Maker(dir, quiet);
+    const road = TRACKDB.tracks.find((t) => t.id === 'jarama').line.slice(40, 420);
+    assert.ok(mk.start('stage', road[0], null, 1000), 'starts without a heading (standing)');
+    const tEnd = driveMk(mk, road.slice(1), 1200);
+    assert.strictEqual(mk.state, 'rec');
+    assert.ok(fs.existsSync(path.join(dir, 'make.json')), 'the draft is on disk');
+    const back = new Maker(dir, quiet);                                    // an app restart keeps the draft
+    assert.ok(back.on && back.d.kind === 'stage');
+    assert.ok(mk.finish(road[road.length - 1], null, tEnd));
+    assert.strictEqual(mk.state, 'review');
+    const v = mk.view();
+    assert.ok(v.start && v.finish && v.lengthM > 1000);
+    mk.rename('Serra');
+    const tr = mk.build();
+    assert.strictEqual(tr.type, 'stage'); assert.strictEqual(tr.name, 'Serra');
+    assert.ok(/^stg_/.test(tr.id) && tr.start && tr.finish && !tr.start_finish);
+    assert.ok(geo.distance(tr.line[0], tr.line[tr.line.length - 1]) > 200, 'not closed');
+    const mid = (g) => [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2];
+    assert.ok(geo.distance(mid(tr.start), tr.line[0]) < 1 && geo.distance(mid(tr.finish), tr.line[tr.line.length - 1]) < 1, 'gates on the line ends');
+    assert.ok(geo.distance(tr.line[0], road[0]) < 1);
+    mk.clear();
+    assert.ok(!fs.existsSync(path.join(dir, 'make.json')));
+});
+
+test('maker: a circuit closes by itself back at its start', () => {
+    const mk = new Maker(null, quiet);
+    const lap = TRACKDB.tracks.find((t) => t.id === 'estoril').line;
+    const pl = geo.plane(lap[0]), h0 = geo.heading([0, 0], pl.xy(lap[2]));
+    mk.start('circuit', lap[0], h0, 0);
+    driveMk(mk, lap.slice(1).concat(lap.slice(0, 20)), 100);
+    assert.strictEqual(mk.state, 'review', 'closed after one lap');
+    const tr = mk.build();
+    assert.ok(!tr.type && tr.start_finish && /^trk_/.test(tr.id));
+    assert.ok(Math.abs(tr.length_m - 4180) < 150, 'length ' + tr.length_m);
+});
+
+test('maker: too short to finish; stage detected only near its line', () => {
+    const mk = new Maker(null, quiet);
+    const road = TRACKDB.tracks.find((t) => t.id === 'jarama').line.slice(40, 420);
+    mk.start('stage', road[0], 90, 0);
+    assert.strictEqual(mk.finish(road[3], 90, 1000), false);
+    driveMk(mk, road.slice(1), 1000);
+    mk.finish(null, null, 99000);
+    const st = new TrackStore(null, quiet, { memoryOnly: true, builtin: [] });
+    st.add(mk.build());
+    assert.ok(st.detect(road[200]), 'on the road');
+    const pl = geo.plane(road[200]), off = pl.ll([0, 600]);
+    assert.strictEqual(st.detect(off), null, '600 m off the road: not on the stage');
 });
 
 test('trackdb: names are plain ASCII (the renderer fonts have no accents)', () => {

@@ -35,6 +35,7 @@ const CLOSE_HDG = 45;          // ... heading within 45 deg of the start heading
 const MIN_LAP_M = 600;         // ... after at least this far: one lap
 const LINE_STEP_M = 4;         // the saved line: a point every 4 m
 const SMOOTH = 3;              // and smoothed over 7 points (28 m)
+const STAGE_NEAR_M = 250;      // a stage is "here" only this close to its line
 
 class TrackStore {
     /**
@@ -48,13 +49,14 @@ class TrackStore {
         this.memoryOnly = !!(opts && opts.memoryOnly) || !dir;      // demo: nothing written
         this.builtin = (opts && opts.builtin ? opts.builtin : []).filter((t) => t && t.id && t.detect);
         this.own = [];                 // the user's tracks: the only ones written to tracks.json
+        this.hidden = [];              // built-ins the user deleted (0.1.33): kept out of the list, in tracks.json
         this.load();
     }
 
-    /** Every track: the user's, then the built-ins they haven't replaced. */
+    /** Every track: the user's, then the built-ins they haven't replaced or deleted. */
     get tracks() {
-        const mine = new Set(this.own.map((t) => t.id));
-        return this.own.concat(this.builtin.filter((t) => !mine.has(t.id)));
+        const mine = new Set(this.own.map((t) => t.id)), gone = new Set(this.hidden);
+        return this.own.concat(this.builtin.filter((t) => !mine.has(t.id) && !gone.has(t.id)));
     }
 
     load() {
@@ -62,16 +64,19 @@ class TrackStore {
         try {
             const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
             this.own = Array.isArray(d.tracks) ? d.tracks.filter((t) => t && t.id && t.detect) : [];
+            this.hidden = Array.isArray(d.hidden_builtin) ? d.hidden_builtin.filter((x) => typeof x === 'string') : [];
         } catch (e) {
             if (e.code !== 'ENOENT') this.log.warn('tracks: ' + this.file + ' unreadable (' + e.message + '); starting empty');
-            this.own = [];
+            this.own = []; this.hidden = [];
         }
     }
 
     save() {
         if (this.memoryOnly) return;
         const tmp = this.file + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify({ tracks: this.own }, null, 1));
+        const d = { tracks: this.own };
+        if (this.hidden.length) d.hidden_builtin = this.hidden;          // (the analyser reads "tracks" only)
+        fs.writeFileSync(tmp, JSON.stringify(d, null, 1));
         fs.renameSync(tmp, this.file);                // a power cut leaves the old file, never half a file
     }
 
@@ -83,22 +88,25 @@ class TrackStore {
     /**
      * The track at [lat, lon], else null. Inside a detect circle; when several circles hold the point,
      * the track whose line passes nearest wins (centres alone mix up tracks that share an area),
-     * then the nearest centre for tracks without a line.
+     * then the nearest centre for tracks without a line. A stage (open road, its circle can be km wide)
+     * counts only within STAGE_NEAR_M of its line.
      */
     detect(ll) {
         if (!ll) return null;
-        const hits = [];
-        for (const t of this.tracks) {
-            const d = geo.distance(ll, [t.detect.lat, t.detect.lon]);
-            if (d <= (t.detect.radius_m || 500)) hits.push({ t, d });
-        }
-        if (hits.length < 2) return hits.length ? hits[0].t : null;
         const pl = geo.plane(ll);
         const toLine = (t) => {
             let best = Infinity;
             for (const p of t.line) { const q = pl.xy(p); const d = q[0] * q[0] + q[1] * q[1]; if (d < best) best = d; }
             return Math.sqrt(best);
         };
+        const hits = [];
+        for (const t of this.tracks) {
+            const d = geo.distance(ll, [t.detect.lat, t.detect.lon]);
+            if (d > (t.detect.radius_m || 500)) continue;
+            if (t.type === 'stage' && !(t.line && t.line.length && toLine(t) <= STAGE_NEAR_M)) continue;
+            hits.push({ t, d });
+        }
+        if (hits.length < 2) return hits.length ? hits[0].t : null;
         hits.forEach((h) => { h.line = h.t.line && h.t.line.length ? toLine(h.t) : Infinity; });
         hits.sort((a, b) => (a.line - b.line) || (a.d - b.d));
         return hits[0].t;
@@ -110,9 +118,10 @@ class TrackStore {
         this.log.info('tracks: saved ' + track.id + ' (' + (track.line ? track.line.length : 0) + ' points)');
     }
 
-    /** Deletes the user's track; for a built-in that the user changed, this goes back to the built-in. */
+    /** Deletes a track: the user's own, and a built-in too (0.1.33, owner: it stays out of the list from then on). */
     remove(id) {
         this.own = this.own.filter((t) => t.id !== id);
+        if (this.builtin.some((t) => t.id === id) && this.hidden.indexOf(id) < 0) this.hidden.push(id);
         this.save();
         this.log.info('tracks: deleted ' + id);
     }

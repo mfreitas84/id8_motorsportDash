@@ -8,14 +8,15 @@
  *                 since the screen was opened (stats.js ViewMax)
  *   Stats         min / max of the session and the distance driven (stats.js): reset at REC LOG, held at
  *                 STOP LOG; which values show: Settings "Stats: ..." 
- *   Tracks        saved tracks; "Save lap as track" once the live trail closes a lap; start / finish;
- *                 delete
+ *   Tracks        saved tracks and stages; New circuit / New stage (maker.js: start here, drive, Finish here,
+ *                 name, Save); start / finish; delete (built-ins too)
  *
  * The track line (CLAUDE.md, decided 2026-11-26): record once, reuse.
  *   - At a saved track (found by GPS: its detect circle), the map shows its clean recorded line.
- *   - Anywhere else it draws the live trail. When the trail closes into a lap, "Save lap as track"
- *     turns it into a smoothed, closed line with a start / finish (tracks.js). An imported track with
- *     no line (CanBusTrackAnalyser's tracks.json) gets the lap added to it.
+ *   - Anywhere else it draws the live trail, which starts afresh on leaving a saved track / stage and on a
+ *     2 s press on the Dash map. Saving a new circuit / stage never touches it (0.1.33, owner).
+ *   - A new circuit / stage is recorded on the Tracks page (maker.js), separately from the trail. A circuit
+ *     started on an imported track with no line (CanBusTrackAnalyser's tracks.json) gives it the line.
  *
  * Logging: REC LOG starts a new CSV in the app's data folder (logger.js), 10 rows a second, GPS
  * included; it keeps recording while the screen is hidden. SAVE USB copies the newest log to a stick:
@@ -39,8 +40,9 @@ const { drawOverlay } = require('./overlay');       // ... and how it looks
 const { Splash } = require('./splash');              // #UNDER2 logo, 4 s at the app's start
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
-const { Hold } = require('./hold');
-const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)                 // press and hold the Dash map: clear the trail
+const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
+const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)
+const { Maker } = require('./maker');               // Tracks page: New circuit / New stage
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -74,6 +76,8 @@ mgu.run({
         const demo = new Demo();
         const pos = new Position();
         const trail = new TrailRecorder();
+        const maker = new Maker(ctx.dataDir, log);
+        const demoMaker = new Maker(null, log);                                    // demo: nothing written
         const realStore = new TrackStore(ctx.dataDir, log, { builtin: TRACKDB.tracks });
         const demoStore = new TrackStore(null, log, { memoryOnly: true, builtin: TRACKDB.tracks });     // demo laps are never written
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
@@ -109,6 +113,7 @@ mgu.run({
             onResume: () => toast('Resumed'),
         });
 
+        let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -117,6 +122,8 @@ mgu.run({
             return mode === 'on' || (mode !== 'off' && !inputs.anyLive() && Date.now() - t0 > DEMO_AFTER_MS);
         };
         const store = () => (demoWas ? demoStore : realStore);
+        const mk = () => (demoWas ? demoMaker : maker);
+        const sheetKit = () => { try { return require('./kit/sheet'); } catch (e) { return null; } };
 
 
         // ---- actions (header tabs, HMI bar buttons and page buttons all land here) -------------------
@@ -147,16 +154,36 @@ mgu.run({
                     .catch((e) => toast('Save USB: ' + e.message));
             },
             select: (id) => { selId = id; },
-            saveLap: () => {
-                const start = trail.pl ? trail.pl.ll(trail.points()[0]) : null;
-                const nearby = start ? store().detect(start) : null;      // an imported track here gets the line
-                const tr = trail.buildTrack(null, nearby && !nearby.line ? nearby : null);
-                if (!tr) return toast('Drive one full lap first');
-                store().add(tr);
-                selId = tr.id; trail.reset();
+            // New circuit / New stage (maker.js). Allowed while moving: a passenger presses (owner, 0.1.33)
+            makeStart: (kind) => {
+                const ll = pos.latLon();
+                if (!mk().start(kind, ll, pos.heading(), Date.now())) return toast('New ' + kind + ' needs a GPS fix');
+                const here = kind === 'circuit' ? store().detect(ll) : null;       // an imported track with no line gets it
+                if (here && !here.line) mk().target(here);
+                selId = null;
+                toast(kind === 'stage' ? 'Stage: recording from here' : 'Circuit: recording from here');
+            },
+            makeFinish: () => {
+                if (!mk().finish(pos.latLon(), pos.heading(), Date.now())) toast('Too short to save: drive on, or Cancel');
+            },
+            makeCancel: () => { mk().clear(); toast('Recording cancelled'); },
+            makeDiscard: () => { mk().clear(); toast('Discarded'); },
+            makeRename: () => {
+                const sh = sheetKit();
+                if (!sh || !ctx.sheet) return toast('Renaming needs the GPU renderer');
+                ctx.sheet(names.namesSheet({ S, sheet: sh, moving: () => !demoWas && inputs.v.speed > 3,
+                    text: { label: 'Track name', get: () => (mk().view() || {}).name || '', set: (v) => mk().rename(v) } }));
+            },
+            makeSave: () => {
+                const m = mk(), v = m.view();
+                if (!v) return;
+                const tgt = m.d && m.d.target ? store().get(m.d.target.id) : null;
+                const tr = m.build(tgt && !tgt.line ? tgt : null);
+                if (!tr) return toast('Nothing to save');
+                store().add(tr); m.clear();
+                selId = tr.id; lastDetect = 0;                                   // (the trail stays as it is)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
-            restartTrail: () => { trail.reset(); toast('Trail restarted'); },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
             startFinish: () => {
                 const id = selId || (track && track.id);
@@ -166,18 +193,16 @@ mgu.run({
             remove: () => {
                 const id = selId || (track && track.id);
                 if (!id) return;
-                if (store().isBuiltin(id)) return toast('Built-in track: nothing to delete');
-                const back = store().builtin.some((x) => x.id === id);   // a changed built-in goes back to the original
-                store().remove(id);
-                if (back) { track = null; return toast('Back to the built-in track'); }
+                const tr = store().get(id);
+                store().remove(id);                                       // built-ins too (0.1.33, owner)
                 if (track && track.id === id) track = null;
-                selId = null; toast('Track deleted');
+                selId = null; toast((tr && tr.type === 'stage' ? 'Stage' : 'Track') + ' deleted');
             },
         };
         // every action is one line in the debug log
         Object.keys(act).forEach((k) => { const fn = act[k]; act[k] = (...a) => { dbg.event('action ' + k, a.length ? a : undefined); return fn(...a); }; });
         ctx.ui.onVisible((name, on) => { dbg.event('screen ' + name + (on ? ' shown' : ' hidden')); if (on && name === SCREEN) viewMax.reset(); });
-        // press and hold the Dash map for 2 s: the live trail starts afresh (as Tracks > Restart trail). Only where
+        // press and hold the Dash map for 2 s: the live trail starts afresh (also on leaving a saved track / stage). Only where
         // the trail is what the map shows (no saved track line), with nothing over the page; the rect is last frame's
         const hold = new Hold({ ms: 2000 });
         let holdRect = null;
@@ -194,12 +219,12 @@ mgu.run({
         if (ctx.hideButton) ['BTN_PAGE', 'BTN_REC', 'BTN_USB'].forEach((b) => ctx.hideButton(b));
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
-        let lastFixT = 0, lastDetect = 0, d = inputs.v;
+        let lastFixT = 0, d = inputs.v;
         setInterval(() => {
             if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
             const now = Date.now(), dm = demoOn();
             if (dm !== demoWas) {                                         // live <-> demo: start the map afresh
-                demoWas = dm; pos.reset(); trail.reset(); track = null; lastFixT = 0;
+                demoWas = dm; pos.reset(); trail.reset(); track = null; lastFixT = 0; demoMaker.clear();
                 log.info(dm ? 'demo data on' : 'live car data');       // (also in the debug log: ctx.log is wrapped)
             }
             if (dm) d = demo.sample(now);
@@ -216,8 +241,14 @@ mgu.run({
             if (d.fixT && d.fixT !== lastFixT) { lastFixT = d.fixT; pos.fix(d.fix[0], d.fix[1], d.fixT); }
             pos.step(d.speed, d.yaw, now);
             const ll = pos.latLon();
-            if (now - lastDetect > 2000) { lastDetect = now; track = store().detect(ll); }
+            if (now - lastDetect > 2000) {
+                lastDetect = now;
+                const was = track; track = store().detect(ll);
+                // left a saved track / stage: the trail starts afresh there (owner, 0.1.33: no jump from where it entered)
+                if (was && was.line && !(track && track.line)) { trail.reset(); dbg.event('trail restarted (left ' + was.id + ')'); }
+            }
             if (!(track && track.line)) trail.feed(ll, pos.heading(), now);
+            mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on;
             inputs.run(wanted);
             engine.run(wanted && !dm && S.get('engineReads') !== false);
@@ -257,11 +288,12 @@ mgu.run({
                 if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);
                 return ctx.ui.image('MAIN_GFX', cv);
             }
-            const st = logger.status();
+            const st = logger.status(), make = mk().view();
             const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
             G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
-                [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit }]);   // first = top right corner (the logo)
+                [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit },
+                    make && make.state === 'rec' && { text: 'REC ' + make.kind.toUpperCase() + ' ' + (make.lengthM / 1000).toFixed(1) + ' km', color: t.crit }]);   // first = top right corner (the logo)
 
             viewMax.feed(d);                               // (this loop runs only while the screen is shown)
             const src = inputs.status(now), b = brake(d, dm);
@@ -270,7 +302,7 @@ mgu.run({
                     tyreBy: S.get('tyreBy'), tyreColdT: S.get('tyreColdT'), tyreHotT: S.get('tyreHotT'), tyreColdP: S.get('tyreColdP'), tyreHotP: S.get('tyreHotP') },
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
-                gpsState: dm ? 'ok' : src.gps, track, trail, lapReady: trail.lapReady(), store: store(), selId,
+                gpsState: dm ? 'ok' : src.gps, track, trail, store: store(), selId, make,
                 mapTitle: track ? track.name : 'Track',
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle
@@ -360,7 +392,7 @@ mgu.run({
                 poll: Object.assign({ running: !!inputs.poller.timer }, inputs.poller.stats), src: inputs.status(now), ageMs: ages,
                 gps: Object.assign({ state: inputs.gpsState(now), fixAgeMs: pos.fixAge(now), heading: pos.heading() }, inputs.gps.state()),
                 track: track ? track.id : null,
-                trailM: Math.round(trail.lengthM()), lapReady: trail.lapReady(), rec: st.on ? { rows: st.rows, kb: Math.round(st.bytes / 1024) } : false,
+                trailM: Math.round(trail.lengthM()), make: maker.on ? { kind: maker.d.kind, state: maker.d.state, m: Math.round(maker.d.len) } : null, rec: st.on ? { rows: st.rows, kb: Math.round(st.bytes / 1024) } : false,
                 engine: { state: engine.state, note: engine.note, iat: engine.v.iat, gearbox: engine.v.gearbox, stats: engine.stats, bdsGearbox: inputs.v.gearboxBds, bdsMoved: inputs.gearboxMoved },
                 gear: { gear: inputs.v.gear, stage: inputs.v.stage, seen: inputs.gearSeen }, boost: inputs.v.boost,
             };

@@ -14,13 +14,14 @@
  * Sheet interface: sheet.js (draw(r, t) -> targets, move(d), press(), back(), top()).
  */
 const MAX = 16;
+const TEXT_MAX = 24;            // other text (a track's name, 0.1.33)
 const SLOTS = [1, 2, 3];
 const keyOf = (n) => 'driver' + n + 'Name';
 const fallback = (n) => 'Driver ' + n;
 
 /** A name as stored: allowed characters only, spaces tidied, at most MAX. Empty -> ''. */
-function clean(s) {
-    return String(s == null ? '' : s).replace(/[^A-Za-z0-9 .'-]/g, '').replace(/\s+/g, ' ').trim().slice(0, MAX);
+function clean(s, max) {
+    return String(s == null ? '' : s).replace(/[^A-Za-z0-9 .'-]/g, '').replace(/\s+/g, ' ').trim().slice(0, max || MAX);
 }
 
 /** The name of slot value v ("Driver 1".."Driver 3", "Guest", ""), with the typed names from settings S. */
@@ -52,10 +53,14 @@ const WIDE = { SHIFT: 1.5, SPACE: 3, DEL: 1.6, CLEAR: 1.6, CANCEL: 1.6, SAVE: 1.
 
 /**
  * The sheet. opts: { S (settings), moving() -> true while the car moves, sheet (kit sheet.js: list, pill, TOP),
- *   only: 1..3 = just the keyboard for that slot (Save / Cancel / Back close the sheet) }
+ *   only: 1..3 = just the keyboard for that slot (Save / Cancel / Back close the sheet),
+ *   text: { label, get() -> text, set(text) } = just the keyboard for any text (0.1.33: a new track's name; with only) }
  */
 function namesSheet(opts) {
     const { S, sheet } = opts;
+    const tx = opts.text || null;
+    const lim = tx ? TEXT_MAX : MAX;
+    const getN = (n) => clean(tx ? tx.get() : S.get(keyOf(n)), lim);
     const moving = () => { try { return !!(opts.moving && opts.moving()); } catch (e) { return false; } };
     const flat = [].concat.apply([], KEYS);
     const sh = {
@@ -65,23 +70,23 @@ function namesSheet(opts) {
         text: '', shift: true, controller: false,
 
         edit(n) {
-            const cur = clean(S.get(keyOf(n)));
-            this.slot = n; this.text = cur === fallback(n) ? '' : cur;      // the default name: start empty
+            const cur = getN(n);
+            this.slot = n; this.text = !tx && cur === fallback(n) ? '' : cur;      // the default name: start empty
             this.shift = !this.text; this.focus = flat.indexOf('SAVE');
         },
         key(k) {
-            if (k === 'CANCEL') { this.slot = 0; return opts.only ? 'close' : null; }
+            if (k === 'CANCEL') { this.slot = 0; return opts.only || tx ? 'close' : null; }
             if (k === 'SAVE') {
-                S.set(keyOf(this.slot), clean(this.text) || fallback(this.slot), 'user');
-                labels(S);
+                if (tx) { if (clean(this.text, lim)) tx.set(clean(this.text, lim)); }
+                else { S.set(keyOf(this.slot), clean(this.text) || fallback(this.slot), 'user'); labels(S); }
                 this.focus = this.slot - 1; this.slot = 0;
-                return opts.only ? 'close' : null;
+                return opts.only || tx ? 'close' : null;
             }
             if (moving()) return null;                         // keys off while driving (Cancel / Save stay)
             if (k === 'SHIFT') { this.shift = !this.shift; return null; }
             if (k === 'DEL') { this.text = this.text.slice(0, -1); this.shift = !this.text; return null; }
             if (k === 'CLEAR') { this.text = ''; this.shift = true; return null; }
-            if (this.text.length >= MAX) return null;
+            if (this.text.length >= lim) return null;
             const c = k === 'SPACE' ? ' ' : k.length === 1 && /[A-Z]/.test(k) && !this.shift ? k.toLowerCase() : k;
             if (c === ' ' && (!this.text || this.text.endsWith(' '))) return null;
             this.text += c;
@@ -106,12 +111,12 @@ function namesSheet(opts) {
             }
             // the name being typed
             const still = !moving();
-            r.text(fallback(this.slot) + ' name', 44, TOP + 40, 28, t.dim, { font: 'bold' });
+            r.text(tx ? tx.label || 'Name' : fallback(this.slot) + ' name', 44, TOP + 40, 28, t.dim, { font: 'bold' });
             const fx = 300, fy = TOP + 6, fw = W - fx - 40, fh = 56;
             r.roundRect(fx, fy, fw, fh, 12, '#ffffff0f');
             r.strokeRoundRect(fx, fy, fw, fh, 12, 1.5, S0);
             r.text(this.text + (still ? '_' : ''), fx + 20, fy + 40, 32, t.text, { font: 'bold', literal: true });
-            r.text(this.text.length + ' / ' + MAX, fx + fw - 20, fy + 38, 20, t.dim, { align: 'right' });
+            r.text(this.text.length + ' / ' + lim, fx + fw - 20, fy + 38, 20, t.dim, { align: 'right' });
             if (!still) r.text('Typing only while parked', fx + fw - 120, fy + 38, 22, t.warn || '#ffb31a', { align: 'right' });
             // the keys
             const y0 = TOP + 76, kh = 66, gap = 8, x0 = 40, span = W - 80;
@@ -143,10 +148,11 @@ function namesSheet(opts) {
             if (!this.slot) { if (this.focus === -1) return 'close'; this.edit(this.focus + 1); return null; }
             return this.key(flat[this.focus]);
         },
-        back() { if (this.slot && !opts.only) { this.slot = 0; return null; } return 'close'; },
+        back() { if (this.slot && !opts.only && !tx) { this.slot = 0; return null; } return 'close'; },
         top() { return !this.slot && this.focus === -1; },
     };
-    if (opts.only) sh.edit(opts.only);         // the keyboard for one slot, straight away (Settings > Driver)
+    if (tx) sh.title = tx.label || 'Name';
+    if (opts.only || tx) sh.edit(opts.only || 1);         // the keyboard for one slot, straight away (Settings > Driver)
     return sh;
 }
 

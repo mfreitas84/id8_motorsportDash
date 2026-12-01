@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.32, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.33, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.3, to verify on the car |
 | [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files); the USB stick's car folders, delete by car or app | v0.1.2, in use on the car |
 
@@ -111,8 +111,18 @@ python kit/tools/sigdoc.py de.bmw.infotainment.vehicle.CDS
 renderer the same actions are the HMI's bar buttons.
 
 **Track line: record once, reuse.** At a saved track (found by GPS) the map shows its recorded line and
-the car as a dot. Anywhere else it draws the live trail. After one full lap, *Save lap as track*
-(Tracks page) stores a smoothed, closed line with a start / finish. Tracks live in the app's
+the car as a dot. Anywhere else it draws the live trail, which starts afresh when you leave a saved track
+or stage.
+
+**New circuit / New stage (0.1.33, Tracks page):** press *New circuit* or *New stage* where it starts (a
+passenger can do it on the move): the start line goes across the way the car drives. Drive; the page and a
+red *REC STAGE 2.4 km* header badge show the distance. *Finish here* ends it (a circuit also closes by itself
+back at its start after 600 m). Then name it (*Rename*: on-screen keyboard, while parked), *Save* or
+*Discard*. A **stage** is an open road with a separate start (green) and finish (red) line; once saved it
+works like a track (detected within 250 m of its line, shown on the Dash). The draft survives leaving the
+app (`data/make.json`). Recording never touches the Dash's live trail. *Delete* removes any track or stage,
+built-in ones too (they stay out: `hidden_builtin` in tracks.json). No timing yet (needs an external GPS).
+Tracks live in the app's
 `data/tracks.json`, in **CanBusTrackAnalyser's format** plus `line`, so the two can share tracks. The dot
 moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
 Press and hold the map for 2 s to clear the live trail (a ring fills while you hold).

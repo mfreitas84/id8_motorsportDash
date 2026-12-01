@@ -164,7 +164,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - Dash shows NO rpm (the driver's cluster has it; still logged). Throttle bar green, brake bar red,
   steering centred bar; coolant / oil / speed tiles; track map with the GPS dot.
 - Track line: **record once, reuse** — saved line when GPS detects a known track, live trail otherwise,
-  "Save lap as track" after one closed lap. Tracks in `data/tracks.json`, CanBusTrackAnalyser format + `line`.
+  New circuit / New stage on the Tracks page (0.1.33). Tracks in `data/tracks.json`, CanBusTrackAnalyser format + `line`.
 - Header menu: Dash · Tracks · Rec log · Save USB. Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
 - Save USB: any time a stick is present (parked rule dropped 0.1.16 at the user's request: it only made them
   restart the car; the stick is rw just for the seconds a copy takes). Root helper = Store tool `tools/mdev-usb`
@@ -285,7 +285,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   needed an easy reset). `hold.js` on the kit's `ctx.onTouch` (takes the gesture only on a down inside the map; a lift
   before 2 s or a slide > 30 px cancels; fires once while still held); ring + "Hold to clear the trail" / "Trail
   cleared" (`draw.holdRing`). Only where the map shows the live trail (no saved track line), no overlay / splash /
-  App Manager stop. Same as Tracks > Restart trail.
+  App Manager stop.
 
 - 0.1.30 (2026-12-01): **splash only at the real app start** (owner: it came back after every car popup, a popup
   stops the frames like leaving the app does; the 0.1.26 frame-gap rule is gone). App Manager 0.1.1 / agent: ticked
@@ -309,6 +309,20 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   files, Delete app / Delete car folder (pressed twice), refreshed every 5 s while shown.
   Owner's CAN tip "brake pressure ID 239, offset 2, length 2": raw CAN, which these apps cannot read (SOME/IP only; the
   head unit is not on that bus): an external CAN logger would be needed.
+
+- 0.1.33 (2026-12-01): **New circuit / New stage on the Tracks page** (`maker.js`; owner's design). Stage = open road,
+  start and finish lines apart; circuit = closed. Press New circuit / New stage at the start (allowed while moving: a
+  passenger presses): start gate (24 m) across the heading (none yet = from the first 15 m). A point every 2 m, apart
+  from the trail and from track detection. Finish here (stage: finish gate there; circuit: also closes by itself within
+  15 m / 45 deg of its start after 600 m). Review: name (default "Stage YYYY-MM-DD HHhMM"; Rename = names.js keyboard
+  with `text`, 24 chars, keys only while parked), Save / Discard (twice); Cancel (twice) while recording. Header badge
+  "REC STAGE x km". Draft in `data/make.json` (kept over popups / restarts). Saved stage: `type: 'stage'`, `start` /
+  `finish` gates, open line (ends pinned to the gates), detected only within 250 m of its line (`STAGE_NEAR_M`); Dash
+  draws it open with green / red gates. A circuit started on an imported track without a line gives it the line.
+  Save lap / Restart trail buttons gone; the Tracks page's right box = draft, else selected, else detected, else the
+  live trail (no more "first saved track"). **Trail** (owner): independent of saving; starts afresh on leaving a track /
+  stage with a line, and on the 2 s hold. **Delete** removes built-ins too (`hidden_builtin` in tracks.json; no
+  restore yet). No timing (no external GPS yet). Later (owner): import tracks from Settings (no git needed).
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

@@ -51,16 +51,16 @@ function drawMap(cv, t, r, m) {
         const c = trackPlane(m.track);
         const map = fitter(c.xy, area, 18);
         const sf = m.track.start_finish ? m.track.start_finish.a.join(',') : '';      // a moved start / finish redraws
+        const stage = m.track.type === 'stage';                                        // open road: not closed, 2 gates
         const key = ['trk', m.track.id, c.n, sf, area.w, area.h, t.name].join('|');
         const L = G.layer(key, area.w, area.h, (lc) => {
             const loc = (p) => { const s = map(p); return [s[0] - area.x, s[1] - area.y]; };
-            const pts = c.xy.map(loc); pts.push(pts[0]);
+            const pts = c.xy.map(loc); if (!stage) pts.push(pts[0]);
             lc.polyline(pts, 9, G.withAlpha(t.text, 0.18));
             lc.polyline(pts, 3, G.withAlpha(t.text, 0.75));
-            if (m.track.start_finish) {
-                const a = loc(c.pl.xy(m.track.start_finish.a)), b = loc(c.pl.xy(m.track.start_finish.b));
-                lc.line(a[0], a[1], b[0], b[1], 5, t.accent);
-            }
+            const gate = (g, col) => { const a = loc(c.pl.xy(g.a)), b = loc(c.pl.xy(g.b)); lc.line(a[0], a[1], b[0], b[1], 5, col); };
+            if (stage) { if (m.track.start) gate(m.track.start, GREEN); if (m.track.finish) gate(m.track.finish, RED); }
+            else if (m.track.start_finish) gate(m.track.start_finish, t.accent);
         }, cv.textScale);
         cv.blit(L, area.x, area.y);
         if (dot) carDot(cv, t, map(c.pl.xy(dot)));
@@ -78,8 +78,7 @@ function drawMap(cv, t, r, m) {
         const s = map(trail[0]);
         cv.circle(s[0], s[1], 6, t.dim);
         if (dot) carDot(cv, t, map(m.trail.pl.xy(dot)));
-        cv.text(m.lapReady ? 'Lap closed: save it on the Tracks page' : 'Live trail ' + (m.trail.lengthM() / 1000).toFixed(2) + ' km',
-            area.x + 6, area.y + area.h - 6, 22, m.lapReady ? t.accent : t.dim);
+        cv.text('Live trail ' + (m.trail.lengthM() / 1000).toFixed(2) + ' km', area.x + 6, area.y + area.h - 6, 22, t.dim);
         return;
     }
     const msg = GPS_TEXT[m.gpsState] || GPS_TEXT.nodata;
@@ -454,7 +453,7 @@ function tracks(cv, t, m, act) {
             G.button(cv, t, R.x + 24, by, bw, bh, 'New circuit', () => act.makeStart('circuit'), { primary: true, busy: noFix, key: 'mk_circuit' });
             G.button(cv, t, R.x + 24 + bw + 12, by, bw, bh, 'New stage', () => act.makeStart('stage'), { primary: true, busy: noFix, key: 'mk_stage' });
             G.button(cv, t, R.x + 24, by + bh + 12, bw, bh, 'Start/finish here', act.startFinish, { busy: !(sel && sel.type !== 'stage' && m.gpsState === 'ok' && m.heading !== null), key: 'sf' });
-            G.button(cv, t, R.x + 24 + bw + 12, by + bh + 12, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel || m.store.isBuiltin(sel.id), key: 'del' });
+            G.button(cv, t, R.x + 24 + bw + 12, by + bh + 12, bw, bh, 'Delete', act.remove, { color: t.crit, confirm: true, busy: !sel, key: 'del' });
             cv.text('New: press at the start; a passenger can do it on the move.', R.x + 24, by - 16, 18, t.dim);
         }
     }
