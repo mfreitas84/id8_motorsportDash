@@ -18,10 +18,10 @@ const warm = { coolant: 90, oil: 100, rpm: 3000 };
 const RAW = { raw: true };
 const kind = (a) => (a.overlay() ? a.overlay().kind : null);
 
-test('settings: every warning has On / Show / Prio / Colour in its own group, plus the repeat time', () => {
+test('settings: every warning has On / Show / Prio / Colour in its own group (Settings > Warnings), plus the repeat time', () => {
     for (const k of KINDS) for (const f of ['On', 'Show', 'Prio', 'Color']) {
         const s = app.settings.find((x) => x.key === PREFIX[k] + f);
-        assert.ok(s && /^Warning: /.test(s.group), PREFIX[k] + f);
+        assert.ok(s && s.hidden && s.group, PREFIX[k] + f + ': hidden from the main list (Settings > Warnings), in its group');
     }
     const d = defaults();
     assert.strictEqual(d.alRepeat, 60);

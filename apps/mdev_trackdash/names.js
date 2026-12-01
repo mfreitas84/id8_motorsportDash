@@ -51,7 +51,8 @@ const LABEL = { SHIFT: 'Shift', SPACE: 'Space', DEL: 'Delete', CLEAR: 'Clear', C
 const WIDE = { SHIFT: 1.5, SPACE: 3, DEL: 1.6, CLEAR: 1.6, CANCEL: 1.6, SAVE: 1.6 };
 
 /**
- * The sheet. opts: { S (settings), moving() -> true while the car moves, sheet (kit sheet.js: list, pill, TOP) }
+ * The sheet. opts: { S (settings), moving() -> true while the car moves, sheet (kit sheet.js: list, pill, TOP),
+ *   only: 1..3 = just the keyboard for that slot (Save / Cancel / Back close the sheet) }
  */
 function namesSheet(opts) {
     const { S, sheet } = opts;
@@ -69,12 +70,12 @@ function namesSheet(opts) {
             this.shift = !this.text; this.focus = flat.indexOf('SAVE');
         },
         key(k) {
-            if (k === 'CANCEL') { this.slot = 0; return null; }
+            if (k === 'CANCEL') { this.slot = 0; return opts.only ? 'close' : null; }
             if (k === 'SAVE') {
                 S.set(keyOf(this.slot), clean(this.text) || fallback(this.slot), 'user');
                 labels(S);
                 this.focus = this.slot - 1; this.slot = 0;
-                return null;
+                return opts.only ? 'close' : null;
             }
             if (moving()) return null;                         // keys off while driving (Cancel / Save stay)
             if (k === 'SHIFT') { this.shift = !this.shift; return null; }
@@ -142,9 +143,10 @@ function namesSheet(opts) {
             if (!this.slot) { if (this.focus === -1) return 'close'; this.edit(this.focus + 1); return null; }
             return this.key(flat[this.focus]);
         },
-        back() { if (this.slot) { this.slot = 0; return null; } return 'close'; },
+        back() { if (this.slot && !opts.only) { this.slot = 0; return null; } return 'close'; },
         top() { return !this.slot && this.focus === -1; },
     };
+    if (opts.only) sh.edit(opts.only);         // the keyboard for one slot, straight away (Settings > Driver)
     return sh;
 }
 

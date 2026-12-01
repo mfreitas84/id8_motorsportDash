@@ -18,12 +18,16 @@ const app = JSON.parse(fs.readFileSync(path.join(root, 'apps', appId, 'app.json'
 const vals = {}; app.settings.forEach((s) => { vals[s.key] = s.default; });
 const settings = {
   schema: app.settings, get: (k) => vals[k], set: (k, v) => { vals[k] = v; }, shown: (s) => !s.hidden,
+  item: (k) => app.settings.find((x) => x.key === k),
   display: (k) => { const s = app.settings.find((x) => x.key === k); if (s.type === 'choice') return s.options.find((o) => o[0] === vals[k])[1]; return vals[k] + (s.unit ? ' ' + s.unit : ''); },
 };
 const t = (themes.theme || themes.default.theme)('m_tricolour');
 // the app's own rows (ctx.settingsRow) aren't in app.json: Track Dash's Diagnostics row stands in for them
-const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Driver names', value: 'Driver 1, Driver 2, Driver 3', open: () => null },
-  { label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
+const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
+// the app's top rows (Track Dash: Driver, Warnings, menus.js) through the same hook the car uses
+const fakeCtx = {};
+if (appId === 'mdev_trackdash') require(path.join(root, 'apps', appId, 'menus')).install(fakeCtx, settings, () => false, K('sheet'));
+const first = () => (fakeCtx.kitFirstRows ? fakeCtx.kitFirstRows() : []);
 // the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
 Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
 Canvas.prototype.noclip = function () {
@@ -35,28 +39,30 @@ Canvas.prototype.noclip = function () {
 const shot = (sh, name, focus) => {
   for (let i = 0; i < 40; i++) { const cv = new Canvas(1600, 520); cv.clear(t.bg); sh.draw(cv, t); if (i === 39) fs.writeFileSync(path.join(outDir, name), cv.png()); }
 };
-const sh = listSheet(settings, 'Settings', { version: app.version, extra });
+const sh = listSheet(settings, 'Settings', { version: app.version, extra, first });
 shot(sh, 'settings-1-main.png');
 // scroll to the bottom half of the main list
 sh.focus = sh.rows().length - 1; shot(sh, 'settings-2-main-bottom.png');
 // every group: its list, top and (when longer than a screen) bottom
-const groups = Array.from(new Set(app.settings.filter((x) => x.group).map((x) => x.group)));
+const groups = Array.from(new Set(app.settings.filter((x) => x.group && !x.hidden).map((x) => x.group)));
 groups.forEach((g, i) => {
-  const s = listSheet(settings, 'Settings', { version: app.version, extra }); s.group = g; s.focus = 0;
+  const s = listSheet(settings, 'Settings', { version: app.version, extra, first }); s.group = g; s.focus = 0;
   const slug = g.toLowerCase().replace(/[^a-z0-9]+/g, '-'), n = s.rows().length;
   shot(s, 'settings-' + (3 + 2 * i) + '-' + slug + '.png');
   if (n > 5) { s.focus = n - 1; shot(s, 'settings-' + (4 + 2 * i) + '-' + slug + '-bottom.png'); }
 });
-// Track Dash: the Driver names sheet (names.js): the slots, the keyboard parked, the keyboard while moving
+// Track Dash: the Driver and Warnings menus (menus.js) and the keyboard (names.js)
 if (appId === 'mdev_trackdash') {
-  const names = require(path.join(root, 'apps', appId, 'names'));
-  settings.item = (k) => app.settings.find((x) => x.key === k);
-  let moving = false;
-  const ns = names.namesSheet({ S: settings, sheet: K('sheet'), moving: () => moving });
+  const rows = first();
   vals.driver2Name = 'Alex';
-  shot(ns, 'settings-names-1-list.png');
-  ns.edit(1); 'Sam R'.split('').forEach((c) => ns.key(c === ' ' ? 'SPACE' : c.toUpperCase()));
-  shot(ns, 'settings-names-2-keyboard.png');
-  moving = true; shot(ns, 'settings-names-3-moving.png');
+  const drv = rows.find((r) => r.label === 'Driver').open();
+  shot(drv, 'settings-menu-1-driver.png');
+  const names = require(path.join(root, 'apps', appId, 'names'));
+  const kb = names.namesSheet({ S: settings, sheet: K('sheet'), moving: () => false, only: 1 });
+  'Sam R'.split('').forEach((c) => kb.key(c === ' ' ? 'SPACE' : c.toUpperCase()));
+  shot(kb, 'settings-menu-2-keyboard.png');
+  const wr = rows.find((r) => r.label === 'Warnings').open();
+  shot(wr, 'settings-menu-3-warnings.png');
+  wr.focus = 1; wr.choose(); shot(wr, 'settings-menu-4-warning-coolant.png');
 }
 console.log('settings previews in ' + outDir);

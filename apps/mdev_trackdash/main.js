@@ -33,6 +33,7 @@ const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
 const TRACKDB = require('./trackdb');
 const names = require('./names');
+const menus = require('./menus');                   // Settings > Driver / Warnings
 const { Alerts } = require('./alerts');              // warning overlay: which and when
 const { drawOverlay } = require('./overlay');       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
 const { SessionLogger, Recorder } = require('./logger');
@@ -321,17 +322,9 @@ mgu.run({
             };
         });
         dbg.settingsRow();
-        // Settings > Driver names: type a name for Driver 1-3 (keys only while parked); the GPU settings only
+        // Settings: "Driver" and "Warnings" rows at the top, each its own list (menus.js; GPU settings only)
         names.labels(S);
-        if (ctx.settingsRow) {
-            let kitSheet = null;
-            try { kitSheet = require('./kit/sheet'); } catch (e) { /* no kit sheet: no row */ }
-            if (kitSheet) ctx.settingsRow({
-                label: 'Driver names',
-                value: () => [1, 2, 3].map((n) => names.nameOf(S, 'Driver ' + n)).join(', '),
-                open: () => names.namesSheet({ S, sheet: kitSheet, moving: () => !demoWas && inputs.v.speed > 3 }),
-            });
-        }
+        menus.install(ctx, S, () => !demoWas && inputs.v.speed > 3);
         diagRow();
         log.info('trackdash: ready');
     },

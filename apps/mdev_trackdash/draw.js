@@ -287,7 +287,7 @@ function tyreBox(cv, t, x, y, w, h, ty, set) {
     cv.fillRect(cx - bw / 2 + 6, cy0 + len * 0.3, bw - 12, 2, G.withAlpha(t.tick, 0.8));
     cv.fillRect(cx - bw / 2 + 8, cy0 + len * 0.78, bw - 16, 2, G.withAlpha(t.tick, 0.6));
     const P0 = ty.p || {}, T0 = ty.t || {};
-    const pf = (v) => (!G.isNum(v) ? '--' : ty.raw ? String(Math.round(v)) : v.toFixed(2));
+    const pf = (v) => (!G.isNum(v) ? '--' : ty.raw ? String(Math.round(v)) : v.toFixed(1));      // the sensor sends 0.1 bar steps
     [['fl', -1, 0.1], ['fr', 1, 0.1], ['rl', -1, 0.66], ['rr', 1, 0.66]].forEach(([k, side, fy]) => {
         const lvl = ty.raw ? null : tyreLevel(T0[k], P0[k], set);
         const c = lvl ? TYRE_COLOUR[lvl](t) : G.isNum(P0[k]) || G.isNum(T0[k]) ? G.withAlpha(t.text, 0.5) : t.track;

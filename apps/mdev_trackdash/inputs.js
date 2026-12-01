@@ -75,12 +75,15 @@ function gearText(gear, stage) {
 const GPS = 'de.bmw.infotainment.GPSData';
 // Tyres (0.1.21): TPMS getters, polled once a second. Each record = four UInt16, one per wheel
 // (actualValuePressureTyreFLH / FRH / RLH / RRH, actualValueTemperatureTyre..., targetPressureTyre...), 65535 = none.
-// Their scales aren't in the catalog: shown and logged raw until a drive gives them (CALIBRATED.tyres, TYRE_SCALE).
+// Their scales aren't in the catalog; found on the car (TYRE_SCALE). The CSV still logs them raw (tyre_*_raw).
 // The temperature is the air inside the tyre from the valve sensor (sent every ~30-60 s driving), not the tread.
 const TPMS = 'de.bmw.infotainment.vehicle.TPMS';
 const WHEELS = { fl: 'FLH', fr: 'FRH', rl: 'RLH', rr: 'RRH' };
-/** Raw -> bar / degC once known: { p: fn, t: fn } (null = show raw). */
-const TYRE_SCALE = { p: null, t: null };
+/**
+ * Raw -> bar / degC. Checked on the car (G87, 2026-12-01, owner's reading, cold tyres): pressure raw 22 = 2.2 bar
+ * (0.1 bar a count), temperature raw 66 = 26 degC (offset -40, as BMW's other temperatures).
+ */
+const TYRE_SCALE = { p: (r) => r / 10, t: (r) => r - 40 };
 const GPS_FIELD = 'GPSPositionExtendedCAN';
 // The position itself: GPSData's GPSPositionCAN = { statusGPSLongitudeCAN, statusGPSLatitudeCAN }, UInt32 each.
 // Checked on the car (G87, 2026-11-28, parked outside with a fix): offset binary in milliarcseconds:
@@ -105,7 +108,7 @@ const G0 = 9.80665;
 //    (raw & 0xFF) << 4 | raw >> 8 (CSV logs 2026-11-28: raw 250 = 0x0FA -> 0xFA0 = 4000 = floored; raw 1307 /
 //    289 / 3617 = 437 / 529 / 542, a smooth blip that follows the rpm). 0.025 % a count: 4000 = 100 %.
 //    Read as is, the bar jumped up and down while the pedal moved slowly ("like y = sin").
-const CALIBRATED = { throttle: true, steer: true, tyres: false };
+const CALIBRATED = { throttle: true, steer: true, tyres: true };          // tyres: 0.1.24
 const swap16 = (r) => ((r & 0xff) << 8) | ((r >> 8) & 0xff);
 const nib12 = (r) => (r === null || r < 0 || r > 0xfff ? null : ((r & 0xff) << 4) | (r >> 8));
 const steerDeg = (r) => {

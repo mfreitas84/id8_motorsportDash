@@ -229,6 +229,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   **Tracks page full width** (span, as the Dash): list | details + buttons | outline of the selected track (else the
   detected one, else the first in the list); the car's dot only on the track it is on.
 
+- 0.1.24 (2026-12-01): **tyre scales** (owner's reading, cold tyres): pressure raw / 10 = bar (22 = 2.2), temperature
+  raw - 40 = degC (66 = 26); `CALIBRATED.tyres` true, so the Tyres box shows bar (1 decimal: 0.1 bar steps) / degC and
+  the tyre warnings can fire. CSV still logs raw. **Settings menus** (`menus.js`): "Driver" and "Warnings" rows at the
+  TOP of Settings (wrapping `ctx.kitFirstRows`, as the kit's safe mode does), each the kit's listSheet over a view of
+  only its settings: Driver = who is driving + Driver 1-3 name (each opens the keyboard, `names.namesSheet({only})`);
+  Warnings = repeat + groups Coolant / Oil / Tyre temp / Tyre pressure / Engine cold. Those settings are `hidden` in
+  app.json (out of the main list and the HMI's own settings screen). The old bottom "Driver names" row is gone (owner
+  couldn't find it at the end of the list).
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

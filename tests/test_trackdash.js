@@ -225,7 +225,14 @@ const fakeSettings = () => {
     const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     const schema = JSON.parse(JSON.stringify(app.settings)), v = {};
     schema.forEach((x) => { v[x.key] = x.default; });
-    return { v, schema, get: (k) => v[k], set: (k, x) => { v[k] = x; }, item: (k) => schema.find((x) => x.key === k) };
+    const S = { v, schema, get: (k) => v[k], set: (k, x) => { v[k] = x; }, item(k) { return this.schema.find((x) => x.key === k); } };
+    // (as the kit's Settings.display: a choice's label, a number with its unit)
+    S.display = function (k) {
+        const it = this.item(k), x = this.get(k);
+        if (it && it.type === 'choice') { const o = it.options.find((q) => q[0] === x); return o ? o[1] : String(x); }
+        return String(x) + (it && it.unit ? ' ' + it.unit : '');
+    };
+    return S;
 };
 const fakeSheet = { TOP: 46, pill() {}, list: () => [] };
 
@@ -273,6 +280,70 @@ test('names: no typing while the car moves (Save / Cancel still work)', () => {
     assert.strictEqual(sh.text, 'J');
     sh.key('SAVE');
     assert.strictEqual(S.get('driver1Name'), 'J');
+});
+
+test('names: the keyboard for one slot (Settings > Driver) closes itself on Save / Cancel / Back', () => {
+    const S = fakeSettings();
+    const sh = names.namesSheet({ S, sheet: fakeSheet, moving: () => false, only: 3 });
+    assert.strictEqual(sh.slot, 3, 'opens straight on the keyboard');
+    ['J', 'O'].forEach((k) => sh.key(k));
+    assert.strictEqual(sh.key('SAVE'), 'close');
+    assert.strictEqual(S.get('driver3Name'), 'Jo');
+    const again = names.namesSheet({ S, sheet: fakeSheet, moving: () => false, only: 3 });
+    assert.strictEqual(again.text, 'Jo');
+    assert.strictEqual(again.back(), 'close');
+    assert.strictEqual(names.namesSheet({ S, sheet: fakeSheet, only: 1 }).key('CANCEL'), 'close');
+});
+
+// ---- Settings menus (menus.js) ------------------------------------------------------------------------
+const menus = require(path.join(APP, 'menus'));
+const kitSheet = require(path.join(__dirname, '..', 'kit', 'runtime', 'sheet'));
+
+test('menus: Driver and Warnings rows go first; their settings are hidden from the main list', () => {
+    const S = fakeSettings(), ctx = { kitFirstRows: () => [{ label: 'Stop all' }] };
+    assert.ok(menus.install(ctx, S, () => false, kitSheet));
+    assert.deepStrictEqual(ctx.kitFirstRows().map((r) => r.label), ['Stop all', 'Driver', 'Warnings']);
+    S.schema.filter((x) => x.key === 'driverName' || /^al[A-Z]/.test(x.key)).forEach((x) => assert.ok(x.hidden, x.key + ' hidden'));
+    assert.strictEqual(ctx.kitFirstRows()[2].value(), '5 of 5 on');
+    S.set('alOilOn', false);
+    assert.strictEqual(ctx.kitFirstRows()[2].value(), '4 of 5 on');
+});
+
+test('menus: the Warnings list = repeat + one group per warning; a change is saved to the settings', () => {
+    const S = fakeSettings(), ctx = {};
+    menus.install(ctx, S, () => false, kitSheet);
+    const sh = ctx.kitFirstRows().find((r) => r.label === 'Warnings').open();
+    assert.deepStrictEqual(sh.rows().map((r) => r.label), ['Warnings repeat every (after closing)', 'Coolant', 'Oil', 'Tyre temp', 'Tyre pressure', 'Engine cold']);
+    sh.focus = 1; sh.choose();                                  // into Coolant
+    assert.deepStrictEqual(sh.rows().map((r) => r.label), ['Coolant warning', 'Show for', 'Priority (1 = highest)', 'Background colour']);
+    sh.focus = 0; sh.choose();                                  // the On toggle
+    assert.strictEqual(S.get('alCoolOn'), false);
+});
+
+test('menus: Driver list = who drives + three names; a name opens the keyboard', () => {
+    const S = fakeSettings(), ctx = {};
+    menus.install(ctx, S, () => false, kitSheet);
+    S.set('driver2Name', 'Sam');
+    const sh = ctx.kitFirstRows().find((r) => r.label === 'Driver').open();
+    const rows = sh.rows();
+    assert.deepStrictEqual(rows.map((r) => r.label), ['Who is driving (shown on the Dash)', 'Driver 1 name', 'Driver 2 name', 'Driver 3 name']);
+    assert.strictEqual(rows[2].value, 'Sam');
+    sh.focus = 2; sh.choose();
+    assert.ok(sh.child && sh.child.slot === 2, 'keyboard for Driver 2');
+});
+
+test('tyres: pressure raw / 10 = bar, temperature raw - 40 = degC (checked on the car)', () => {
+    const src = fs.readFileSync(path.join(APP, 'inputs.js'), 'utf8');
+    assert.ok(/CALIBRATED = \{[^}]*tyres: true/.test(src), 'tyres calibrated');
+    const { Inputs } = require(path.join(APP, 'inputs'));
+    const fake = Object.create(Inputs.prototype);
+    fake.v = { tyreP: { fl: 22, fr: 23, rl: 22, rr: null }, tyreT: { fl: 66, fr: 66, rl: 67, rr: 65 }, tyreTarget: { fl: 23, fr: 23, rl: 25, rr: 25 } };
+    fake.at = { tyreP: 1000, tyreT: 1000, tyreTarget: 1000 };
+    const ty = fake.tyres(2000);
+    assert.strictEqual(ty.raw, false);
+    assert.strictEqual(ty.p.fl, 2.2); assert.strictEqual(ty.p.rr, null);
+    assert.strictEqual(ty.t.fl, 26);
+    assert.strictEqual(ty.target.rl, 2.5);
 });
 
 // ---- logger -----------------------------------------------------------------------------------------
