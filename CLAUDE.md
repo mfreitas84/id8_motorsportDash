@@ -278,6 +278,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   after stop(), when Recorder.status() falls back to the columns logger, which never ran with Log format = Track
   Analyser. Now read before stopping (main.js toggleRec; test in test_trackdash.js).
 
+- 0.1.29 (2026-12-01): **press and hold the Dash map 2 s = clear the live trail** (owner: GPS draws the road well,
+  needed an easy reset). `hold.js` on the kit's `ctx.onTouch` (takes the gesture only on a down inside the map; a lift
+  before 2 s or a slide > 30 px cancels; fires once while still held); ring + "Hold to clear the trail" / "Trail
+  cleared" (`draw.holdRing`). Only where the map shows the live trail (no saved track line), no overlay / splash /
+  App Manager stop. Same as Tracks > Restart trail.
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

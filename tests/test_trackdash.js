@@ -443,6 +443,27 @@ test('header (GPU, compact): a right: true badge puts the badges at the right en
     assert.ok(plain < 1200, 'without it the kit keeps the header short (' + Math.round(plain) + ')');
 });
 
+test('hold: 2 s on the map fires once; a short tap, a slide or outside does nothing', () => {
+    const { Hold } = require(path.join(APP, 'hold'));
+    const R = { x: 16, y: 52, w: 650, h: 450 };
+    let h = new Hold({ ms: 2000 });
+    assert.strictEqual(h.touch(1, 300, 300, 0, R), true, 'down inside: gesture taken');
+    assert.strictEqual(h.tick(1999), null);
+    assert.ok(h.view(1000).frac > 0.4 && !h.view(1000).done);
+    assert.strictEqual(h.tick(2000), 'fired');
+    assert.strictEqual(h.tick(3000), null, 'once per hold');
+    assert.ok(h.view(2500).done);
+    h.touch(3, 300, 300, 3100, R);
+    h = new Hold({ ms: 2000 });
+    h.touch(1, 300, 300, 0, R); h.touch(3, 300, 300, 800, R);
+    assert.strictEqual(h.tick(5000), null, 'lifted early');
+    assert.strictEqual(h.view(100), null, 'a quick tap shows nothing');
+    h.touch(1, 300, 300, 0, R); h.touch(2, 360, 300, 500, R);
+    assert.strictEqual(h.tick(5000), null, 'slid away');
+    assert.strictEqual(h.touch(1, 900, 300, 0, R), false, 'outside: the kit keeps the gesture');
+    assert.strictEqual(h.touch(1, 300, 300, 0, null), false, 'no area now (overlay, saved track, splash)');
+});
+
 // ---- logger -----------------------------------------------------------------------------------------
 test('Recorder: the rows counted before stop are right with any log format (0.1.28 "0 rows" fix)', () => {
     const { FrameLogger } = require(path.join(APP, 'canlog'));

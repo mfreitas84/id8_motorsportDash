@@ -87,6 +87,18 @@ function drawMap(cv, t, r, m) {
     if (msg[1]) cv.text(msg[1], area.x + area.w / 2, area.y + area.h / 2 + 40, 22, t.dim, { align: 'center' });
 }
 
+/**
+ * Press-and-hold feedback on the map (0.1.29): a ring filling over HOLD_MS, "Hold to clear the trail", then
+ * "Trail cleared". hold = { frac (0..1), done }.
+ */
+function holdRing(cv, t, r, hold) {
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2 + 10, R = 54;
+    cv.roundRect(cx - 190, cy - R - 24, 380, 2 * R + 92, 18, G.withAlpha('#000000', 0.72));
+    cv.arc(cx, cy, R - 8, R, 0, 360, G.withAlpha('#ffffff', 0.15));
+    if (hold.frac > 0) cv.arc(cx, cy, R - 8, R, 0, Math.min(360, 360 * hold.frac), hold.done ? GREEN : t.sel || t.accent);
+    cv.text(hold.done ? 'Trail cleared' : 'Hold to clear the trail', cx, cy + R + 48, 24, t.text, { align: 'center', font: 'bold' });
+}
+
 function carDot(cv, t, p) {
     cv.circle(p[0], p[1], 15, G.withAlpha(t.accent, 0.3));
     cv.circle(p[0], p[1], 10, '#ffffff');
@@ -175,7 +187,9 @@ function plain(cv, t, x, y) {
 function dash(cv, t, m) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
     const mapW = Math.round(W * 0.42);
-    drawMap(cv, t, { x: sp.x0, y: top, w: mapW, h: bottom - top }, m);
+    m.mapRect = { x: sp.x0, y: top, w: mapW, h: bottom - top };      // (main.js: press and hold here clears the trail)
+    drawMap(cv, t, m.mapRect, m);
+    if (m.hold) holdRing(cv, t, m.mapRect, m.hold);
 
     // coolant / oil / speed, then the G meter (a square-ish box of the tiles' height) at the right
     // the Driver panel is only as tall as its bars need (DRIVER_H); the tiles above get the rest
@@ -460,4 +474,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { dash, tracks, stats, toast, span, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+module.exports = { dash, tracks, stats, toast, span, holdRing, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

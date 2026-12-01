@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.28, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.29, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.1, to verify on the car |
 | [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs | v0.1.0, to verify on the car |
 
@@ -115,6 +115,7 @@ the car as a dot. Anywhere else it draws the live trail. After one full lap, *Sa
 (Tracks page) stores a smoothed, closed line with a start / finish. Tracks live in the app's
 `data/tracks.json`, in **CanBusTrackAnalyser's format** plus `line`, so the two can share tracks. The dot
 moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
+Press and hold the map for 2 s to clear the live trail (a ring fills while you hold).
 
 **Built-in tracks (0.1.22):** Estoril, Portimão, Nürburgring Nordschleife, Jerez and Jarama ship with the app
 (`apps/mdev_trackdash/trackdb.js`), so the map shows the real circuit on the first visit, no lap needed. Generated

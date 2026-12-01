@@ -39,6 +39,7 @@ const { drawOverlay } = require('./overlay');       // ... and how it looks
 const { Splash } = require('./splash');              // #UNDER2 logo, 4 s on each entry
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
+const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -171,6 +172,11 @@ mgu.run({
         // every action is one line in the debug log
         Object.keys(act).forEach((k) => { const fn = act[k]; act[k] = (...a) => { dbg.event('action ' + k, a.length ? a : undefined); return fn(...a); }; });
         ctx.ui.onVisible((name, on) => { dbg.event('screen ' + name + (on ? ' shown' : ' hidden')); if (on && name === SCREEN) viewMax.reset(); });
+        // press and hold the Dash map for 2 s: the live trail starts afresh (as Tracks > Restart trail). Only where
+        // the trail is what the map shows (no saved track line), with nothing over the page; the rect is last frame's
+        const hold = new Hold({ ms: 2000 });
+        let holdRect = null;
+        if (ctx.onTouch) ctx.onTouch((phase, x, y) => hold.touch(phase, x, y, Date.now(), holdRect));
         if (ctx.onTab) ctx.onTab((i) => {
             if (i === TAB_REC) return act.toggleRec();
             if (i === TAB_USB) return act.saveUsb();
@@ -241,6 +247,7 @@ mgu.run({
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
             if (splash.active(now)) {                      // the logo, 4 s on each entry (all loaded by then)
+                holdRect = null;                           // (a touch skips the splash, never holds the map)
                 const sp = draw.span(cv);
                 splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });
                 if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);
@@ -266,6 +273,8 @@ mgu.run({
                 raw: dm ? null : { throttle: CALIBRATED.throttle ? null : inputs.v.throttleRaw, steer: CALIBRATED.steer ? null : inputs.v.steerRaw },
                 max: viewMax.v, gear: gearText(d.gear, d.stage),
             };
+            if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
+            m.hold = page === 0 ? hold.view(now) : null;
             if (page === 0) draw.dash(cv, t, m);
             else if (page === 1) draw.tracks(cv, t, m, act);
             else draw.stats(cv, t, {
@@ -276,6 +285,7 @@ mgu.run({
             // warning overlay over any page (alerts.js decides, overlay.js draws); a tap anywhere closes it
             if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
+            holdRect = page === 0 && !al && !agent.stopped && !(track && track.line) && m.mapRect ? m.mapRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
                 drawOverlay(cv, t, al, area);
