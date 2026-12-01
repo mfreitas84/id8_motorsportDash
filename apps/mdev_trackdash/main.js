@@ -117,7 +117,14 @@ mgu.run({
         const act = {
             page: (i) => { page = i; },
             toggleRec: () => {
-                if (logger.on) { logger.stop(); stats.hold(Date.now()); toast('Log saved: ' + logger.status().rows + ' rows'); return; }
+                if (logger.on) {
+                    // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
+                    // with Log format = Track Analyser ("Log saved: 0 rows" though the file was written; owner, 0.1.27)
+                    const st = logger.status(), files = logger.current().length;
+                    logger.stop(); stats.hold(Date.now());
+                    toast('Log saved: ' + st.rows + ' rows' + (files > 1 ? ' in ' + files + ' files' : ''));
+                    return;
+                }
                 logCols = logColumns((k) => S.get(k)); colLog.columns = logCols;
                 logOn = {}; logCols.forEach((c) => { logOn[c] = true; });
                 if (logger.start()) { stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + ')); }

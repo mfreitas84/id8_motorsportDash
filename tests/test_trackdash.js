@@ -19,7 +19,7 @@ Module._resolveFilename = function (req, parent, ...rest) {
 const geo = require(path.join(APP, 'geo'));
 const { Position } = require(path.join(APP, 'position'));
 const { TrackStore, TrailRecorder } = require(path.join(APP, 'tracks'));
-const { SessionLogger, cell } = require(path.join(APP, 'logger'));
+const { SessionLogger, Recorder, cell } = require(path.join(APP, 'logger'));
 const { Demo } = require(path.join(APP, 'demo'));
 const { SC } = require(path.join(APP, 'inputs'));
 
@@ -444,6 +444,20 @@ test('header (GPU, compact): a right: true badge puts the badges at the right en
 });
 
 // ---- logger -----------------------------------------------------------------------------------------
+test('Recorder: the rows counted before stop are right with any log format (0.1.28 "0 rows" fix)', () => {
+    const { FrameLogger } = require(path.join(APP, 'canlog'));
+    for (const fmt of ['analyser', 'columns', 'both']) {
+        const dir = tmp();
+        const rec = new Recorder({ columns: new SessionLogger(dir, quiet, ['t_ms', 'speed_kmh']), analyser: new FrameLogger(dir, quiet) }, () => fmt);
+        assert.ok(rec.start(), fmt);
+        for (let i = 0; i < 25; i++) rec.row({ t_ms: i * 100, speed_kmh: i });
+        const before = rec.status().rows;
+        rec.stop();
+        assert.strictEqual(before, 25, fmt + ': rows before stop');
+        if (fmt === 'analyser') assert.strictEqual(rec.status().rows, 0, 'after stop it falls back to the unused columns logger: why main.js reads it before');
+    }
+});
+
 test('CSV cells: numbers, empties, booleans, quoting', () => {
     assert.strictEqual(cell(1.23456789), '1.234568');
     assert.strictEqual(cell(null), ''); assert.strictEqual(cell(NaN), ''); assert.strictEqual(cell(undefined), '');

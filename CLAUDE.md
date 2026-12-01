@@ -274,6 +274,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   the badges in the room the kit gives (it stops left of the HMI's status icons, so none are covered).
   Kit patches: 3 files, 9 entries (tools/sync_kit.py).
 
+- 0.1.28 (2026-12-01): STOP LOG said "Log saved: 0 rows" though the files were written (owner): the count was read
+  after stop(), when Recorder.status() falls back to the columns logger, which never ran with Log format = Track
+  Analyser. Now read before stopping (main.js toggleRec; test in test_trackdash.js).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the
