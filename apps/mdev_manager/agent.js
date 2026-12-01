@@ -39,7 +39,7 @@ const path = require('path');
 
 const DIR = process.env.MDEV_APPS_DIR || '/dev/shm/mdev-apps';
 const MANAGER = 'manager.json';
-const EVERY_MS = 2000, POLL_MS = 1000, LIST_MS = 10000, LIST_MAX = 30, DONE_MAX = 10;
+const EVERY_MS = 2000, POLL_MS = 1000, LIST_MS = 10000, LIST_MAX = 100, DONE_MAX = 10;
 const READ_MAX = 64 * 1024;      // a Read shows at most the newest 64 KB of a log (it passes through RAM)
 
 /** The shared folder, made world-writable with the sticky bit (each app can only replace its own files). */

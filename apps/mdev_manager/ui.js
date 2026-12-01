@@ -30,6 +30,28 @@ const fit = (cv, s, size, w, opt) => { s = String(s); while (s.length > 1 && cv.
 /** A ticked file's key in sel.files. */
 const fileKey = (id, cat, name) => id + '|' + cat + '|' + name;
 /** The ticked files that still exist: [{ id, cat, name, b }] (a file deleted or rotated meanwhile drops out). */
+/**
+ * A list that scrolls (0.1.3, owner: long folders did not scroll): draws the rows of items that fit in (x, y, w, h)
+ * from m.scrolls[key] px on, a row at a time, and a scroll bar at the right edge when they don't all fit. Each list
+ * says where it is (m.areas): main.js scrolls the one a drag starts on (else the page's main list, for the controller).
+ * drawRow(item, rowY, index). Returns { first, shown, fitN }.
+ */
+function scrollList(cv, t, m, key, items, x, y, w, h, rowH, drawRow) {
+    const fitN = Math.max(1, Math.floor(h / rowH));
+    const maxIdx = Math.max(0, items.length - fitN);
+    const first = Math.min(maxIdx, Math.floor(((m.scrolls && m.scrolls[key]) || 0) / rowH));
+    const part = items.slice(first, first + fitN);
+    part.forEach((it, j) => drawRow(it, y + j * rowH, first + j));
+    if (m.areas) m.areas.push({ key, x, y, w, h, max: maxIdx * rowH });
+    if (items.length > fitN) {
+        const bh0 = fitN * rowH - 6, bh = Math.max(24, bh0 * fitN / items.length), by = y + (bh0 - bh) * (first / maxIdx);
+        cv.roundRect(x + w - 6, y, 4, bh0, 2, G.withAlpha(t.text, 0.08));
+        cv.roundRect(x + w - 6, by, 4, bh, 2, G.withAlpha(t.text, 0.45));
+        if (cv.own && (!cv.scroll || key === m.mainList)) cv.scroll = { y, bar: { x: x + w - 10, y, w: 12, h: bh0 } };
+    }
+    return { first, shown: part.length, fitN };
+}
+
 function ticked(m) {
     const out = [];
     if (!m.sel.files || !m.sel.files.size) return out;
@@ -137,9 +159,9 @@ function logs(cv, t, m, act) {
     const hy = M.y + 68;
     ['APP', 'KIND', 'FILES', 'SIZE'].forEach((h, i) => cv.text(h, cx[i], hy, 15, t.dim, { font: 'bold', spacing: 2, align: i === 3 ? 'right' : 'left' }));
     let ry = hy + 14, tf = 0, tb = 0;
-    const by = M.y + M.h - 72, rh = 40, fitRows = Math.max(1, Math.floor((by - 52 - ry) / (rh + 2)));
-    const more = rows.length > fitRows, shown = rows.slice(0, more ? fitRows - 1 : fitRows);
-    shown.forEach((r) => {
+    const by = M.y + M.h - 72, rh = 40, more = false;
+    const L1 = scrollList(cv, t, m, 'rows', rows, M.x, ry, M.w - 2, by - 52 - ry, rh + 2, (r, rowY) => {
+        ry = rowY;
         const on = m.sel.row && m.sel.row.id === r.a.id && m.sel.row.cat === r.k.cat;
         if (on) cv.roundRect(M.x + 8, ry, M.w - 16, rh, 8, G.withAlpha(t.sel || t.accent, 0.22));
         cv.text(fit(cv, r.a.title, 22, cx[1] - cx[0] - 12), cx[0], ry + 28, 22, t.text, { literal: true });
@@ -148,12 +170,11 @@ function logs(cv, t, m, act) {
         cv.text(nt ? nt + ' of ' + r.k.files : String(r.k.files), cx[2], ry + 28, 22, nt ? t.sel || t.accent : r.k.files ? t.text : t.dim);
         cv.text(kb(r.k.bytes), cx[3], ry + 28, 22, r.k.files ? t.text : t.dim, { align: 'right' });
         if (cv.own && cv.target) cv.target(M.x + 8, ry, M.w - 16, rh, () => act.pickRow(r.a.id, r.k.cat), 'row_' + r.a.id + '_' + r.k.cat, 8);
-        ry += rh + 2;
     });
+    ry = hy + 14 + L1.shown * (rh + 2);
     rows.forEach((r) => { tf += r.k.files; tb += r.k.bytes; });
     if (!rows.length && !none.length) cv.text(m.apps.length ? 'Pick an app and a kind on the left.' : 'No mdev app has reported yet.', cx[0], ry + 34, 22, t.dim);
     if (none.length && !more) cv.text(fit(cv, 'No logs: ' + none.join(', '), 18, M.w - 36), cx[0], ry + 26, 18, t.dim, { literal: true });
-    if (more) cv.text('+ ' + (rows.length - shown.length) + ' more rows: pick fewer apps or kinds', cx[0], ry + 26, 18, t.dim);
     // totals + actions (the totals count every row, shown or not)
     const bw = (M.w - 36 - 14) / 2;
     // ticked files win: then Copy / Delete act on just those
@@ -185,7 +206,8 @@ function logs(cv, t, m, act) {
     // a row per file: tick box, name, size, READ. A tap on the row ticks / unticks it (not one being written)
     let yy = R.y + 92;
     const rowH = 40, pillW = 76, S2 = t.sel || t.accent;
-    (pick.k.list || []).slice(0, 8).forEach((f) => {
+    const FL = scrollList(cv, t, m, 'files', pick.k.list || [], R.x, R.y + 92, R.w - 2, R.h - 92 - 40, rowH, (f, rowY) => {
+        yy = rowY;
         const on = m.sel.files && m.sel.files.has(fileKey(pick.a.id, pick.k.cat, f.n));
         if (on) cv.roundRect(R.x + 8, yy, R.w - 16, rowH - 4, 6, G.withAlpha(S2, 0.18));
         const bx = R.x + 18, byy = yy + (rowH - 4) / 2 - 11;
@@ -201,10 +223,10 @@ function logs(cv, t, m, act) {
             cv.target(px - 6, yy, pillW + 12, rowH - 4, () => act.read(pick.a.id, pick.k.cat, f.n), 'read_' + f.n, 6);
             if (!f.busy) cv.target(R.x + 8, yy, R.w - 16 - pillW - 16, rowH - 4, () => act.toggleFile(pick.a.id, pick.k.cat, f.n), 'tick_' + f.n, 6);
         }
-        yy += rowH;
     });
+    yy = R.y + 92 + FL.shown * rowH;
     if (!pick.k.files) cv.text('none', R.x + 18, yy + 20, 19, t.dim);
-    else if (pick.k.files > 8) cv.text('+ ' + (pick.k.files - 8) + ' older', R.x + 18, yy + 16, 18, t.dim);
+    else if (pick.k.files > (pick.k.list || []).length && FL.first + FL.shown >= (pick.k.list || []).length) cv.text('+ ' + (pick.k.files - pick.k.list.length) + ' older (not listed)', R.x + 18, yy + 16, 18, t.dim);
     const nTick = m.sel.files ? m.sel.files.size : 0;
     if (nTick && cv.own && cv.target) {
         cv.text('Clear ticks', R.x + R.w - 18, R.y + 70, 18, S2, { align: 'right', font: 'bold' });
@@ -235,12 +257,10 @@ function stick(cv, t, m, act) {
         cv.target(L.x + L.w - 110, L.y + 48, 100, 34, act.refresh, 'stick_refresh', 6);
     }
     if (!st.cars.length) cv.text('No car folders on this stick.', L.x + 18, L.y + 112, 20, t.dim);
-    let y = L.y + 90;
-    st.cars.slice(0, 7).forEach((c) => {
+    scrollList(cv, t, m, 'cars', st.cars, L.x, L.y + 90, L.w - 2, L.h - 96, 52, (c, y) => {
         const tag = c.name === m.folder ? '  (this car)' : c.name === 'M2_logs' ? '  (old name)' : '';
         const label = c.name.replace(/_logs$/, '') + tag;
-        G.chip(cv, t, L.x + 14, y, L.w - 28, 44, fit(cv, label, 15, L.w - 110), m.usbSel.car === c.name ? true : null, () => act.pickCar(c.name), { key: 'car_' + c.name });
-        y += 52;
+        G.chip(cv, t, L.x + 14, y, L.w - 32, 44, fit(cv, label, 15, L.w - 110), m.usbSel.car === c.name ? true : null, () => act.pickCar(c.name), { key: 'car_' + c.name });
     });
 
     // middle: the apps of the car picked
@@ -253,14 +273,16 @@ function stick(cv, t, m, act) {
     const rows = car.apps.map((a) => ({ name: a.name, label: a.name, files: a.files, bytes: a.bytes }));
     if (car.loose.length) rows.push({ name: '', label: 'Loose files (old Save USB, reports)', files: car.loose.length, bytes: car.loose.reduce((a, f) => a + f.b, 0) });
     let ry = M.y + 86;
-    rows.slice(0, 6).forEach((r) => {
+    const byA = M.y + M.h - 72;
+    const AL = scrollList(cv, t, m, 'apps', rows, M.x, M.y + 86, M.w - 2, byA - 30 - (M.y + 86), 44, (r, rowY) => {
+        ry = rowY;
         const on = m.usbSel.app === r.name;
         if (on) cv.roundRect(M.x + 8, ry, M.w - 16, 40, 8, G.withAlpha(S2, 0.22));
         cv.text(fit(cv, r.label, 21, M.w * 0.6), M.x + 18, ry + 27, 21, t.text, { literal: true });
-        cv.text(r.files + '   ' + kb(r.bytes), M.x + M.w - 18, ry + 27, 19, t.dim, { align: 'right' });
+        cv.text(r.files + '   ' + kb(r.bytes), M.x + M.w - 20, ry + 27, 19, t.dim, { align: 'right' });
         if (cv.own && cv.target) cv.target(M.x + 8, ry, M.w - 16, 40, () => act.pickStickApp(r.name), 'sapp_' + (r.name || 'loose'), 8);
-        ry += 44;
     });
+    ry = M.y + 86 + AL.shown * 44;
     if (!rows.length) cv.text('Empty folder.', M.x + 18, ry + 26, 20, t.dim);
     const by = M.y + M.h - 72, bw = (M.w - 36 - 14) / 2;
     const picked = m.usbSel.app != null && rows.find((r) => r.name === m.usbSel.app);
@@ -274,13 +296,11 @@ function stick(cv, t, m, act) {
     plain(cv, t, rx, top);
     if (!picked) { cv.text('Tap an app to see its files.', R.x + 18, R.y + 74, 20, t.dim); return; }
     const list = picked.name === '' ? car.loose.map((f) => Object.assign({ sub: '' }, f)) : (car.apps.find((a) => a.name === picked.name) || { list: [] }).list;
-    let yy = R.y + 76;
-    list.slice(0, 9).forEach((f) => {
+    scrollList(cv, t, m, 'sfiles', list, R.x, R.y + 52, R.w - 2, R.h - 60, 34, (f, rowY) => {
+        const yy = rowY + 24;
         cv.text(fit(cv, (f.sub ? f.sub + '/' : '') + f.n, 19, R.w - 130), R.x + 18, yy, 19, t.text, { literal: true });
-        cv.text(kb(f.b), R.x + R.w - 18, yy, 18, t.dim, { align: 'right' });
-        yy += 34;
+        cv.text(kb(f.b), R.x + R.w - 20, yy, 18, t.dim, { align: 'right' });
     });
-    if (list.length > 9) cv.text('+ ' + (list.length - 9) + ' more', R.x + 18, yy, 18, t.dim);
 }
 
 /* ---------------- Read ---------------- */
@@ -337,4 +357,4 @@ function summary(list) {
     return list.length + ' APP' + (list.length === 1 ? '' : 'S') + '  ' + run + ' RUNNING' + (stop ? '  ' + stop + ' STOPPED' : '');
 }
 
-module.exports = { apps, logs, reader, stick, summary, span, kb, wrap, ticked, fileKey, STATE, KINDS };
+module.exports = { scrollList, apps, logs, reader, stick, summary, span, kb, wrap, ticked, fileKey, STATE, KINDS };

@@ -326,6 +326,26 @@ test('manager: the reader wraps long lines to the width', () => {
     assert.ok(lines.join('').replace(/ /g, '').length === ('short' + 'word'.repeat(50) + 'end').length, 'nothing lost');
 });
 
+test('App Manager lists scroll (0.1.3): a window of rows from the scroll offset, the area and its end reported', () => {
+    const ui = require(path.join(ROOT, 'apps', 'mdev_manager', 'ui'));
+    const drawn = [], calls = [];
+    const cv = { own: true, roundRect: () => calls.push('bar') };
+    const t = { text: '#ffffff' };
+    const items = Array.from({ length: 30 }, (_, i) => i);
+    const m = { scrolls: { files: 40 * 5 + 10 }, areas: [], mainList: 'files' };
+    const r = ui.scrollList(cv, t, m, 'files', items, 0, 100, 400, 320, 40, (it) => drawn.push(it));
+    assert.strictEqual(r.fitN, 8); assert.strictEqual(r.first, 5);
+    assert.deepStrictEqual(drawn, [5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.deepStrictEqual(m.areas[0], { key: 'files', x: 0, y: 100, w: 400, h: 320, max: 22 * 40 });
+    assert.ok(cv.scroll && cv.scroll.bar, 'the page scrolls (kit), with the bar of the main list');
+    drawn.length = 0; m.scrolls.files = 1e6;
+    ui.scrollList(cv, t, m, 'files', items, 0, 100, 400, 320, 40, (it) => drawn.push(it));
+    assert.strictEqual(drawn[drawn.length - 1], 29, 'the last one reachable');
+    const few = { scrolls: {}, areas: [] }, cv2 = { own: true, roundRect() {} };
+    ui.scrollList(cv2, t, few, 'cars', [1, 2], 0, 0, 100, 400, 50, () => {});
+    assert.ok(!cv2.scroll && few.areas[0].max === 0, 'all fit: no scroll');
+});
+
 (async () => {
     for (const [name, fn] of pending) { await fn(); passed++; console.log('ok   ' + name); }
     console.log('\n' + passed + ' tests passed');

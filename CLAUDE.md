@@ -344,6 +344,17 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   selects), scroll bar on the list's right; back to the top after Save. The GPS test CSV is written with REC LOG in
   every Log format (Track Analyser too).
 
+- 0.1.36 (2026-12-01; Manager 0.1.3, Flap 0.1.4): **App Manager lists scroll** (owner: many files on the car or the stick
+  were cut off). `ui.scrollList()` for Logs (apps x kinds, files) and USB (cars, apps, files): a drag starting on a list
+  scrolls that list (`ctx.onTouch` picks the area, `ctx.onScroll` moves it), else the page's main list (files); bar on
+  the right; back to the top when another row / car / app is picked. agent.js lists up to 100 logs per kind (was 30).
+  **GPS test, first car result (garage, no fix):** NMEARawData, NMEARawData2 and SatellitePositioning updatePosition /
+  updatePPS fire, each exactly 1/s (PPS-locked). updatePosition = the Qualcomm receiver's full NMEA ($GNGGA / $GNRMC /
+  $GNGSA / GSV, time to 0.01 s); NMEARawData2 adds epoch ms and an error ellipse; no-fix = lat / lon 4294967295,
+  NO_FIX. So the unit's GNSS is 1 Hz: lap timing = 1 Hz fixes with their own time stamps + 10 Hz dead reckoning
+  between them. Polled sources (basicPearlChain, PositioningCAN, DeadReckoning_internal) still unknown: the Diagnostics
+  report lists them; the Diagnostics sheet now also says how many sources stayed silent / failed.
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

@@ -212,8 +212,13 @@ class GnssProbe {
         const t = now || Date.now();
         const keys = Object.keys(this.src).filter((k) => this.src[k].n > 0);
         if (!keys.length) return [['GPS test', Object.keys(this.src).length ? 'listening: nothing received yet' : 'not running']];
-        return keys.sort((a, b) => this.rate(b, t) - this.rate(a, t)).slice(0, 4)
+        const rows = keys.sort((a, b) => this.rate(b, t) - this.rate(a, t)).slice(0, 4)
             .map((k) => [k, this.rate(k, t).toFixed(1) + '/s new' + (this.src[k].fix ? ', position' + (this.src[k].scale ? ' (' + this.src[k].scale + ')' : '') : '')]);
+        // (0.1.36) the ones that never sent, so a silent source is not just missing from the list
+        const quiet = Object.keys(this.src).filter((k) => this.src[k].n === 0);
+        const err = quiet.filter((k) => this.src[k].state === 'error').length;
+        if (keys.length > 4 || quiet.length) rows.push(['GPS test, others', (keys.length > 4 ? (keys.length - 4) + ' more sending, ' : '') + (quiet.length - err) + ' silent, ' + err + ' error (report)']);
+        return rows;
     }
     /** Lines for the Diagnostics report. */
     report(now) {
