@@ -115,6 +115,7 @@ function report(info, opts) {
     const names = Object.keys(raw).sort();
     names.forEach((k) => L.push(k + ' ' + safeJson(raw[k])));
     if (!names.length) L.push('(none yet: engine off, or not subscribed)');
+    (info.sections || []).forEach((s) => { L.push('', '== ' + s.title); (s.lines || []).forEach((l) => L.push(l)); });
     L.push('', '== SOME/IP catalog');
     catalogReport(o.catalogs).forEach((l) => L.push(l));
     return L.join('\n') + '\n';

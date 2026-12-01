@@ -853,6 +853,59 @@ later.push(['engine reads: no link (PC) -> state "no link", no throw', async () 
     assert.strictEqual(er.status('iat', Date.now()), 'none');
 }]);
 
+// ---- 0.1.34: GPS test (gnss_probe.js) ----------------------------------------------------------------------
+{
+    const G2 = require(path.join(APP, 'gnss_probe'));
+    test('gnss probe: scales found against the dash fix; NMEA text; nested lat / lon', () => {
+        const ref = [38.744453, -9.289774];
+        const g = G2.guess({ lat: 2286963677, lon: 2114040463 }, ref);           // GPSData.GPSPositionCAN raw (owner's diag)
+        assert.ok(g && g.scale === 'mas offset 2^31' && Math.abs(g.lat - ref[0]) < 1e-5);
+        assert.ok(G2.guess({ lat: 387444530, lon: -92897740 }, ref).scale === '1e-7 deg');
+        assert.strictEqual(G2.guess({ lat: 1, lon: 2 }, ref), null);
+        const n = G2.nmeaLatLon('$GPGGA,230112.00,3844.66718,N,00917.38644,W,1,08,0.9,40.0,M,,M,,*47');
+        assert.ok(Math.abs(n[0] - 38.744453) < 1e-5 && Math.abs(n[1] + 9.289774) < 1e-5);
+        assert.deepStrictEqual(G2.latLonRaw([{ fullPositionStructure: { basicPosition: { basicPositionStructure: { latitude: 5, longitude: 6 } } } }]), { lat: 5, lon: 6 });
+    });
+    later.push(['gnss probe: listens with a fake unit, counts new values, rate, CSV only while recording', async () => {
+        const handlers = {}, polls = {};
+        const fake = { watch: async (iface, inst, h) => { Object.keys(h).forEach((m) => { handlers[iface.split('.').pop() + '/' + inst + '/' + m] = h[m]; });
+            return { available: true, proxy: { getValue: (m) => Promise.resolve(polls[m] || {}) } }; } };
+        const raws = [];
+        const p = new G2.GnssProbe({ log: quiet, signals: fake }, { onRaw: (k) => raws.push(k) });
+        await p.init();
+        p.ref = [38.744453, -9.289774];
+        const send = handlers['SatellitePositioning/1/updatePosition'];
+        assert.ok(send && handlers['NMEARawData/2/GNSSRawDataAll'] && handlers['GPSData/DeadReckoning_internal/GPSPositionCAN']);
+        const dir = tmp(), file = p.startCsv(dir, '20261201-230112');
+        assert.strictEqual(p.current()[0], 'gnss_20261201-230112.csv');
+        send({ delayCounter: 1, nmeaString: '$GPGGA,230112.00,3844.66718,N,00917.38644,W,1,08,0.9,40.0,M,,M,,*47' });
+        send({ delayCounter: 1, nmeaString: '$GPGGA,230112.00,3844.66718,N,00917.38644,W,1,08,0.9,40.0,M,,M,,*47' });   // the same again
+        send({ delayCounter: 2, nmeaString: '$GPGGA,230112.10,3844.66720,N,00917.38640,W,1,08,0.9,40.0,M,,M,,*47' });
+        handlers['NMEARawData/1/GNSSRawDataAll']({ gNSSPositionDegreeOfLatitude: 2286963677, gNSSPositionDegreeOfLongitude: 2114040463 });
+        p.stopCsv();
+        const e = p.src['SatellitePositioning.updatePosition'];
+        assert.strictEqual(e.n, 3); assert.strictEqual(e.changed, 2); assert.strictEqual(e.scale, 'NMEA');
+        assert.strictEqual(p.src['NMEARawData.GNSSRawDataAll'].scale, 'mas offset 2^31');
+        const rows = fs.readFileSync(file, 'utf8').trim().split('\n');
+        assert.strictEqual(rows.length, 1 + 3, 'header + the changed values only');
+        assert.ok(/SatellitePositioning\.updatePosition,notify,38\.74445/.test(rows[1]));
+        assert.ok(p.summary()[0][0] === 'SatellitePositioning.updatePosition');
+        assert.ok(p.report().some((l) => /NMEARawData\.GNSSRawDataAll: listening, 1 msgs/.test(l)));
+        assert.ok(raws.length === 3);
+        p.stop();
+    }]);
+    test('gnss probe: app.json declares the sources optional, GPSData keeps instance 1', () => {
+        const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+        G2.WATCH.forEach(([iface, inst]) => {
+            const e = spec.signals[iface];
+            assert.ok(e && e._optional, iface);
+            const insts = e._instances === undefined ? ['1'] : [].concat(e._instances);
+            assert.ok(insts.indexOf(inst) >= 0, iface + ' instance ' + inst);
+        });
+        assert.ok(spec.settings.some((s) => s.key === 'gnssProbe' && s.default === true));
+    });
+}
+
 (async () => {
     for (const [name, fn] of later) { await fn(); passed++; console.log('ok   ' + name); }
     console.log('\n' + passed + ' tests passed');

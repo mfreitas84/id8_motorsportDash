@@ -43,6 +43,7 @@ const { Agent } = require('./agent');               // reports to / obeys the Ap
 const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
 const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)
 const { Maker } = require('./maker');               // Tracks page: New circuit / New stage
+const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's other GPS sources (listen + log only)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -73,6 +74,10 @@ mgu.run({
         const lastRaw = {};                                    // the newest raw value of each record (Diagnostics)
         inputs.onRaw = (name, v) => { lastRaw[name] = v; dbg.raw(name, v); };   // raw car values, once a second, in Debug
         await inputs.init();
+        // GPS test (0.1.34): other GPS sources, listened to and logged only; Settings "GPS test"
+        const gnss = new GnssProbe(ctx, { onRaw: (name, v) => { lastRaw[name] = v; dbg.raw(name, v); } });
+        const gnssOn = () => S.get('gnssProbe') !== false;
+        if (gnssOn()) gnss.init().catch((e) => log.warn('gnss: ' + e));
         const demo = new Demo();
         const pos = new Position();
         const trail = new TrailRecorder();
@@ -104,9 +109,10 @@ mgu.run({
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
         const agent = new Agent(ctx, {
             usb,
-            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current() }],
+            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current()) }],
             onStop: () => {
                 if (logger.on) { logger.stop(); stats.hold(Date.now()); }
+                gnss.stop();
                 inputs.run(false); engine.run(false);
                 toast('Stopped by App Manager');
             },
@@ -134,20 +140,25 @@ mgu.run({
                     // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
                     // with Log format = Track Analyser ("Log saved: 0 rows" though the file was written; owner, 0.1.27)
                     const st = logger.status(), files = logger.current().length;
-                    logger.stop(); stats.hold(Date.now());
+                    logger.stop(); stats.hold(Date.now()); gnss.stopCsv();
                     toast('Log saved: ' + st.rows + ' rows' + (files > 1 ? ' in ' + files + ' files' : ''));
                     return;
                 }
                 logCols = logColumns((k) => S.get(k)); colLog.columns = logCols;
                 logOn = {}; logCols.forEach((c) => { logOn[c] = true; });
-                if (logger.start()) { stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + ')); }
+                if (logger.start()) {
+                    stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + '));
+                    // GPS test: its own CSV beside the session's, same time in the name
+                    const m = /(\d{8})[-_](\d{6})/.exec(logger.current()[0] || '');
+                    if (gnssOn() && !demoWas) gnss.startCsv(logger.dir, m ? m[1] + '-' + m[2] : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-'));
+                }
                 else toast('Cannot record: ' + logger.error);
             },
             saveUsb: () => {
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
-                const skip = logger.current();                     // still recording
+                const skip = logger.current().concat(gnss.current());   // still recording
                 return usb.save(logger.dir, skip, ['Track Dash', 'session'])        // where the App Manager copies them too
                     .then((r) => toast(r.copied ? 'Saved ' + r.copied + ' log' + (r.copied > 1 ? 's' : '') + ' to ' + r.dst
                         : 'USB: all ' + r.total + ' logs already on ' + r.dst))
@@ -252,6 +263,8 @@ mgu.run({
             const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on;
             inputs.run(wanted);
             engine.run(wanted && !dm && S.get('engineReads') !== false);
+            gnss.ref = pos.fixLatLon();                                       // the dash's own fix: the probe checks scales against it
+            gnss.run(wanted && !dm && gnssOn());
             stats.feed(d, now);
             if (logger.on) {
                 const fixLL = pos.fixLatLon(), b = brake(d, dm);
@@ -338,7 +351,8 @@ mgu.run({
         // ---- Settings > Diagnostics: a read-only report to the USB stick (diag.js) -------------------
         let diagMsg = '';
         const diagText = () => diag.report({ app: ctx.spec && ctx.spec.id, version: ctx.spec && ctx.spec.version,
-            sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null });
+            sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null,
+            sections: [{ title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() }] });
         const diagRow = () => {
             if (!ctx.settingsRow) return;
             let cardSheet;
@@ -373,9 +387,10 @@ mgu.run({
                     heading: 'Read-only report for the developer',
                     subtitle: 'catalog GPS names, raw car values, versions, USB state; or the whole catalog',
                     color: '#1c69d4',
-                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]; },
-                    note: () => diagMsg || (diag.catalogPath() ? 'Report: M2_logs/diag-<time>.txt. Catalog: M2_logs/someip-interfaces.json. Runs nothing, changes nothing.'
-                        : 'Report: M2_logs/diag-<time>.txt. Signal catalog not readable: update "mdev USB helper" in the Store.'),
+                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]
+                        .concat(gnssOn() ? gnss.summary() : [['GPS test', 'off in Settings']]); },
+                    note: () => diagMsg || (diag.catalogPath() ? 'Report: <VIN>_logs/Track Dash/diag/. Catalog: <VIN>_logs/someip-interfaces.json. Runs nothing, changes nothing.'
+                        : 'Report: <VIN>_logs/Track Dash/diag/. Signal catalog not readable: update "mdev USB helper" in the Store.'),
                     actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'Catalog to USB', run: catToUsb }, { label: 'To log', run: toLog }],
                 }); },
             });
@@ -395,6 +410,7 @@ mgu.run({
                 trailM: Math.round(trail.lengthM()), make: maker.on ? { kind: maker.d.kind, state: maker.d.state, m: Math.round(maker.d.len) } : null, rec: st.on ? { rows: st.rows, kb: Math.round(st.bytes / 1024) } : false,
                 engine: { state: engine.state, note: engine.note, iat: engine.v.iat, gearbox: engine.v.gearbox, stats: engine.stats, bdsGearbox: inputs.v.gearboxBds, bdsMoved: inputs.gearboxMoved },
                 gear: { gear: inputs.v.gear, stage: inputs.v.stage, seen: inputs.gearSeen }, boost: inputs.v.boost,
+                gnss: gnssOn() ? gnss.summary(now).map((r) => r.join(' ')) : 'off',
             };
         });
         dbg.settingsRow();
