@@ -34,7 +34,7 @@ const apps = readAll().map((a, i) => Object.assign({}, a, {
     cpuHist: Array.from({ length: 30 }, (_, k) => Math.max(0, (a.cpu || 2) * (0.6 + 0.5 * Math.sin(k / 3 + i)))),
 }));
 if (!apps.length) { console.error('no status files in ' + require(path.join(APP, 'agent')).DIR + ': run the app previews with the same MDEV_APPS_DIR'); process.exit(1); }
-const sel = { apps: new Set(apps.map((a) => a.id)), kinds: new Set(['app', 'debug', 'session']), row: null };
+const sel = { apps: new Set(apps.map((a) => a.id)), kinds: new Set(['app', 'debug', 'session']), row: null, files: new Set() };
 const act = new Proxy({}, { get: () => () => {} });
 // as on the car: the page is recorded (kit record.js), buttons and chips included (own: where the kit runs the
 // screen), then played back into a PC canvas
@@ -51,8 +51,11 @@ const shot = (name, draw) => {
 const m = { apps, now, sel, usb: { present: true, label: 'STICK' }, results: [], self: 'mdev_manager' };
 shot('manager-1-apps.png', (cv) => ui.apps(cv, t, m, act));
 const withLogs = apps.find((a) => a.id === 'mdev_trackdash') || apps[0];
-const appKind = (withLogs.logs || []).find((k) => k.files) || (withLogs.logs || [])[0];
+const appKind = (withLogs.logs || []).find((k) => k.cat === 'session' && k.files > 2) || (withLogs.logs || []).find((k) => k.files) || (withLogs.logs || [])[0];
 if (appKind) sel.row = { id: withLogs.id, cat: appKind.cat };
+// tick the two newest non-busy files of that row, as a tap on each would
+sel.files = new Set();
+if (appKind) (appKind.list || []).filter((f) => !f.busy).slice(0, 2).forEach((f) => sel.files.add(ui.fileKey(withLogs.id, appKind.cat, f.n)));
 shot('manager-2-logs.png', (cv) => ui.logs(cv, t, m, act));
 const f = appKind && appKind.list[0];
 const text = (f && readView(withLogs.id)) || (f && fs.existsSync(process.env.PREVIEW_LOG || '') ? fs.readFileSync(process.env.PREVIEW_LOG, 'utf8') : null);

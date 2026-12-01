@@ -155,6 +155,30 @@ test('copyLogs: every file of the kinds asked, but the busy one, into <title>/<k
     a.close(); b.close();
 });
 
+test('ticked files: copy / delete just those, each app its own; never a busy one or a name not listed', async () => {
+    const shared = tmp(), req = new Requests(shared), got = [];
+    const usb = { saveFiles: (list) => { got.push(...list); return Promise.resolve({ copied: list.length, total: list.length, dst: 'STICK/M2_logs' }); } };
+    const a = agentFor(shared, 'mdev_a', { usb }), b = agentFor(shared, 'mdev_b', { usb });
+    await settle(a); await settle(b);
+    const files = [{ id: 'mdev_a', cat: 'session', name: 'a.csv' }, { id: 'mdev_a', cat: 'session', name: 'b.csv' },
+        { id: 'mdev_a', cat: 'app', name: '../settings.json' }, { id: 'mdev_b', cat: 'debug', name: 'dbg-1.log' }];
+    req.send(['mdev_a', 'mdev_b'], 'copyLogs', null, { files }); await settle(a); await settle(b);
+    assert.deepStrictEqual(got.map((f) => f.sub.join('/') + '/' + f.name).sort(), ['MDEV_A/session/a.csv', 'MDEV_B/debug/dbg-1.log'],
+        'a.csv for A (b.csv being written), dbg-1.log for B; no path from the request');
+    req.send(['mdev_a'], 'deleteLogs', null, { files: [{ id: 'mdev_a', cat: 'app', name: 'mdev_a.log.1' }, { id: 'mdev_b', cat: 'debug', name: 'dbg-1.log' }] });
+    await settle(a); await settle(b);
+    assert.ok(!fs.existsSync(path.join(a.data, 'mdev_a.log.1')) && fs.existsSync(path.join(a.data, 'mdev_a.log')), 'only the file named');
+    assert.ok(fs.existsSync(path.join(b.data, 'debug', 'dbg-1.log')), 'B not asked: its file stays');
+    a.close(); b.close();
+});
+
+test('manager: ticked() keeps files that still exist and are not being written', () => {
+    const ui = require(path.join(ROOT, 'apps', 'mdev_manager', 'ui'));
+    const apps = [{ id: 'x', logs: [{ cat: 'session', list: [{ n: 'a.csv', b: 10 }, { n: 'b.csv', b: 5, busy: true }] }] }];
+    const sel = { files: new Set([ui.fileKey('x', 'session', 'a.csv'), ui.fileKey('x', 'session', 'b.csv'), ui.fileKey('x', 'session', 'gone.csv')]) };
+    assert.deepStrictEqual(ui.ticked({ apps, sel }), [{ id: 'x', cat: 'session', name: 'a.csv', b: 10 }]);
+});
+
 test('usb.js saveFiles copies into sub-folders and skips files already there (fake helper)', async () => {
     const { UsbBridge } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'usb'));
     const stick = tmp(), shm = tmp(), from = tmp();

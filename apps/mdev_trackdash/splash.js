@@ -1,10 +1,11 @@
 'use strict';
 /**
- * splash.js - the #UNDER2 motorsport logo for 4 s each time the app's screen is opened (0.1.24; 0.1.26: 4 s, every entry).
+ * splash.js - the #UNDER2 motorsport logo for 4 s when the app starts (0.1.24; 4 s since 0.1.26; 0.1.30: start only).
  *
- * Shown on the first frames of the app's screen after start() finished (inputs, tracks, settings all ready),
- * and again each time the screen is opened: the app keeps running in the background when it is left, so
- * "opened" = the first frame after a gap (the frame loop runs only while the screen shows). A tap skips it.
+ * Shown on the first frames of the app's screen after start() finished (inputs, tracks, settings all ready), once
+ * per app start. A tap skips it. 0.1.26 showed it again after any gap in the frames (the app keeps running when
+ * left), but a car popup (a call, a warning) stops the frames the same way, so the splash came back after every
+ * popup (owner: annoying): now only at the real start.
  *
  * The logo (logo.js, from tools/logo_import.py) is drawn as one glyph of an app font (brand.js): the Store's
  * renderer takes no pixel images, only glyph atlases.
@@ -13,15 +14,12 @@ const LOGO = require('./logo');
 const brand = require('./brand');
 
 const SHOW_MS = 4000;
-const GAP_MS = 1500;            // no frame for this long: the screen was left; the next frame is a new entry
 
 class Splash {
     constructor(ms) { this.ms = ms === undefined ? SHOW_MS : ms; this.until = null; this.done = false; }
 
-    /** True while the splash shows. Call every frame with now: the first frame of an entry starts the 4 s. */
+    /** True while the splash shows. Call every frame with now: the first frame after the start starts the 4 s. */
     active(now) {
-        if (this.lastFrame !== undefined && now - this.lastFrame > GAP_MS) { this.done = false; this.until = null; }   // opened again
-        this.lastFrame = now;
         if (this.done) return false;
         if (this.until === null) this.until = now + this.ms;
         if (now >= this.until) { this.done = true; return false; }
@@ -42,4 +40,4 @@ class Splash {
     }
 }
 
-module.exports = { Splash, SHOW_MS, GAP_MS };
+module.exports = { Splash, SHOW_MS };

@@ -6,9 +6,9 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.29, in use on the car |
-| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.1, to verify on the car |
-| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs | v0.1.0, to verify on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.30, in use on the car |
+| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.2, to verify on the car |
+| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files) | v0.1.1, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
 did. Its gate and poller tests moved to `tests/test_guard.js`.
@@ -137,8 +137,8 @@ Settings → *Warnings* (top of the list) → its own entry: on / off, show for 
 background colour (gray, blue, yellow, red, green). A tap closes it; while the condition stays true it comes back
 after *Warnings repeat every* (60 s) from the close.
 
-**Splash and menu-bar logo (0.1.24, 0.1.26):** the #UNDER2 motorsport logo for 4 s each time the app is opened (tap
-skips), and a small #UNDER2 with the version at the right end of the menu bar. Regenerate both: `python tools/logo_import.py`.
+**Splash and menu-bar logo (0.1.24, 0.1.30):** the #UNDER2 motorsport logo for 4 s when the app starts (tap skips;
+not again after leaving the app or a car popup), and a small #UNDER2 with the version at the right end of the menu bar. Regenerate both: `python tools/logo_import.py`.
 
 **App Manager link (0.1.27, every app):** each app carries `agent.js` (the same file in every app): it writes its
 status to `/dev/shm/mdev-apps/<id>.json` every 2 s and does the App Manager's requests from `manager.json` (Stop /

@@ -5,14 +5,16 @@
  *   Apps   a card per app: running / stopped / no answer, memory, CPU (with the last minute as bars), logs,
  *          Stop / Resume (Stop = the app goes idle: agent.js; never for the App Manager itself)
  *   Logs   pick apps and log kinds, see what they hold (rows: app x kind, files, size), the files of the row
- *          picked (tap one: Read), then Copy to USB / Delete (pressed twice). Results come back from each app.
+ *          picked: tap a file to tick it, READ to open it. Copy to USB / Delete (pressed twice) act on the ticked
+ *          files, or, with none ticked, on every file of the rows. Results come back from each app.
  *   Read   a log's text (the newest 64 KB), wrapped to the width, newest at the bottom; Older / Newer / Close.
  *
- * m = { apps: [status + { state, cpuHist }], now, sel: { apps: Set, kinds: Set, row }, usb: UsbBridge status,
+ * m = { apps: [status + { state, cpuHist }], now, sel: { apps: Set, kinds: Set, row, files: Set of fileKey() },
+ *       usb: UsbBridge status,
  *       results: [{ title, ok, msg }], self: this app's id }
  *       view: { title, name, cut (bytes left out at the start), text (null while the app reads it), scroll }
  * act = { stop(id), resume(id), toggleApp(id), allApps(), toggleKind(cat), pickRow(id, cat), copy(), del(),
- *         read(id, cat, name), scroll(lines), closeView() }
+ *         read(id, cat, name), toggleFile(id, cat, name), clearFiles(), scroll(lines), closeView() }
  */
 const G = require('./kit/gauges');
 
@@ -23,6 +25,17 @@ const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions']];
 const kb = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const ago = (ms) => { const s = Math.round(ms / 1000); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
 const fit = (cv, s, size, w, opt) => { s = String(s); while (s.length > 1 && cv.textWidth(s, size, opt) > w) s = s.slice(0, -2) + '.'; return s; };
+/** A ticked file's key in sel.files. */
+const fileKey = (id, cat, name) => id + '|' + cat + '|' + name;
+/** The ticked files that still exist: [{ id, cat, name, b }] (a file deleted or rotated meanwhile drops out). */
+function ticked(m) {
+    const out = [];
+    if (!m.sel.files || !m.sel.files.size) return out;
+    m.apps.forEach((a) => (a.logs || []).forEach((k) => (k.list || []).forEach((f) => {
+        if (!f.busy && m.sel.files.has(fileKey(a.id, k.cat, f.n))) out.push({ id: a.id, cat: k.cat, name: f.n, b: f.b });
+    })));
+    return out;
+}
 const sumLogs = (a) => (a.logs || []).reduce((acc, k) => ({ files: acc.files + k.files, bytes: acc.bytes + k.bytes }), { files: 0, bytes: 0 });
 
 /** Full width, as the other apps' pages (draw.span in Track Dash). */
@@ -129,7 +142,8 @@ function logs(cv, t, m, act) {
         if (on) cv.roundRect(M.x + 8, ry, M.w - 16, rh, 8, G.withAlpha(t.sel || t.accent, 0.22));
         cv.text(fit(cv, r.a.title, 22, cx[1] - cx[0] - 12), cx[0], ry + 28, 22, t.text, { literal: true });
         cv.text(r.k.label, cx[1], ry + 28, 22, t.text, { literal: true });
-        cv.text(String(r.k.files), cx[2], ry + 28, 22, r.k.files ? t.text : t.dim);
+        const nt = (r.k.list || []).filter((f) => m.sel.files && m.sel.files.has(fileKey(r.a.id, r.k.cat, f.n))).length;
+        cv.text(nt ? nt + ' of ' + r.k.files : String(r.k.files), cx[2], ry + 28, 22, nt ? t.sel || t.accent : r.k.files ? t.text : t.dim);
         cv.text(kb(r.k.bytes), cx[3], ry + 28, 22, r.k.files ? t.text : t.dim, { align: 'right' });
         if (cv.own && cv.target) cv.target(M.x + 8, ry, M.w - 16, rh, () => act.pickRow(r.a.id, r.k.cat), 'row_' + r.a.id + '_' + r.k.cat, 8);
         ry += rh + 2;
@@ -140,11 +154,14 @@ function logs(cv, t, m, act) {
     if (more) cv.text('+ ' + (rows.length - shown.length) + ' more rows: pick fewer apps or kinds', cx[0], ry + 26, 18, t.dim);
     // totals + actions (the totals count every row, shown or not)
     const bw = (M.w - 36 - 14) / 2;
-    cv.text('Selected: ' + tf + ' file' + (tf === 1 ? '' : 's') + ', ' + kb(tb), M.x + 18, by - 16, 20, t.dim);
+    // ticked files win: then Copy / Delete act on just those
+    const tk = ticked(m), nf = tk.length ? tk.length : tf, nb = tk.length ? tk.reduce((a, f) => a + f.b, 0) : tb;
+    const what = nf + ' file' + (nf === 1 ? '' : 's');
+    cv.text((tk.length ? 'Ticked: ' : 'Selected: ') + what + ', ' + kb(nb), M.x + 18, by - 16, 20, tk.length ? t.text : t.dim);
     const u = m.usb || {};
     const usbWhy = !u.present ? (u.why || 'no USB stick') : u.why || null;
-    G.button(cv, t, M.x + 18, by, bw, 54, usbWhy ? 'Copy to USB' : 'Copy to USB (' + (u.label || 'stick') + ')', act.copy, { primary: true, busy: !tf || !!usbWhy, key: 'copy' });
-    G.button(cv, t, M.x + 18 + bw + 14, by, bw, 54, 'Delete', act.del, { color: t.crit, confirm: true, busy: !tf, key: 'del' });
+    G.button(cv, t, M.x + 18, by, bw, 54, tk.length ? 'Copy ' + what + ' to USB' : usbWhy ? 'Copy to USB' : 'Copy to USB (' + (u.label || 'stick') + ')', act.copy, { primary: true, busy: !nf || !!usbWhy, key: 'copy' });
+    G.button(cv, t, M.x + 18 + bw + 14, by, bw, 54, tk.length ? 'Delete ' + what : 'Delete', act.del, { color: t.crit, confirm: true, busy: !nf, key: 'del' });
     if (usbWhy) cv.text('USB: ' + usbWhy, M.x + M.w - 18, by - 14, 18, t.dim, { align: 'right' });
 
     // right: the files of the picked row, or the results of the last request
@@ -162,18 +179,36 @@ function logs(cv, t, m, act) {
     }
     const pick = m.sel.row && rows.find((r) => r.a.id === m.sel.row.id && r.k.cat === m.sel.row.cat);
     if (!pick) { cv.text('Tap a row to see its files.', R.x + 18, R.y + 74, 20, t.dim); return; }
-    cv.text(fit(cv, pick.a.title + ' - ' + pick.k.label, 20, R.w - 36), R.x + 18, R.y + 70, 20, t.dim, { literal: true });
-    let yy = R.y + 104;
+    cv.text(fit(cv, pick.a.title + ' - ' + pick.k.label, 20, R.w - 36 - (m.sel.files && m.sel.files.size ? 150 : 0)), R.x + 18, R.y + 70, 20, t.dim, { literal: true });
+    // a row per file: tick box, name, size, READ. A tap on the row ticks / unticks it (not one being written)
+    let yy = R.y + 92;
+    const rowH = 40, pillW = 76, S2 = t.sel || t.accent;
     (pick.k.list || []).slice(0, 8).forEach((f) => {
-        cv.text(fit(cv, f.n, 19, R.w - 150), R.x + 18, yy, 19, f.busy ? AMBER : t.text, { literal: true });
-        cv.text(kb(f.b), R.x + R.w - 18, yy, 19, t.dim, { align: 'right' });
-        if (cv.own && cv.target) cv.target(R.x + 8, yy - 24, R.w - 16, 32, () => act.read(pick.a.id, pick.k.cat, f.n), 'file_' + f.n, 6);
-        yy += 34;
+        const on = m.sel.files && m.sel.files.has(fileKey(pick.a.id, pick.k.cat, f.n));
+        if (on) cv.roundRect(R.x + 8, yy, R.w - 16, rowH - 4, 6, G.withAlpha(S2, 0.18));
+        const bx = R.x + 18, byy = yy + (rowH - 4) / 2 - 11;
+        cv.roundRect(bx, byy, 22, 22, 5, on ? S2 : G.withAlpha('#ffffff', f.busy ? 0.05 : 0.12));
+        if (on) { cv.line(bx + 5, byy + 11, bx + 10, byy + 16, 3, '#ffffff'); cv.line(bx + 10, byy + 16, bx + 18, byy + 6, 3, '#ffffff'); }
+        cv.text(fit(cv, f.n, 19, R.w - 36 - 36 - 90 - pillW), bx + 34, yy + 26, 19, f.busy ? AMBER : t.text, { literal: true });
+        cv.text(kb(f.b), R.x + R.w - 26 - pillW, yy + 26, 18, t.dim, { align: 'right' });
+        const px = R.x + R.w - 14 - pillW;
+        cv.roundRect(px, yy + 4, pillW, rowH - 12, (rowH - 12) / 2, G.withAlpha('#ffffff', 0.1));
+        cv.text('READ', px + pillW / 2, yy + 26, 15, t.text, { align: 'center', font: 'bold', spacing: 1.5 });
+        if (cv.own && cv.target) {
+            // READ first: the kit takes the first target a tap falls in
+            cv.target(px - 6, yy, pillW + 12, rowH - 4, () => act.read(pick.a.id, pick.k.cat, f.n), 'read_' + f.n, 6);
+            if (!f.busy) cv.target(R.x + 8, yy, R.w - 16 - pillW - 16, rowH - 4, () => act.toggleFile(pick.a.id, pick.k.cat, f.n), 'tick_' + f.n, 6);
+        }
+        yy += rowH;
     });
-    if (pick.k.files) cv.text('Tap a file to read it.', R.x + 18, R.y + R.h - 44, 16, t.dim);
-    if (!pick.k.files) cv.text('none', R.x + 18, yy, 19, t.dim);
-    else if (pick.k.files > 8) cv.text('+ ' + (pick.k.files - 8) + ' older', R.x + 18, yy, 18, t.dim);
-    if ((pick.k.list || []).some((f) => f.busy)) cv.text('amber = being written: not copied or deleted', R.x + 18, R.y + R.h - 20, 16, t.dim);
+    if (!pick.k.files) cv.text('none', R.x + 18, yy + 20, 19, t.dim);
+    else if (pick.k.files > 8) cv.text('+ ' + (pick.k.files - 8) + ' older', R.x + 18, yy + 16, 18, t.dim);
+    const nTick = m.sel.files ? m.sel.files.size : 0;
+    if (nTick && cv.own && cv.target) {
+        cv.text('Clear ticks', R.x + R.w - 18, R.y + 70, 18, S2, { align: 'right', font: 'bold' });
+        cv.target(R.x + R.w - 140, R.y + 48, 130, 34, act.clearFiles, 'clear_ticks', 6);
+    }
+    cv.text((pick.k.list || []).some((f) => f.busy) ? 'Tap = tick for Copy / Delete.  Amber = being written.' : 'Tap = tick for Copy / Delete.', R.x + 18, R.y + R.h - 20, 16, t.dim);
 }
 
 /* ---------------- Read ---------------- */
@@ -230,4 +265,4 @@ function summary(list) {
     return list.length + ' APP' + (list.length === 1 ? '' : 'S') + '  ' + run + ' RUNNING' + (stop ? '  ' + stop + ' STOPPED' : '');
 }
 
-module.exports = { apps, logs, reader, summary, span, kb, wrap, STATE, KINDS };
+module.exports = { apps, logs, reader, summary, span, kb, wrap, ticked, fileKey, STATE, KINDS };

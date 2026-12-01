@@ -284,6 +284,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   cleared" (`draw.holdRing`). Only where the map shows the live trail (no saved track line), no overlay / splash /
   App Manager stop. Same as Tracks > Restart trail.
 
+- 0.1.30 (2026-12-01): **splash only at the real app start** (owner: it came back after every car popup, a popup
+  stops the frames like leaving the app does; the 0.1.26 frame-gap rule is gone). App Manager 0.1.1 / agent: ticked
+  files (below).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the
@@ -300,7 +304,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - Track Dash 0.1.27 stop: recording saved, SOME/IP + UDS polling off, alerts off. Flap 0.1.1 stop: flap handed back
   (OEM), no sends / reads. Cost measured in previews: each app 0.1-0.6 % CPU total.
 - Manager UI (`ui.js`): Apps (cards: state, mem, CPU + last minute, logs, Stop/Resume), Logs (apps x kinds with files,
-  files of a row, tap = Read; Copy to USB; Delete pressed twice), Read (wrapped, newest at the bottom, Older/Newer).
+  files of a row: tap = tick, READ pill = Read; Copy to USB / Delete (pressed twice) act on the TICKED files, else whole
+  kinds - 0.1.1, owner: copy chosen files; request `files: [{ id, cat, name }]`, each app its own, by listed name), Read (wrapped, newest at the bottom, Older/Newer).
   Preview: `MDEV_APPS_DIR=<dir> node tools/preview_manager.js` with the app previews running on the same dir.
 
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`

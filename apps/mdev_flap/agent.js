@@ -10,7 +10,8 @@
  *       { id, title, version, pid, t, started, stopped, mem: { rssMb, heapMb }, cpu (% of one core, last 2 s),
  *         logs: [{ cat, label, files, bytes, newest, list: [{ n, b, t }] }], done: [{ seq, op, ok, msg, at }] }
  *   /dev/shm/mdev-apps/manager.json   the App Manager's requests: { t, cmds: [{ seq, to: [ids] | '*', op, cats }] }
- *       op: stop | resume | deleteLogs | copyLogs (cats: which log kinds, e.g. ['app', 'debug', 'session'])
+ *       op: stop | resume | deleteLogs | copyLogs (cats: which log kinds, e.g. ['app', 'debug', 'session'];
+ *           or files: [{ id, cat, name }] = just those files, each app taking its own id's, by listed name only)
  *           | readFile (cat, name): the newest READ_MAX bytes of that log go to <id>.view.txt, described in the
  *             status's "view": { seq, cat, name, bytes, from } (from > 0: the start was cut off)
  * Only LOGS are listed, read, copied or deleted (owner's decision 2026-12-01): an app's other files (settings,
@@ -162,8 +163,8 @@ class Agent {
         try {
             if (c.op === 'stop') return Promise.resolve(this.stop()).then(() => this._ack(c, true, 'stopped'));
             if (c.op === 'resume') return Promise.resolve(this.resume()).then(() => this._ack(c, true, 'running'));
-            if (c.op === 'deleteLogs') return Promise.resolve(this._ack(c, true, this.deleteLogs(c.cats)));
-            if (c.op === 'copyLogs') return this.copyLogs(c.cats).then((m) => this._ack(c, true, m), (e) => this._ack(c, false, e.message));
+            if (c.op === 'deleteLogs') return Promise.resolve(this._ack(c, true, this.deleteLogs(c.cats, c.files)));
+            if (c.op === 'copyLogs') return this.copyLogs(c.cats, c.files).then((m) => this._ack(c, true, m), (e) => this._ack(c, false, e.message));
             if (c.op === 'readFile') return Promise.resolve(this._ack(c, true, this.readFile(c)));
             this._ack(c, false, 'unknown request ' + c.op);
         } catch (e) { this._ack(c, false, e.message); }
@@ -189,15 +190,30 @@ class Agent {
         return this.kinds.filter((k) => want.indexOf(k.cat) >= 0);
     }
 
-    /** Delete the chosen kinds' files (never one being written). Returns what it did, as text. */
-    deleteLogs(cats) {
-        let n = 0, bytes = 0, kept = 0;
-        this._pick(cats).forEach((k) => {
+    /**
+     * The files a request means: [{ k, f, busy }]. files ([{ id, cat, name }], the App Manager's ticked files): this
+     * app's entries only, matched against the listed logs by name (nothing else, no path from the request);
+     * otherwise every file of the kinds in cats.
+     */
+    _targets(cats, files) {
+        const mine = Array.isArray(files) ? files.filter((x) => x && x.id === this.id) : null;
+        const out = [];
+        (mine ? this.kinds.filter((k) => mine.some((x) => x.cat === k.cat)) : this._pick(cats)).forEach((k) => {
             const busy = k.busy ? [].concat(k.busy() || []) : [];
             listKind(k).forEach((f) => {
-                if (busy.indexOf(f.n) >= 0) { kept++; return; }
-                try { fs.unlinkSync(f.path); n++; bytes += f.b; } catch (e) { kept++; }
+                if (mine && !mine.some((x) => x.cat === k.cat && x.name === f.n)) return;
+                out.push({ k, f, busy: busy.indexOf(f.n) >= 0 });
             });
+        });
+        return out;
+    }
+
+    /** Delete the chosen kinds' files, or the files named (never one being written). Returns what it did, as text. */
+    deleteLogs(cats, files) {
+        let n = 0, bytes = 0, kept = 0;
+        this._targets(cats, files).forEach((x) => {
+            if (x.busy) { kept++; return; }
+            try { fs.unlinkSync(x.f.path); n++; bytes += x.f.b; } catch (e) { kept++; }
         });
         return 'deleted ' + n + ' file' + (n === 1 ? '' : 's') + ' (' + Math.round(bytes / 1024) + ' KB)' + (kept ? ', ' + kept + ' in use kept' : '');
     }
@@ -220,15 +236,12 @@ class Agent {
         return 'read ' + f.n + (from ? ' (newest ' + Math.round(len / 1024) + ' KB of ' + Math.round(size / 1024) + ' KB)' : '');
     }
 
-    /** Copy the chosen kinds' files to <stick>/M2_logs/<title>/<kind>/. Resolves what it did, as text. */
-    copyLogs(cats) {
+    /** Copy the chosen kinds' files, or the files named, to <stick>/M2_logs/<title>/<kind>/. Resolves what it did. */
+    copyLogs(cats, files) {
         const usb = this.opts.usb;
         if (!usb || typeof usb.saveFiles !== 'function') return Promise.reject(new Error('no USB copy in this app'));
-        const list = [];
-        this._pick(cats).forEach((k) => {
-            const busy = k.busy ? [].concat(k.busy() || []) : [];
-            listKind(k).forEach((f) => { if (busy.indexOf(f.n) < 0) list.push({ from: f.path, sub: [safeName(this.title), k.cat], name: f.n, bytes: f.b }); });
-        });
+        const list = this._targets(cats, files).filter((x) => !x.busy)
+            .map((x) => ({ from: x.f.path, sub: [safeName(this.title), x.k.cat], name: x.f.n, bytes: x.f.b }));
         if (!list.length) return Promise.resolve('no log files');
         return usb.saveFiles(list).then((r) => 'copied ' + r.copied + ' of ' + list.length + ' to ' + r.dst);
     }

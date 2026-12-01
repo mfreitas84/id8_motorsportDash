@@ -422,16 +422,11 @@ test('trackdb overrides (AiM Tracks-DB-PT): Portimao is the car layout, start / 
     assert.ok(worst < 40, 'sharpest bend ' + Math.round(worst) + ' deg');
 });
 
-test('splash: 4 s on every entry (the app keeps running; a frame gap = the screen was opened again)', () => {
+test('splash: only at the app start - not again after a gap in the frames (a car popup, leaving the app)', () => {
     const { Splash } = require(path.join(APP, 'splash'));
     const sp = new Splash();
-    let t = 0;
-    const run = (ms) => { let on = false; for (const end = t + ms; t < end; t += 100) on = sp.active(t); return on; };
-    assert.ok(sp.active(t));
-    assert.ok(run(3800), 'still at 3.8 s'); assert.ok(!run(400), 'gone after 4 s');
-    assert.ok(!run(10000), 'stays gone while the screen stays open');
-    t += 60000;                                   // left the app for a minute
-    assert.ok(sp.active(t), 'back on the next entry');
+    assert.ok(sp.active(0)); assert.ok(sp.active(3900)); assert.ok(!sp.active(4000));
+    assert.ok(!sp.active(4000 + 60000), 'a minute away (popup / other app): no splash');
 });
 
 test('header (GPU, compact): a right: true badge puts the badges at the right end of the room (id8 patch)', () => {

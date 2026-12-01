@@ -41,7 +41,7 @@ mgu.run({
 
         let page = 0, toastMsg = '', toastT = 0;
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
-        const sel = { apps: new Set(), kinds: new Set(['app', 'debug', 'session']), row: null, seeded: false };
+        const sel = { apps: new Set(), kinds: new Set(['app', 'debug', 'session']), row: null, files: new Set(), seeded: false };
         const hist = {};                  // id -> CPU values
         let lastT = {};                   // id -> status time last added to hist
         let pending = null;               // { seq, op, ids, at }
@@ -56,10 +56,10 @@ mgu.run({
             return Object.assign({}, a, { state: !fresh ? 'gone' : a.stopped ? 'stopped' : 'running', cpuHist: hist[a.id] || [] });
         });
 
-        const send = (ids, op, cats) => {
-            const seq = req.send(ids, op, cats);
+        const send = (ids, op, cats, files) => {
+            const seq = req.send(ids, op, cats, files ? { files } : null);
             pending = { seq, op, ids: [].concat(ids), at: Date.now() };
-            dbg.event('request ' + op, { seq, to: ids, cats });
+            dbg.event('request ' + op, { seq, to: ids, cats, files: files ? files.length : undefined });
             return seq;
         };
         const picked = (apps) => apps.filter((a) => sel.apps.has(a.id) && a.state !== 'gone').map((a) => a.id);
@@ -70,12 +70,6 @@ mgu.run({
             allApps: () => { const apps = list(Date.now()); const all = apps.every((a) => sel.apps.has(a.id)); sel.apps = new Set(all ? [] : apps.map((a) => a.id)); },
             toggleKind: (cat) => { if (sel.kinds.has(cat)) sel.kinds.delete(cat); else sel.kinds.add(cat); },
             pickRow: (id, cat) => { sel.row = sel.row && sel.row.id === id && sel.row.cat === cat ? null : { id, cat }; pending = null; },
-            copy: () => {
-                const ids = picked(list(Date.now()));
-                if (!ids.length) return toast('No app picked that answers');
-                send(ids, 'copyLogs', Array.from(sel.kinds));
-                toast('Copy to USB: asked ' + ids.length + ' app' + (ids.length === 1 ? '' : 's'));
-            },
             read: (id, cat, name) => {
                 const a = list(Date.now()).find((x) => x.id === id);
                 const seq = req.send([id], 'readFile', null, { cat, name });
@@ -84,8 +78,30 @@ mgu.run({
             },
             scroll: (n) => { if (view) view.scroll = Math.max(0, (view.scroll || 0) + n); },
             closeView: () => { view = null; },
+            toggleFile: (id, cat, name) => { const k = ui.fileKey(id, cat, name); if (sel.files.has(k)) sel.files.delete(k); else sel.files.add(k); pending = null; },
+            clearFiles: () => { sel.files.clear(); },
+            // Copy / Delete: the ticked files when there are some (one request, each app takes its own), else whole kinds
+            copy: () => {
+                const apps = list(Date.now()), tk = ui.ticked({ apps, sel });
+                if (tk.length) {
+                    const ids = Array.from(new Set(tk.map((f) => f.id)));
+                    send(ids, 'copyLogs', null, tk.map((f) => ({ id: f.id, cat: f.cat, name: f.name })));
+                    return toast('Copy to USB: ' + tk.length + ' file' + (tk.length === 1 ? '' : 's'));
+                }
+                const ids = picked(apps);
+                if (!ids.length) return toast('No app picked that answers');
+                send(ids, 'copyLogs', Array.from(sel.kinds));
+                toast('Copy to USB: asked ' + ids.length + ' app' + (ids.length === 1 ? '' : 's'));
+            },
             del: () => {
-                const ids = picked(list(Date.now()));
+                const apps = list(Date.now()), tk = ui.ticked({ apps, sel });
+                if (tk.length) {
+                    const ids = Array.from(new Set(tk.map((f) => f.id)));
+                    send(ids, 'deleteLogs', null, tk.map((f) => ({ id: f.id, cat: f.cat, name: f.name })));
+                    sel.files.clear();
+                    return toast('Delete: ' + tk.length + ' file' + (tk.length === 1 ? '' : 's'));
+                }
+                const ids = picked(apps);
                 if (!ids.length) return toast('No app picked that answers');
                 send(ids, 'deleteLogs', Array.from(sel.kinds));
                 toast('Delete: asked ' + ids.length + ' app' + (ids.length === 1 ? '' : 's'));

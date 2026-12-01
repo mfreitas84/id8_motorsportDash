@@ -36,7 +36,7 @@ const names = require('./names');                   // Settings > Driver: names,
 const menus = require('./menus');                   // Settings > Driver / Warnings
 const { Alerts } = require('./alerts');              // warning overlay: which and when
 const { drawOverlay } = require('./overlay');       // ... and how it looks
-const { Splash } = require('./splash');              // #UNDER2 logo, 4 s on each entry
+const { Splash } = require('./splash');              // #UNDER2 logo, 4 s at the app's start
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
 const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
@@ -246,7 +246,7 @@ mgu.run({
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
-            if (splash.active(now)) {                      // the logo, 4 s on each entry (all loaded by then)
+            if (splash.active(now)) {                      // the logo, 4 s at the app's start (all loaded by then)
                 holdRect = null;                           // (a touch skips the splash, never holds the map)
                 const sp = draw.span(cv);
                 splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });
