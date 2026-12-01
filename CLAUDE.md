@@ -326,10 +326,18 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 
 - 0.1.34 (2026-12-01): TPMS 65533 = not set (the G87 sends it as the target pressure; was read as 6553 bar, unused).
   Owner's 0.1.33 logs: VIN folder, per-app stick folders, Diagnostics all ok (parked tests only; track / stage recording
-  not yet tried on the road). **Lead for timing without an external antenna** (catalog, not tried):
-  `de.bmw.infotainment.SatellitePositioning` event `updatePosition` (32770) = `nmeaString` (raw NMEA from the
-  head unit's receiver; its rate is unknown, maybe > 1 Hz), and `NMEARawData(2)` event `GNSSRawDataAll` (lat / lon
-  UInt32, speed, course, accuracy, satellites). Both events only (no getter): may never fire, as other notifiers.
+  not yet tried on the road).
+  **GPS test** (`gnss_probe.js`, Settings "GPS test", default on; owner: lap timing without an external antenna would be
+  "a very NICE feature"): listens to the unit's other GPS sources from its catalog and measures how often each gives a
+  NEW value: NMEARawData / NMEARawData2 (inst 1, 2) events GNSSRawDataAll / gnssRawDataAll; SatellitePositioning (inst 1,
+  RawGnss_Internal) events updatePosition (`nmeaString`, raw NMEA) / updatePPS and field basicPearlChain (1-5 x Int32
+  lat / lon + heading, getter); navigation.PositioningCAN fields statusGpsPosition / gpsRawData; GPSData instance
+  `DeadReckoning_internal` GPSPositionCAN (the unit's own dead reckoning; if the dash's GPS breaks after 0.1.34, drop
+  that instance from app.json first); GPSData 1 GPSPositionCAN polled at 10 Hz (how often the dash's own source really
+  changes). Fields polled 10 Hz only while the dash polls. lat / lon decoded by NMEA text or by the scale that lands
+  within 0.05 deg of the dash's fix (`guess()`). Out: Diagnostics rows + report section "GPS test", debug raw, and
+  `logs/gnss_<time>.csv` beside each REC LOG session (changed values only). All `_optional` (the unit's build drops what
+  it lacks). Listen / read only; nothing used by the dash yet.
 
 - 0.1.35 (2026-12-01): **Tracks list scrolls** past what fits (6 rows; it was cut at 7, owner): kit page scroll
   (`cv.scroll = { y, bar }` + `ctx.onScroll`; a drag on the page or the controller moves it a row at a time, a tap still

@@ -121,7 +121,13 @@ back at its start after 600 m). Then name it (*Rename*: on-screen keyboard, whil
 *Discard*. A **stage** is an open road with a separate start (green) and finish (red) line; once saved it
 works like a track (detected within 250 m of its line, shown on the Dash). The draft survives leaving the
 app (`data/make.json`). Recording never touches the Dash's live trail. *Delete* removes any track or stage,
-built-in ones too (they stay out: `hidden_builtin` in tracks.json). No timing yet (needs an external GPS).
+built-in ones too (they stay out: `hidden_builtin` in tracks.json). No timing yet (needs faster GPS).
+
+**GPS test (0.1.34, Settings > GPS test, on by default):** listens to the head unit's other GPS sources (raw NMEA,
+GNSS raw data, the satellite "pearl chain", its dead-reckoned position) and measures how often each gives a new
+position: Settings > Diagnostics shows the fastest, the Diagnostics report lists them all, and REC LOG writes
+`gnss_<time>.csv` beside each session. If one is faster than 1 Hz, lap / stage timing can come without an external
+antenna. It only listens and reads.
 Tracks live in the app's
 `data/tracks.json`, in **CanBusTrackAnalyser's format** plus `line`, so the two can share tracks. The dot
 moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
