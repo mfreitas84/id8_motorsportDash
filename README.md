@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.25, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.26, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.0, to verify on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
@@ -119,8 +119,9 @@ moves at 10 Hz between GPS fixes, from speed and yaw rate (`position.js`).
 (`apps/mdev_trackdash/trackdb.js`), so the map shows the real circuit on the first visit, no lap needed. Generated
 from an `id8-trackdb` JSON (outlines converted from AiM `.kmb` track files) by
 `node tools/trackdb_import.js <trackdb.json>`; its `DROP` list leaves out Nürburgring GP (overlaps the
-Nordschleife) and Braga kart. Their start / finish is the outline's first point, **not surveyed** (Estoril's is
-~280 m off): set it at the track with *Start/finish here*, which stores your copy in `tracks.json` (Delete goes
+Nordschleife) and Braga kart. Portimão is the car layout and Estoril / Portimão take their start / finish from the owner's AiM track DB
+(0.1.26, `tools/aim_tkk.py`, `tools/trackdb_overrides.json`); the others use the outline's first point. None is
+**surveyed**: set it at the track with *Start/finish here*, which stores your copy in `tracks.json` (Delete goes
 back to the built-in). Your own tracks come first and replace a built-in of the same id. When several detect
 circles hold the car, the track whose line passes nearest wins.
 
@@ -134,8 +135,8 @@ Settings → *Warnings* (top of the list) → its own entry: on / off, show for 
 background colour (gray, blue, yellow, red, green). A tap closes it; while the condition stays true it comes back
 after *Warnings repeat every* (60 s) from the close.
 
-**Splash and menu-bar logo (0.1.24):** the #UNDER2 motorsport logo for 2 s once the app has loaded (tap skips),
-and a small #UNDER2 at the right end of the menu bar. Regenerate both: `python tools/logo_import.py`.
+**Splash and menu-bar logo (0.1.24, 0.1.26):** the #UNDER2 motorsport logo for 4 s each time the app is opened (tap
+skips), and a small #UNDER2 with the version at the right end of the menu bar. Regenerate both: `python tools/logo_import.py`.
 
 **Tracks page (0.1.23):** full width; the right panel shows the selected track's outline (the car's dot when you are
 on it).

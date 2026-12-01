@@ -18,3 +18,4 @@ ru / zh-CN fault-text databases).
 - `kit/runtime/mgu.js`: lets an app switch the kit's data/<id>.log off completely (Settings > Logging = Off)
 - `kit/runtime/gauges.js`: header badges can be a picture: a glyph of an app font ({ image: { font, ch, w, h, sizes } }, the size made for the bar height drawn 1:1): Track Dash's mini logo at the right end of the menu bar
 - `kit/runtime/fonts.js`: an app can add its own glyph-atlas family from memory (fonts.register): Track Dash draws its logos as glyphs
+- `kit/runtime/gauges.js`: headers: a badge marked right: true puts the badges at the right end of the header's room (left of the HMI's status icons), not right after the tabs: Track Dash's version + mini logo

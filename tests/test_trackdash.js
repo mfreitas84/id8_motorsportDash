@@ -347,13 +347,13 @@ test('tyres: pressure raw / 10 = bar, temperature raw - 40 = degC (checked on th
 });
 
 // ---- splash (splash.js) -------------------------------------------------------------------------------
-test('splash: 2 s from the first frame, once; a tap skips it', () => {
+test('splash: 4 s from the first frame of an entry; a tap skips it', () => {
     const { Splash } = require(path.join(APP, 'splash'));
     const sp = new Splash();
-    assert.ok(sp.active(10000)); assert.ok(sp.active(11999));
-    assert.ok(!sp.active(12000)); assert.ok(!sp.active(10000), 'never again in this run');
+    for (let t = 10000; t < 14000; t += 100) assert.ok(sp.active(t), 'on at ' + t);
+    assert.ok(!sp.active(14000));
     const s2 = new Splash(); s2.active(0); s2.skip();
-    assert.ok(!s2.active(1));
+    assert.ok(!s2.active(100));
 });
 
 const KR = (m) => require(path.join(__dirname, '..', 'kit', 'runtime', m));
@@ -395,6 +395,52 @@ test('splash: the big logo draws (software canvas)', () => {
     let white = 0;
     for (let i = 0; i < cv.d.length; i += 4) if (cv.d[i] > 230 && cv.d[i + 1] > 230 && cv.d[i + 2] > 230) white++;
     assert.ok(white > 40000, 'logo pixels: ' + white);
+});
+
+test('trackdb overrides (AiM Tracks-DB-PT): Portimao is the car layout, start / finish from AiM', () => {
+    const geo = require(path.join(APP, 'geo'));
+    const ov = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'trackdb_overrides.json'), 'utf8'));
+    const por = TRACKDB.tracks.find((t) => t.id === 'portimao'), est = TRACKDB.tracks.find((t) => t.id === 'estoril');
+    assert.ok(Math.abs(por.length_m - 4653) < 60, 'Portimao car layout ~4.65 km: ' + por.length_m);
+    assert.strictEqual(por.layout, 'GP (car)');
+    // every AiM car point of the splice is on the line
+    ov.portimao.splice.forEach((p) => assert.ok(Math.min(...por.line.map((q) => geo.distance(p, q))) < 1, 'splice point on the line'));
+    for (const [t, o] of [[por, ov.portimao], [est, ov.estoril]]) {
+        const mid = [(t.start_finish.a[0] + t.start_finish.b[0]) / 2, (t.start_finish.a[1] + t.start_finish.b[1]) / 2];
+        assert.ok(geo.distance(mid, o.sf_point) < 1, t.id + ' S/F at the AiM point');
+        assert.ok(Math.abs(geo.distance(t.start_finish.a, t.start_finish.b) - 30) < 1, t.id + ' gate 30 m');
+        assert.strictEqual(t.sf_verified, false); assert.ok(/AiM/.test(t.sf_source));
+    }
+    // smooth: no sharp bend between neighbouring points on Portimao (the first splice spiked at the hairpin)
+    const pl = geo.plane(por.line[0]), L = por.line.map((p) => pl.xy(p)), n = L.length;
+    let worst = 0;
+    for (let i = 0; i < n; i++) {
+        const a = L[(i - 1 + n) % n], b = L[i], c = L[(i + 1) % n];
+        const d = Math.abs(((Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])) * 180 / Math.PI + 540) % 360 - 180);
+        worst = Math.max(worst, d);
+    }
+    assert.ok(worst < 40, 'sharpest bend ' + Math.round(worst) + ' deg');
+});
+
+test('splash: 4 s on every entry (the app keeps running; a frame gap = the screen was opened again)', () => {
+    const { Splash } = require(path.join(APP, 'splash'));
+    const sp = new Splash();
+    let t = 0;
+    const run = (ms) => { let on = false; for (const end = t + ms; t < end; t += 100) on = sp.active(t); return on; };
+    assert.ok(sp.active(t));
+    assert.ok(run(3800), 'still at 3.8 s'); assert.ok(!run(400), 'gone after 4 s');
+    assert.ok(!run(10000), 'stays gone while the screen stays open');
+    t += 60000;                                   // left the app for a minute
+    assert.ok(sp.active(t), 'back on the next entry');
+});
+
+test('header (GPU, compact): a right: true badge puts the badges at the right end of the room (id8 patch)', () => {
+    const G = KR('gauges'), rec = KR('record');
+    const r = new rec.Recorder(2000, 100);
+    const end = G.header(r, themeT, 0, 0, 1800, 76, 'Track Dash', ['Dash', 'Tracks', 'Stats'], 0, [brandT.miniBadge(), { text: 'v0.1.26', color: 'dim' }], true, true);
+    assert.strictEqual(end, 1800, 'header as wide as its room');
+    const plain = G.header(new rec.Recorder(2000, 100), themeT, 0, 0, 1800, 76, 'Track Dash', ['Dash', 'Tracks', 'Stats'], 0, [{ text: 'v0.1.26', color: 'dim' }], true, true);
+    assert.ok(plain < 1200, 'without it the kit keeps the header short (' + Math.round(plain) + ')');
 });
 
 // ---- logger -----------------------------------------------------------------------------------------

@@ -370,7 +370,7 @@ function tracks(cv, t, m, act) {
         line(2, sel.name);
         const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
         line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
-        line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified === false ? 'start/finish not surveyed' : 'start/finish set', t.dim);
+        line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
     }
 
     // the outline on the right: the selected track (the car's dot only when it is the track the car is on),

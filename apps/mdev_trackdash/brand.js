@@ -50,7 +50,8 @@ function register(fontsModule) {
 function miniBadge() {
     register();
     const big = MINI.sizes[MINI.sizes.length - 1];
-    return { text: '', color: 'text', image: { font: 'u2mini', ch: CH, w: big.w, h: big.h, sizes: MINI.sizes.map((m) => ({ font: 'u2mini', ch: CH, w: m.w, h: m.h })) } };
+    // right: the kit puts the badges (this, the version, DEMO / REC) at the header's right end (id8 patch)
+    return { text: '', color: 'text', right: true, image: { font: 'u2mini', ch: CH, w: big.w, h: big.h, sizes: MINI.sizes.map((m) => ({ font: 'u2mini', ch: CH, w: m.w, h: m.h })) } };
 }
 
 /** Draw the big logo w wide with its top left at (x, y), colour c. False when the font couldn't be registered. */

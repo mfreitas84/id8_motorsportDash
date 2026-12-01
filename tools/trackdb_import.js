@@ -19,12 +19,19 @@
  *   Names, cities and notes lose their accents (Autodromo, Nurburgring): the fonts have none.
  *
  * DROP lists tracks left out on purpose, with the reason. Re-run after editing DROP or the DB.
+ *
+ * Then tools/trackdb_overrides.json (made by tools/aim_tkk.py from the owner's AiM Tracks-DB-PT, 2026-12-01) is
+ * applied: "splice" replaces the stretch of the line between the points nearest its first and last point with
+ * those points (straight fill, no gap over 4 m: Portimao's car-layout section), "sf_point" sets the start / finish (a gate
+ * 30 m wide across the line there, still sf_verified: false), plus layout / notes.
  */
 const fs = require('fs');
 const path = require('path');
 
 const OUT = path.join(__dirname, '..', 'apps', 'mdev_trackdash', 'trackdb.js');
 const MIN_LAP_SPEED = 70;          // m/s
+const geo = require('../apps/mdev_trackdash/geo');
+const OVERRIDES = path.join(__dirname, 'trackdb_overrides.json');
 
 const DROP = {
     nurburgring_gp: 'overlaps the Nordschleife (same start area); the Nordschleife is kept (decided 2026-11-30)',
@@ -35,6 +42,13 @@ const DROP = {
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^\x20-\x7e]/g, '');
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
 const ll6 = (p) => [r6(p[0]), r6(p[1])];
+
+/** A closed line whose last point nearly repeats the first (< 2 m, a source DB's closing point): that point dropped,
+ *  else the seam is a kink (Portimao's: 84 deg between neighbours). */
+function seam(line) {
+    while (line.length > 3 && geo.distance(line[line.length - 1], line[0]) < 2) line = line.slice(0, -1);
+    return line;
+}
 
 function convert(t) {
     const sf = t.start_finish || {};
@@ -47,7 +61,7 @@ function convert(t) {
         sf_verified: !!sf.verified,
         min_lap_s: Math.max(20, Math.round(t.length_m / MIN_LAP_SPEED)),
         length_m: Math.round(t.length_m),
-        line: t.outline.map(ll6),
+        line: seam(t.outline.map(ll6)),
         country: t.country || '',
         city: plain(t.city),
         layout: t.layout || '',
@@ -59,16 +73,63 @@ function convert(t) {
     return out;
 }
 
+/**
+ * Every point of pts (local, open), plus straight fill so no gap is over step m. AiM puts its points close in the
+ * bends (2-3 m in Portimao's hairpin) and far apart on the straights (up to ~100 m): a Catmull-Rom spline through
+ * such uneven spacing overshot at the hairpin entry (a spike), straight fill doesn't.
+ */
+function densify(pts, step) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+        for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+}
+
+const nearest = (line, p) => { let bi = 0, bd = Infinity; line.forEach((q, i) => { const d = geo.distance(q, p); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; };
+
+function applyOverride(t, o) {
+    if (o.splice) {
+        const a = nearest(t.line, o.splice[0]), b = nearest(t.line, o.splice[o.splice.length - 1]);
+        if (!(a.i < b.i) || a.d > 15 || b.d > 15) throw new Error(t.id + ': splice ends do not meet the line (' + a.i + '/' + a.d.toFixed(1) + ' m, ' + b.i + '/' + b.d.toFixed(1) + ' m)');
+        const pl = geo.plane(o.splice[0]);
+        const mid = densify(o.splice.map((p) => pl.xy(p)), 4).map((q) => r6ll(pl.ll(q)));
+        t.line = t.line.slice(0, a.i).concat(mid, t.line.slice(b.i + 1));
+        const pl2 = geo.plane(t.line[0]), xy = t.line.map((p) => pl2.xy(p));
+        t.length_m = Math.round(geo.length(xy.concat([xy[0]])));
+        t.min_lap_s = Math.max(20, Math.round(t.length_m / MIN_LAP_SPEED));
+        t.splice_source = o.splice_source;
+        console.log('  ' + t.id + ': spliced ' + mid.length + ' points (' + (b.i - a.i + 1) + ' replaced), now ' + t.length_m + ' m');
+    }
+    if (o.sf_point) {
+        const k = nearest(t.line, o.sf_point).i, n = t.line.length;
+        const pl = geo.plane(o.sf_point);
+        const hdg = geo.heading(pl.xy(t.line[(k - 2 + n) % n]), pl.xy(t.line[(k + 2) % n]));
+        t.start_finish = geo.crossLine(pl, [0, 0], hdg, 15);
+        t.sf_verified = false;
+        t.sf_source = o.sf_source;
+        console.log('  ' + t.id + ': start / finish at ' + o.sf_point.join(', ') + ' (heading ' + Math.round(hdg) + ')');
+    }
+    if (o.layout) t.layout = o.layout;
+    if (o.notes) t.notes = o.notes;
+}
+const r6ll = (p) => [r6(p[0]), r6(p[1])];
+
 function main() {
     const src = process.argv[2];
     if (!src) { console.error('usage: node tools/trackdb_import.js <trackdb.json>'); process.exit(2); }
     const db = JSON.parse(fs.readFileSync(src, 'utf8'));
+    const ov = fs.existsSync(OVERRIDES) ? JSON.parse(fs.readFileSync(OVERRIDES, 'utf8')) : {};
     if (db.schema !== 'id8-trackdb') throw new Error('not an id8-trackdb file (schema ' + db.schema + ')');
     const kept = [];
     for (const t of db.tracks) {
         if (DROP[t.id]) { console.log('  drop ' + t.id + ': ' + DROP[t.id]); continue; }
         if (!t.id || !t.center || !t.outline || t.outline.length < 10) throw new Error('track without id / center / outline: ' + t.id);
-        kept.push(convert(t));
+        const ct = convert(t);
+        if (ov[t.id]) applyOverride(ct, ov[t.id]);
+        kept.push(ct);
         console.log('  keep ' + t.id + ' (' + t.outline.length + ' points, ' + Math.round(t.length_m) + ' m)');
     }
     // one track per line block, one line point per array entry, compact: small file, readable diffs

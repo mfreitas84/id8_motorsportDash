@@ -1,9 +1,10 @@
 'use strict';
 /**
- * splash.js - the #UNDER2 motorsport logo for 2 s once the app has loaded (0.1.24, owner's request).
+ * splash.js - the #UNDER2 motorsport logo for 4 s each time the app's screen is opened (0.1.24; 0.1.26: 4 s, every entry).
  *
  * Shown on the first frames of the app's screen after start() finished (inputs, tracks, settings all ready),
- * once per app start, not each time the screen is opened. A tap skips it.
+ * and again each time the screen is opened: the app keeps running in the background when it is left, so
+ * "opened" = the first frame after a gap (the frame loop runs only while the screen shows). A tap skips it.
  *
  * The logo (logo.js, from tools/logo_import.py) is drawn as one glyph of an app font (brand.js): the Store's
  * renderer takes no pixel images, only glyph atlases.
@@ -11,13 +12,16 @@
 const LOGO = require('./logo');
 const brand = require('./brand');
 
-const SHOW_MS = 2000;
+const SHOW_MS = 4000;
+const GAP_MS = 1500;            // no frame for this long: the screen was left; the next frame is a new entry
 
 class Splash {
     constructor(ms) { this.ms = ms === undefined ? SHOW_MS : ms; this.until = null; this.done = false; }
 
-    /** True while the splash shows (call each frame with now; the first call starts the 2 s). */
+    /** True while the splash shows. Call every frame with now: the first frame of an entry starts the 4 s. */
     active(now) {
+        if (this.lastFrame !== undefined && now - this.lastFrame > GAP_MS) { this.done = false; this.until = null; }   // opened again
+        this.lastFrame = now;
         if (this.done) return false;
         if (this.until === null) this.until = now + this.ms;
         if (now >= this.until) { this.done = true; return false; }
@@ -38,4 +42,4 @@ class Splash {
     }
 }
 
-module.exports = { Splash, SHOW_MS };
+module.exports = { Splash, SHOW_MS, GAP_MS };

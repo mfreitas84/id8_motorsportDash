@@ -1,0 +1,82 @@
+{
+ "portimao": {
+  "layout": "GP (car)",
+  "splice": [
+   [
+    37.2335606,
+    -8.6296456
+   ],
+   [
+    37.2304967,
+    -8.6285121
+   ],
+   [
+    37.2304353,
+    -8.6284801
+   ],
+   [
+    37.230384,
+    -8.6284414
+   ],
+   [
+    37.2303462,
+    -8.6284004
+   ],
+   [
+    37.2303216,
+    -8.6283539
+   ],
+   [
+    37.2303038,
+    -8.6283039
+   ],
+   [
+    37.2302986,
+    -8.6282512
+   ],
+   [
+    37.2303016,
+    -8.6281986
+   ],
+   [
+    37.2303184,
+    -8.6281377
+   ],
+   [
+    37.2303437,
+    -8.6280965
+   ],
+   [
+    37.2303835,
+    -8.6280592
+   ],
+   [
+    37.2304267,
+    -8.6280471
+   ],
+   [
+    37.23048,
+    -8.6280382
+   ],
+   [
+    37.2315224,
+    -8.6278772
+   ]
+  ],
+  "splice_source": "AiM Tracks-DB-PT \"AIA Car\", points 54-68 (the built-in was the bike layout there)",
+  "sf_point": [
+   37.2297814,
+   -8.6300396
+  ],
+  "sf_source": "AiM Tracks-DB-PT \"AIA Car\" first point (not surveyed)",
+  "notes": "Car layout (AiM AIA Car section spliced in). Start / finish from AiM; set it at the track to be sure."
+ },
+ "estoril": {
+  "sf_point": [
+   38.7494005,
+   -9.392821
+  ],
+  "sf_source": "AiM Tracks-DB-PT \"Estoril\" first point (not surveyed)",
+  "notes": "Start / finish from AiM (on the main straight); set it at the track to be sure."
+ }
+}

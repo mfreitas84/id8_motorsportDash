@@ -220,7 +220,7 @@ mgu.run({
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
-            if (splash.active(now)) {                      // the logo, 2 s from the first frame (all loaded by now)
+            if (splash.active(now)) {                      // the logo, 4 s on each entry (all loaded by then)
                 const sp = draw.span(cv);
                 splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });
                 if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);

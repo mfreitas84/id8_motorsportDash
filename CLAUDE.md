@@ -259,6 +259,21 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   gauges.js (glyph badges `badgePic`/`badgeW`/`badgeImage`), fonts.js (`register`). Test: the GPU recorder gets the
   logo atlases and no images (tests/test_trackdash.js). Never use setImage / cv.image in a header app.
 
+- 0.1.26 (2026-12-01): **AiM Tracks-DB-PT** (owner's `.ztracks` = zip of AiM `.tkk`, read by `tools/aim_tkk.py`; format
+  in its docstring). Compared with the built-ins: outlines coarser (16-21 m vs 4-5 m between points), no sectors; its
+  `ipl` gates sit 15-26 m off the racing line = pit-lane gates, not S/F. Findings applied (owner said yes):
+  **Portimao was the BIKE layout** (identical to AiM "AIA Bike"): AiM "AIA Car" section spliced in (straight fill,
+  no gap > 4 m; a Catmull-Rom spline overshot at the hairpin), now 4610 m (published 4653). **S/F for Estoril and
+  Portimao from AiM's first outline point** (on the main straight; Estoril's old guess was in a corner, 442 m off):
+  `sf_source` "AiM ...", still `sf_verified: false`, Tracks page says "from AiM". Both live in
+  `tools/trackdb_overrides.json`, applied by `trackdb_import.js`. The importer also drops a closing point < 2 m from
+  the first (Portimao seam kink). Estoril keeps an 11 m sideways jog at its seam (source data; ~1 px on the map).
+  The other 41 AiM tracks (PT karts, Vila Real, Montalegre) not imported.
+  **Splash 4 s on EVERY entry** (the app keeps running when left; a frame gap > 1.5 s = opened again).
+  **Version + mini logo at the header's right end**: badge `right: true` -> kit patch in `headerCompact` right-aligns
+  the badges in the room the kit gives (it stops left of the HMI's status icons, so none are covered).
+  Kit patches: 3 files, 9 entries (tools/sync_kit.py).
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

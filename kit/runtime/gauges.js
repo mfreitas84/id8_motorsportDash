@@ -782,7 +782,10 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     // only as wide as the content: the rest of the strip stays the HMI's
     let end = x + 20 + (showTitle ? titleW + 32 : 0);
     names.forEach((n, i) => { if (end + tw[i] <= x + room) end += tw[i]; });
-    end = Math.min(x + w, end + (badgesW ? 12 + badgesW : 0) + 16);
+    // [id8 patch] a badge with right: true: the badges at the right end of the room given (x + w, which stops left of
+    // the HMI's status icons), the header as wide as that
+    const toRight = (badges || []).some((b) => b && b.right);
+    end = toRight ? x + w : Math.min(x + w, end + (badgesW ? 12 + badgesW : 0) + 16);
     cv.fillRect(x, y, end - x, h, t.bg);
     cv.fillRect(x, y + h - 2, end - x, 2, withAlpha('#ffffff', 0.22));
     let tx = x + 20;
@@ -800,7 +803,7 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
         if (i < names.length - 1) cv.fillRect(tx + bw, y + h * 0.3, 1, h * 0.4, withAlpha('#ffffff', 0.14));
         tx += bw;
     });
-    if (badgesW) badgeRow(cv, t, tx + 12 + badgesW, y + (h - bh) / 2, bh, bsize, badges);
+    if (badgesW) badgeRow(cv, t, toRight ? x + w - 16 : tx + 12 + badgesW, y + (h - bh) / 2, bh, bsize, badges);   // [id8 patch] right
     return end;
 }
 

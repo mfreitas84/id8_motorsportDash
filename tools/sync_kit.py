@@ -60,6 +60,14 @@ PATCHES = [
      'module.exports = { get, has, measure, piece, PIECE_H };',
      'module.exports = { get, has, measure, piece, PIECE_H, register };   // [id8 patch] register',
      'an app can add its own glyph-atlas family from memory (fonts.register): Track Dash draws its logos as glyphs'),
+    ('runtime/gauges.js',
+     '    end = Math.min(x + w, end + (badgesW ? 12 + badgesW : 0) + 16);\n',
+     "    // [id8 patch] a badge with right: true: the badges at the right end of the room given (x + w, which stops left of\n    // the HMI's status icons), the header as wide as that\n    const toRight = (badges || []).some((b) => b && b.right);\n    end = toRight ? x + w : Math.min(x + w, end + (badgesW ? 12 + badgesW : 0) + 16);\n",
+     "headers: a badge marked right: true puts the badges at the right end of the header's room (left of the HMI's status icons), not right after the tabs: Track Dash's version + mini logo"),
+    ('runtime/gauges.js',
+     '    if (badgesW) badgeRow(cv, t, tx + 12 + badgesW, y + (h - bh) / 2, bh, bsize, badges);\n',
+     '    if (badgesW) badgeRow(cv, t, toRight ? x + w - 16 : tx + 12 + badgesW, y + (h - bh) / 2, bh, bsize, badges);   // [id8 patch] right\n',
+     "headers: a badge marked right: true puts the badges at the right end of the header's room (left of the HMI's status icons), not right after the tabs: Track Dash's version + mini logo"),
 ]
 SKIP_FILES = {'diagnostic-full.ru.json', 'diagnostic-full.zh-CN.json'}
 
