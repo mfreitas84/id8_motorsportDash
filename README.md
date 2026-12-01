@@ -6,7 +6,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.30, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.31, in use on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.2, to verify on the car |
 | [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files) | v0.1.1, in use on the car |
 
@@ -192,7 +192,8 @@ The raw ground speed and fix quality are logged as `gps_speed_raw` and `gps_qual
 are unknown). One fix a second is enough for the map, because the dot is moved between fixes from speed
 and yaw. It is not enough for lap timing (CLAUDE.md, Open questions).
 
-**Brake torque test (0.1.20):** the SOME/IP catalog has no brake pressure; the nearest is `de.bmw.infrastructure.Legacy2SoundDesign` · `statusDriveFunctions.actualValueBrakeTorqueSum` (Active Sound Design's copy of the drive data, UInt16, 65535 = none), with `actualValueTorqueCrankshaft` (4095 = none) in the same record. Both are logged unscaled (`brake_torque_raw`, `torque_crank_raw`, Raw group) and Diagnostics shows the brake value's min / max, until a drive gives their scales.
+**Brake (0.1.31):** the bar is the stability control's brake on / off plus the deceleration (about 100 % at 1.3 g). The
+brake / crank torque test of 0.1.20 was removed: that signal (Legacy2SoundDesign) never arrives on the G87.
 
 **Calibrated on the G87 (2026-11-27):** steering = (raw - 32768) x 0.04395 deg, + = left, about +-387 deg at full
 lock; the NoCRC message carries it as is, the CRC message with its two bytes swapped. Brake flag 16 = released,

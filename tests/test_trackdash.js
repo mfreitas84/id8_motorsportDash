@@ -674,13 +674,10 @@ test('log groups: off leaves its columns out, the core always stays', () => {
     all.forEach((x) => assert.ok(COLUMNS.includes(x), 'group column in COLUMNS: ' + x));
 });
 
-test('SC: brake torque / crankshaft torque raw, no-value markers dropped (0.1.20 test)', () => {
-    assert.strictEqual(SC.brakeTorqueRaw({ actualValueBrakeTorqueSum: 1234 }), 1234);
-    assert.strictEqual(SC.brakeTorqueRaw({ actualValueBrakeTorqueSum: 65535 }), null);
-    assert.strictEqual(SC.brakeTorqueRaw({}), null);
-    assert.strictEqual(SC.torqueCrankRaw({ actualValueTorqueCrankshaft: 812 }), 812);
-    assert.strictEqual(SC.torqueCrankRaw({ actualValueTorqueCrankshaft: 4095 }), null);
-    assert.ok(COLUMNS.includes('brake_torque_raw') && LOG_GROUPS.logRaw.includes('torque_crank_raw'));
+test('0.1.31: the dead brake / crank torque test is gone (no subscription, no columns)', () => {
+    assert.ok(!COLUMNS.includes('brake_torque_raw') && !COLUMNS.includes('torque_crank_raw'));
+    assert.ok(!LOG_GROUPS.logRaw.includes('brake_torque_raw'));
+    assert.ok(!fs.readFileSync(path.join(APP, 'app.json'), 'utf8').includes('Legacy2SoundDesign'));
 });
 
 test('SC: boost (0.01 bar) and gearbox oil (raw - 48)', () => {

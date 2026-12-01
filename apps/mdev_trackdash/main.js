@@ -230,7 +230,6 @@ mgu.run({
                     gps_lat_raw: dm ? null : inputs.v.gpsLatRaw, gps_lon_raw: dm ? null : inputs.v.gpsLonRaw,
                     throttle_raw: dm ? null : inputs.v.throttleRaw, throttle_virtual_raw: dm ? null : inputs.v.throttleVirtRaw, throttle_gradient_raw: dm ? null : inputs.v.throttleGradRaw, steer_raw: dm ? null : inputs.v.steerRaw, steer_raw_nocrc: dm ? null : inputs.v.steerRawNc,
                     gear: gearText(d.gear, d.stage), boost_bar: d.boost, iat_c: d.iat, gearbox_c: d.gearbox, distance_m: stats.distanceM,
-                    brake_torque_raw: dm ? null : inputs.v.brakeTorqueRaw, torque_crank_raw: dm ? null : inputs.v.torqueCrankRaw,
                 };
                 ['fl', 'fr', 'rl', 'rr'].forEach((k) => {
                     row['tyre_p_' + k + '_raw'] = dm || !inputs.v.tyreP ? null : inputs.v.tyreP[k];

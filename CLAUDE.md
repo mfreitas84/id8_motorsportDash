@@ -190,6 +190,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   nearest is Legacy2SoundDesign.statusDriveFunctions.actualValueBrakeTorqueSum (+ actualValueTorqueCrankshaft),
   subscribed, logged raw (Raw group), range in Diagnostics. Scales unknown; DSC brake pressure by UDS needs a
   known DID (don't guess one).
+  **RESULT (2026-12-01, removed in 0.1.31): it never sends.** statusDriveFunctions is notifier-only in the catalog (no
+  getter) and the G87 sent no value in any test, engine off or running (owner's CSV + debug logs: column empty in every
+  row, `brakeTorqueRaw: null`). Brake bar stays DSC on/off + deceleration (owner: the current logic is ok).
 
 - 0.1.21: Settings > Driver name (choice: Driver 1-3, Guest, None) shown grey as "Driver (Driver 1)" in the Dash's
   Driver panel title (`draw.driverTag`). The HMI settings have no text entry; 0.1.22 adds an on-screen keyboard
@@ -287,6 +290,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.30 (2026-12-01): **splash only at the real app start** (owner: it came back after every car popup, a popup
   stops the frames like leaving the app does; the 0.1.26 frame-gap rule is gone). App Manager 0.1.1 / agent: ticked
   files (below).
+
+- 0.1.31 (2026-12-01): the 0.1.20 brake / crank torque test removed (subscription, `brake_torque_raw` /
+  `torque_crank_raw` columns, Diagnostics line): the signal never arrives (see 0.1.20). Owner's logs also confirmed:
+  throttle reaches 100 %, statusBrakingDriver catches every press (25 of 25, down to 0.09 g), brake bar 0 % whenever
+  the brake is off, logging 9.7 Hz, GPS 1 fix/s.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
