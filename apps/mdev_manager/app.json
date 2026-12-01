@@ -1,0 +1,22 @@
+{
+  "id": "mdev_manager",
+  "title": "App Manager",
+  "description": "This repo's apps on one screen: running or stopped, memory, CPU; Stop / Resume; read, copy to USB and delete their logs",
+  "version": "0.1.0",
+  "vendor": "mdev",
+  "loggingId": "MD04",
+  "iconGlyph": "wrench",
+  "mguHmi": ["ID8"],
+
+  "signals": {},
+
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "App Manager",
+      "buttons": [["BTN_PAGE", "Apps / Logs"], ["BTN_SETTINGS", "Settings"]] }
+  ],
+
+  "settings": [
+    { "key": "logging", "label": "Logging", "type": "choice", "default": "normal",
+      "options": [["normal", "Normal"], ["debug", "Debug (auto-off after 2 h)"], ["off", "Off (no log files)"]] }
+  ]
+}

@@ -31,13 +31,14 @@ const draw = require('./draw');
 const { Inputs, CALIBRATED } = require('./inputs');
 const { Position } = require('./position');
 const { TrackStore, TrailRecorder } = require('./tracks');
-const TRACKDB = require('./trackdb');
-const names = require('./names');
+const TRACKDB = require('./trackdb');                // built-in tracks (tools/trackdb_import.js)
+const names = require('./names');                   // Settings > Driver: names, on-screen keyboard
 const menus = require('./menus');                   // Settings > Driver / Warnings
 const { Alerts } = require('./alerts');              // warning overlay: which and when
-const { drawOverlay } = require('./overlay');
-const { Splash } = require('./splash');
-const brand = require('./brand');                   // the mini logo at the right end of the menu bar              // #UNDER2 logo, 2 s once loaded       // ... and how it looks                   // Settings > Driver names (on-screen keyboard)                // built-in tracks (tools/trackdb_import.js)
+const { drawOverlay } = require('./overlay');       // ... and how it looks
+const { Splash } = require('./splash');              // #UNDER2 logo, 4 s on each entry
+const brand = require('./brand');                   // the mini logo at the right end of the menu bar
+const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -90,6 +91,17 @@ mgu.run({
         const usb = new UsbBridge(log);
         const alerts = new Alerts((k) => S.get(k));
         const splash = new Splash();
+        // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
+        const agent = new Agent(ctx, {
+            usb,
+            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current() }],
+            onStop: () => {
+                if (logger.on) { logger.stop(); stats.hold(Date.now()); }
+                inputs.run(false); engine.run(false);
+                toast('Stopped by App Manager');
+            },
+            onResume: () => toast('Resumed'),
+        });
 
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -166,6 +178,7 @@ mgu.run({
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, lastDetect = 0, d = inputs.v;
         setInterval(() => {
+            if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
             const now = Date.now(), dm = demoOn();
             if (dm !== demoWas) {                                         // live <-> demo: start the map afresh
                 demoWas = dm; pos.reset(); trail.reset(); track = null; lastFixT = 0;
@@ -254,7 +267,7 @@ mgu.run({
                 src: { iat: dm ? 'ok' : S.get('engineReads') === false ? 'off' : engine.status('iat', now), gearbox: dm || G.isNum(d.gearbox) ? 'ok' : engine.status('gearbox', now) },
             });
             // warning overlay over any page (alerts.js decides, overlay.js draws); a tap anywhere closes it
-            alerts.update(d, m.tyres, now);
+            if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
@@ -264,6 +277,7 @@ mgu.run({
                     cv.target(area.x0, area.top, area.x1 - area.x0, area.bottom - area.top, () => alerts.close(Date.now()), 'alertClose', 0);
                 }
             }
+            agent.banner(cv, t, G.TOP + 6);
             if (now - toastT < 2500) draw.toast(cv, t, toastMsg);
             return ctx.ui.image('MAIN_GFX', cv);
         });
@@ -321,7 +335,7 @@ mgu.run({
             Object.keys(inputs.at).forEach((k) => { ages[k] = inputs.at[k] ? now - inputs.at[k] : null; });
             const st = logger.status();
             return {
-                demo: !!demoWas, page: PAGES[page], visible: ctx.ui.isVisible(SCREEN),
+                demo: !!demoWas, stopped: agent.stopped, page: PAGES[page], visible: ctx.ui.isVisible(SCREEN),
                 poll: Object.assign({ running: !!inputs.poller.timer }, inputs.poller.stats), src: inputs.status(now), ageMs: ages,
                 gps: Object.assign({ state: inputs.gpsState(now), fixAgeMs: pos.fixAge(now), heading: pos.heading() }, inputs.gps.state()),
                 track: track ? track.id : null,

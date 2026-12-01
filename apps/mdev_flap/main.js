@@ -20,6 +20,8 @@ const { Flap, PATH_NAME } = require('./flap');
 const { UdsGuard } = require('./uds_guard');
 const { SimDme } = require('./sim');
 const { Debug } = require('./debug');
+const { Agent } = require('./agent');              // reports to / obeys the App Manager (same file in every app)
+const { UsbBridge } = require('./usb');             // the App Manager's "Copy to USB" (mdev-usb root helper)
 
 const SCREEN = 'MAIN';
 const MODES = ['open', 'close', 'oem'];
@@ -50,9 +52,16 @@ mgu.run({
 
         let paused = false, toastMsg = '', toastT = 0;
         const toast = (s) => { toastMsg = s; toastT = Date.now(); };
+        // App Manager: Stop = the flap handed back to the DME and nothing sent or read until Resume (no process exit)
+        const agent = new Agent(ctx, {
+            usb: new UsbBridge(log),
+            onStop: () => { flap.panic(); toast('Stopped by App Manager: flap handed back to the DME'); },
+            onResume: () => toast('Resumed'),
+        });
         const pick = (mode) => {
             dbg.event('action ' + mode);
             if (paused) return toast('Stop all is on: nothing is sent');
+            if (agent.stopped) return toast('Stopped by App Manager: nothing is sent');
             if (flap.state.kind === 'none' && flap.state.mhd === false) return toast('No electric flap on this car');
             flap.set(mode);
         };
@@ -68,11 +77,12 @@ mgu.run({
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), st = flap.state;
             // the position, every READ_MS, only while the screen is shown (this loop runs only then)
-            if (now - lastRead > READ_MS && st.link !== 'down') { lastRead = now; flap.readPosition(); }
+            if (now - lastRead > READ_MS && st.link !== 'down' && !agent.stopped) { lastRead = now; flap.readPosition(); }
             const cv = ctx.canvas(1600, 520).clear(t.bg);
             G.frame(cv, t, MODES.map((m) => TITLES[m]), MODES.indexOf(st.mode),
                 [ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, bench && { text: 'SIM' }, paused && { text: 'STOP ALL', color: t.crit }]);
             draw(cv, t, st, now, pick, S);
+            agent.banner(cv, t, G.TOP + 6);
             if (now - toastT < 2500 && toastMsg) {
                 const w = Math.min(1200, cv.textWidth(toastMsg, 26) + 60), x = (1600 - w) / 2, y = G.BOTTOM - 70;
                 cv.roundRect(x, y, w, 52, 10, G.withAlpha('#000000', 0.85));
@@ -82,7 +92,7 @@ mgu.run({
         });
 
         dbg.startup({ bench, link: bench ? 'sim' : link.error || 'proxy built' });
-        dbg.stats(() => Object.assign({ paused }, flap.state));
+        dbg.stats(() => Object.assign({ paused, stopped: agent.stopped }, flap.state));
         dbg.settingsRow();
         log.info('flap: ready');
     },

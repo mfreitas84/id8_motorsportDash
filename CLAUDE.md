@@ -274,6 +274,25 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   the badges in the room the kit gives (it stops left of the HMI's status icons, so none are covered).
   Kit patches: 3 files, 9 entries (tools/sync_kit.py).
 
+## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
+- Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
+  apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the
+  app's data, a 2nd uninstalls it: kit mgu.js #39); **only this repo's apps**; **logs only** (app log `<id>.log*`,
+  `debug/*.log`, Track Dash sessions `logs/*.csv`) are listed / read / copied / deleted - never settings.json /
+  tracks.json; a file being written (`busy`) is neither copied nor deleted.
+- How (apps run as different uids; like the kit's panic.js): each app writes ONLY `/dev/shm/mdev-apps/<id>.json`
+  (status every 2 s: pid, mem rss/heap, cpu % via process.cpuUsage, logs listed every 10 s, `done` answers, `view`);
+  the manager writes `manager.json` (numbered requests, last 20; requests present at an app's start are not
+  replayed). Read = the newest 64 KB of a listed log by name to `<id>.view.txt`. Copy = usb.js `saveFiles` to
+  `M2_logs/<title>/<kind>/` (mdev-usb root helper). Folder made 1777.
+- `agent.js`, `usb.js`, `debug.js` are the SAME FILE in every app (tests/test_agent.js). New app: `new Agent(ctx, {
+  usb, logs: [extra kinds], onStop, onResume })`, gate its work on `agent.stopped`, draw `agent.banner(cv, t, y)`.
+- Track Dash 0.1.27 stop: recording saved, SOME/IP + UDS polling off, alerts off. Flap 0.1.1 stop: flap handed back
+  (OEM), no sends / reads. Cost measured in previews: each app 0.1-0.6 % CPU total.
+- Manager UI (`ui.js`): Apps (cards: state, mem, CPU + last minute, logs, Stop/Resume), Logs (apps x kinds with files,
+  files of a row, tap = Read; Copy to USB; Delete pressed twice), Read (wrapped, newest at the bottom, Older/Newer).
+  Preview: `MDEV_APPS_DIR=<dir> node tools/preview_manager.js` with the app previews running on the same dir.
+
 ## Logging switch (every app): Settings > Logging = Normal / Debug / Off — `apps/*/debug.js`
 - Same file in each app (test_debug.js checks they match). Debug = raw values 1 Hz + stats 5 s + events,
   `data/debug/`, 2 MB x 5 files, auto-off after 2 h (counted across restarts via `data/debug/.since`).

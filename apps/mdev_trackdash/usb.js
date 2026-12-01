@@ -155,8 +155,36 @@ class UsbBridge {
         })).then((r) => Object.assign(r, { dst: r.dst + '/' + name }));
     }
 
+    /**
+     * Copies files to <stick>/M2_logs/<sub...>/<name> (the App Manager's "Copy to USB", agent.js): list =
+     * [{ from, sub: ['Track Dash', 'session'], name, bytes }]. A file already there with the same size is skipped.
+     * Resolves { copied, total, dst }.
+     */
+    saveFiles(list) {
+        const u = this.status();
+        if (!u.present || u.why) return Promise.reject(new Error(u.why || 'no USB stick'));
+        const bytes = list.reduce((a, f) => a + (f.bytes || 0), 0);
+        if (u.freeMb !== null && bytes / 1048576 > u.freeMb - 1) return Promise.reject(new Error('the stick is full'));
+        return this._withRw(async (dst) => {
+            let copied = 0;
+            for (const f of list) {
+                let dir = dst;
+                for (const part of f.sub || []) { dir = path.join(dir, part); if (!fs.existsSync(dir)) fs.mkdirSync(dir); }
+                const to = path.join(dir, f.name);
+                let same = false;
+                try { same = fs.statSync(to).size === fs.statSync(f.from).size; } catch (e) { /* not there */ }
+                if (same) continue;
+                await copyPlain(f.from, to);
+                copied++;
+            }
+            this.log.info('usb: ' + copied + ' of ' + list.length + ' files copied to ' + dst);
+            return { copied, total: list.length };
+        });
+    }
+
     /** Ask the helper for read-write, run fn(<stick>/M2_logs), let go. Resolves fn's result + { dst }. */
     _withRw(fn) {
+        if (this.busy) return Promise.reject(new Error('a copy is already running'));
         this.busy = true;
         this._ask();
         const keep = setInterval(() => this._ask(), this.tick);
