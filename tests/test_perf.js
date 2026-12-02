@@ -197,10 +197,12 @@ test('analyse: nothing timed below 100 km/h from rolling', () => {
 
 test('shared files are the same as in the other apps (GPS feed, logo)', () => {
     const same = (f, other) => assert.strictEqual(fs.readFileSync(path.join(APP, f), 'utf8'), fs.readFileSync(path.join(ROOT, 'apps', other, f), 'utf8'), f + ' differs from ' + other);
-    same('ext_gps.js', 'mdev_trackdash');
+    same('ext_gps.js', 'mdev_trackdash'); same('splash.js', 'mdev_trackdash');
     ['brand.js', 'logo.js', 'logo_mini.js'].forEach((f) => { same(f, 'mdev_manager'); same(f, 'mdev_trackdash'); });
     const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     assert.ok(spec.settings.some((x) => x.key === 'logging'));
+    const sp = spec.settings.find((x) => x.key === 'splashS'), td = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'mdev_trackdash', 'app.json'), 'utf8')).settings.find((x) => x.key === 'splashS');
+    assert.deepStrictEqual(sp, td, 'the splash setting as in Track Dash');
     assert.ok(!/TASU|Tasu/.test(JSON.stringify(spec.signals)), 'read-only: no diagnostic link');
 });
 

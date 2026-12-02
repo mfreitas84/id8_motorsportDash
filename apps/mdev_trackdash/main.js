@@ -126,7 +126,7 @@ mgu.run({
         const usb = new UsbBridge(log, { folder: () => vin.folder() });
         const alerts = new Alerts((k) => S.get(k));
         // Settings "Splash screen" (s, 0 = off; owner, 0.1.39), read at the first frame
-        const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; });
+        const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'TRACK DASH');
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
         const agent = new Agent(ctx, {
             usb,

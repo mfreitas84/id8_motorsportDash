@@ -24,6 +24,7 @@ const brand = require('./brand');
 const { PerfMeter, History, validOf, DEFAULT_SLOPE_LIMIT } = require('./perf');
 const { ExtGps } = require('./ext_gps');
 const { Demo } = require('./demo');
+const { Splash } = require('./splash');            // #UNDER2 logo at the app's start (same file as Track Dash's)
 const { Debug } = require('./debug');
 const { Agent } = require('./agent');
 const { UsbBridge } = require('./usb');
@@ -56,6 +57,8 @@ mgu.run({
         const meter = new PerfMeter({ rollout: () => S.get('rollout') === true });
         const demo = new Demo(), demoMeter = new PerfMeter({ rollout: () => S.get('rollout') === true }), demoHist = new History(null, log, { limit });
         const ext = new ExtGps();
+        // Settings "Splash screen at start" (s, 0 = off), as Track Dash: read at the first frame, once per app start
+        const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'PERFORMANCE');
 
         let page = 0, scroll = 0, maxScroll = 0, pickedId = null, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
@@ -85,7 +88,7 @@ mgu.run({
             },
         };
         // the no-USB-GPS popup: any tab / button press closes it first (also where there is no on-screen Close)
-        const popupUp = () => locked && !popupClosed && !demoWas;
+        const popupUp = () => locked && !popupClosed && !demoWas && splash.done;
         const press = (fn) => (...a) => (popupUp() ? act.closePopup() : fn(...a));
         if (ctx.onTab) ctx.onTab(press((i) => (i === TAB_USB ? act.saveUsb() : act.page(i))));
         if (ctx.onScroll) ctx.onScroll((dy) => {
@@ -151,6 +154,12 @@ mgu.run({
             const t = ctx.theme(), now = Date.now(), dm = demoWas, off = locked && !dm;
             const M = dm ? demoMeter : meter, H = dm ? demoHist : history;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
+            if (splash.active(now)) {                      // the logo first (a tap skips it); the no-GPS popup comes after
+                const sp = draw.span(cv);
+                splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });
+                if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);
+                return ctx.ui.image('MAIN_GFX', cv);
+            }
             G.frame(cv, t, PAGES.concat(['Save USB']), page,
                 [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' },
                     M.run && { text: 'RUN', color: t.crit }, off && { text: 'NO USB GPS', color: t.crit }]);

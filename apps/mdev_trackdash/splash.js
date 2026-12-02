@@ -9,6 +9,8 @@
  *
  * The logo (logo.js, from tools/logo_import.py) is drawn as one glyph of an app font (brand.js): the Store's
  * renderer takes no pixel images, only glyph atlases.
+ *
+ * The same file in Track Dash and Performance (tests/test_perf.js): each passes its name for the line under the logo.
  */
 const LOGO = require('./logo');
 const brand = require('./brand');
@@ -16,8 +18,11 @@ const brand = require('./brand');
 const SHOW_MS = 4000;
 
 class Splash {
-    /** ms: how long (a number, or a function read at the first frame: Settings "Splash screen", s x 1000); 0 = off. */
-    constructor(ms) { this.ms = ms === undefined ? SHOW_MS : ms; this.until = null; this.done = false; }
+    /**
+     * ms: how long (a number, or a function read at the first frame: Settings "Splash screen", s x 1000); 0 = off.
+     * name: the app's name under the logo (e.g. 'TRACK DASH').
+     */
+    constructor(ms, name) { this.ms = ms === undefined ? SHOW_MS : ms; this.name = name || ''; this.until = null; this.done = false; }
 
     /** True while the splash shows. Call every frame with now: the first frame after the start starts the time. */
     active(now) {
@@ -40,7 +45,7 @@ class Splash {
         const w = Math.min(1000, (A.x1 - A.x0) * 0.62), h = Math.round(w * LOGO.h / LOGO.w);
         const x = Math.round((A.x0 + A.x1 - w) / 2), y = Math.round((A.top + A.bottom - h) / 2) - 24;
         brand.drawLogo(cv, x, y, w, '#ffffff');
-        cv.text('TRACK DASH' + (version ? '   v' + version : ''), (A.x0 + A.x1) / 2, y + h + 64, 24, t.dim || '#8a8f98',
+        cv.text(this.name + (version ? (this.name ? '   ' : '') + 'v' + version : ''), (A.x0 + A.x1) / 2, y + h + 64, 24, t.dim || '#8a8f98',
             { align: 'center', font: 'bold', spacing: 3, literal: true });
     }
 }

@@ -452,7 +452,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   demo runs never go in the history. No TASU, read only.
 - History `data/perf.json`; CSVs `data/runs/runs.csv` + `run_<id>.csv` -> Save USB `<VIN>_logs/Performance/runs/`,
   App Manager kind "Runs" (Manager 0.1.5: kind chips 40 px / 46 apart; Apps page one row, a column per app).
-- Shared files: agent / usb / debug / vin (test_agent), ext_gps / brand / logo (test_perf).
+- Shared files: agent / usb / debug / vin (test_agent), ext_gps / splash / brand / logo (test_perf).
 - 0.1.1 (2026-12-02): **valid / invalid run by slope** (owner): Settings > Runs "Valid run: slope at least" (%, default
   -1, steps -0.5 .. -5). A range (its own slope) or a run (whole slope) steeper downhill than that is INVALID: red, never a
   best; no altitude = slope unknown = counts as valid ("SLOPE NOT CHECKED"). Checked when drawn, so a new limit applies to
@@ -465,6 +465,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   helper's file read 1/s only. Unlocks by itself; a later loss shows the popup again. The car-speed fallback, the
   Vehicle2 / SatellitePositioning signals, `poller.js`, `carKmh` / `gga` and the Speed source setting are gone.
   Demo only by the hidden setting `demo` (the kit preview turns it on; `--set demo=off` previews the lock).
+- 0.1.3 (2026-12-02; Track Dash 0.1.41): **splash** as Track Dash (owner): `splash.js` is now the same file in both apps
+  (test_perf), `new Splash(ms, name)` with the name under the logo ('TRACK DASH' / 'PERFORMANCE'); same setting
+  `splashS` (Splash screen at start, s, 0 = off, default 4; test checks it matches). The no-GPS popup comes after it.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
