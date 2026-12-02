@@ -1,8 +1,8 @@
 {
   "id": "mdev_perf",
   "title": "Performance",
-  "description": "Acceleration times 0-100, 100-200, 200-250, 200-300, 250-300 km/h with a speed / time graph, distance, height and slope; run history until cleared",
-  "version": "0.1.1",
+  "description": "USB GPS (10 Hz) acceleration times 0-100, 100-200, 200-250, 200-300, 250-300 km/h with a speed / time graph, distance, height and slope; run history until cleared",
+  "version": "0.1.2",
   "vendor": "mdev",
   "loggingId": "MD05",
   "iconGlyph": "flag",
@@ -13,14 +13,6 @@
       "_optional": "the car's VIN, only for the USB stick folder <VIN>_logs (vin.js)",
       "_instances": "SystemFunctionsLogisticDataVinInst1",
       "_methods": ["readInternalVIN"]
-    },
-    "de.bmw.infotainment.vehicle.Vehicle2": {
-      "statusCarSpeed2": "r"
-    },
-    "de.bmw.infotainment.SatellitePositioning": {
-      "_optional": "the car's own GNSS (NMEA, 1 Hz): altitude for height / slope and the satellites, when no USB GPS",
-      "_instances": ["1"],
-      "_broadcasts": ["updatePosition"]
     }
   },
 
@@ -35,8 +27,8 @@
     { "key": "slopeMin", "label": "Valid run: slope at least (steeper downhill = invalid, never a best)", "type": "number", "unit": "%", "default": -1,
       "steps": [-0.5, -1, -1.5, -2, -3, -5], "group": "Runs" },
     { "key": "rollout", "label": "Rollout 1 ft (drag strip: the clock starts 30 cm after the launch)", "type": "bool", "default": false, "group": "Runs" },
-    { "key": "speedSource", "label": "Speed source", "type": "choice", "default": "auto", "group": "Runs",
-      "options": [["auto", "USB GPS (10 Hz) when it has a fix, else the car's"], ["car", "Car only (road speed, 10 Hz)"]] },
+    { "key": "demo", "label": "Demo data (a pretend car, for previews)", "type": "choice", "default": "off", "hidden": true,
+      "options": [["off", "Off"], ["on", "On"]] },
     { "key": "logging", "label": "Logging", "type": "choice", "default": "normal",
       "options": [["normal", "Normal"], ["debug", "Debug (auto-off after 2 h)"], ["off", "Off (no log files)"]] }
   ]

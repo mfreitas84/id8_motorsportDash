@@ -45,7 +45,7 @@ const drivers = ['Driver 1', 'Driver 1', 'Driver 2', 'Driver 1', 'Guest', 'Drive
 const shot = (name, page, fn) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v0.1.1', color: 'dim' }]);
+    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v0.1.2', color: 'dim' }]);
     fn(r);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);
@@ -54,5 +54,10 @@ const shot = (name, page, fn) => {
 const runs = hist.runs.slice().reverse(), best = hist.best();
 shot('perf-1-run.png', 0, (cv) => draw.run(cv, t, { kmh: 0, phase: 'ready', live: null, shown: hist.runs[hist.runs.length - 2], best, hz: 10, sats: 14 }));
 shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 0, pickedId: runs[1].id }, { pick() {}, clear() {} }));
-shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: null, sats: null }));
+shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: 10, sats: 9, note: 'USB GPS: waiting for a fix (open sky)' }));
+// no USB GPS (0.1.2): the popup, then grayed once closed (as main.js draws them)
+const WHY = ['No USB GPS is plugged in.', 'Plug the GPS into a USB socket of the car.'];
+const locked = (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: hist.runs[hist.runs.length - 2], best, hz: null, sats: null, note: 'Needs the USB GPS' });
+shot('perf-4-nogps-popup.png', 0, (cv) => { locked(cv); draw.gray(cv, t, null); draw.noGps(cv, t, WHY, () => {}); });
+shot('perf-5-nogps-grayed.png', 0, (cv) => { locked(cv); draw.gray(cv, t, WHY); });
 console.log('perf previews in ' + outDir);

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * demo.js - a pretend car for the PC preview and the emulator (and the car when no speed arrives for 5 s): stands
+ * demo.js - a pretend car for the PC preview and the emulator (Settings "Demo", hidden): stands
  * 3 s, accelerates flat out to 305 km/h on a 1 % uphill, brakes to a stop, again. Traction-limited at first, then
  * power-limited against air drag. Numbers made up (no real car's data); 10 Hz, a little speed noise like a GPS.
  */

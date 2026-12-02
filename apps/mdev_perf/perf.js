@@ -334,16 +334,4 @@ class History {
     }
 }
 
-/** Road speed: Vehicle2 statusCarSpeed2.speedVehicleCentreOfGravity x 1/64 km/h (65535 = none), as Track Dash's inputs.js. */
-function carKmh(v) {
-    const r = v && typeof v === 'object' ? Number(v.speedVehicleCentreOfGravity) : Number(v);
-    return isFinite(r) && r !== 65535 ? r * 0.015625 : null;
-}
-/** Altitude (m) and satellites from an NMEA $..GGA with a fix, or null. */
-function gga(s) {
-    const m = /\$..GGA,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,([0-9]),(\d*),[^,]*,(-?[\d.]*),/.exec(String(s || ''));
-    if (!m || m[1] === '0') return null;
-    return { sats: m[2] === '' ? null : +m[2], alt: m[3] === '' ? null : +m[3] };
-}
-
-module.exports = { carKmh, gga, PerfMeter, History, analyse, crossUp, altAt, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+module.exports = { PerfMeter, History, analyse, crossUp, altAt, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

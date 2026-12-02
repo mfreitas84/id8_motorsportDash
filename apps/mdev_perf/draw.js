@@ -180,6 +180,35 @@ function history(cv, t, m, act) {
     }
 }
 
+/**
+ * No USB GPS (0.1.2): the pages under the header grayed out. why = [what, what to do] once the popup is closed
+ * (a line in the middle says what the app waits for), null while the popup shows.
+ */
+function gray(cv, t, why) {
+    const y0 = G.TOP + 2, h = cv.h - y0;
+    cv.fillRect(0, y0, cv.w, h, G.withAlpha(t.bg || '#000000', 0.78));
+    if (!why) return;
+    const cx = cv.w / 2, cy = y0 + h / 2;
+    cv.roundRect(cx - 430, cy - 62, 860, 124, 14, G.withAlpha('#000000', 0.7));
+    cv.text('WAITING FOR THE USB GPS', cx, cy - 14, 28, t.text, { align: 'center', font: 'bold', spacing: 2 });
+    cv.text(why[0] + '  ' + why[1], cx, cy + 30, 19, t.dim, { align: 'center', literal: true });
+}
+
+/** The popup: why the app is locked, what to do, Close (the pages then stay grayed until the GPS is detected). */
+function noGps(cv, t, why, close) {
+    const w = 1000, h = 300, x = (cv.w - w) / 2, y = G.TOP + (cv.h - G.TOP - h) / 2;
+    cv.roundRect(x, y, w, h, 18, '#1b1e24');
+    cv.strokeRoundRect(x, y, w, h, 18, 2, RED);
+    cv.text('USB GPS NOT DETECTED', x + 40, y + 62, 34, RED, { font: 'bold', spacing: 2 });
+    cv.text(why[0], x + 40, y + 116, 24, t.text, { literal: true });
+    cv.text(why[1], x + 40, y + 152, 22, t.dim, { literal: true });
+    cv.text('Performance times runs with the USB GPS only (10 Hz, exact times). It starts by itself once the GPS is detected.',
+        x + 40, y + 196, 17, t.dim, { literal: true });
+    // (the Close button only where the kit draws the screen's buttons; else the car's button bar: any press closes it)
+    if (cv.own) G.button(cv, t, x + w - 220, y + h - 76, 180, 52, 'Close', close, { key: 'close_nogps' });
+    else cv.text('Press any button to close', x + w - 40, y + h - 42, 20, t.text, { align: 'right', font: 'bold' });
+}
+
 function toast(cv, t, msg) {
     if (!msg) return;
     const w = Math.min(1200, cv.textWidth(msg, 26) + 60), x = (1600 - w) / 2, y = G.BOTTOM - 70;
@@ -188,4 +217,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center', literal: true });
 }
 
-module.exports = { run, history, graph, toast, span, gpsLine, timeOf };
+module.exports = { run, history, graph, toast, gray, noGps, span, gpsLine, timeOf };

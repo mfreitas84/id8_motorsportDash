@@ -10,7 +10,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_perf');
-const { PerfMeter, History, analyse, carKmh, gga, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
+const { PerfMeter, History, analyse, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
 const { Demo } = require(path.join(APP, 'demo'));
 
 let passed = 0;
@@ -181,13 +181,6 @@ test('valid run by slope (default -1 %): a steeper downhill is invalid and never
     assert.deepStrictEqual([csv[1][vi], csv[1][li]], ['1', '-3']);
 });
 
-test('sources: road speed scale, NMEA GGA altitude / satellites', () => {
-    assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 6400 }), 100);
-    assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 65535 }), null);
-    assert.deepStrictEqual(gga('$GNGGA,101500.00,4000.00000,N,02000.00000,W,1,09,1.10,123.4,M,50.0,M,,*00'), { sats: 9, alt: 123.4 });
-    assert.strictEqual(gga('$GNGGA,101500.00,,,,,0,00,99.99,,,,,,*00'), null);   // no fix
-});
-
 test('the demo car: every range timed, about 1 % uphill', () => {
     const d = new Demo(), m = new PerfMeter();
     let run = null;
@@ -202,9 +195,9 @@ test('analyse: nothing timed below 100 km/h from rolling', () => {
     assert.strictEqual(analyse(tr, false, false), null);
 });
 
-test('shared files are the same as in the other apps (GPS feed, poller, logo)', () => {
+test('shared files are the same as in the other apps (GPS feed, logo)', () => {
     const same = (f, other) => assert.strictEqual(fs.readFileSync(path.join(APP, f), 'utf8'), fs.readFileSync(path.join(ROOT, 'apps', other, f), 'utf8'), f + ' differs from ' + other);
-    same('ext_gps.js', 'mdev_trackdash'); same('poller.js', 'mdev_trackdash');
+    same('ext_gps.js', 'mdev_trackdash');
     ['brand.js', 'logo.js', 'logo_mini.js'].forEach((f) => { same(f, 'mdev_manager'); same(f, 'mdev_trackdash'); });
     const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     assert.ok(spec.settings.some((x) => x.key === 'logging'));
