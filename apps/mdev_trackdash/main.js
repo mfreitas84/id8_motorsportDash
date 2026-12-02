@@ -282,6 +282,7 @@ mgu.run({
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, d = inputs.v;
+        let gpsHzNow = null;                                             // the GPS in use: fixes / s (Dash map corner)
         const carFixTimes = [];                                          // new car GPS fixes over the last 5 s (its rate)
         setInterval(() => {
             if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
@@ -311,6 +312,7 @@ mgu.run({
             while (carFixTimes.length && now - carFixTimes[0] > 5000) carFixTimes.shift();
             // the GPS in use: its fix rate (Hz) and satellites, for the logs and each lap (owner, 0.1.39)
             const gpsHz = dm ? 10 : useExt ? ext.rate(now) : carFixTimes.length / 5;
+            gpsHzNow = gpsHz;
             const xs = useExt && ext.last ? ext.last.sats : null;
             const gpsSats = dm ? null : useExt ? (typeof xs === 'number' ? xs : null) : gnss.sats(now);
             if (carFix && !useExt) pos.fix(d.fix[0], d.fix[1], d.fixT);
@@ -398,7 +400,7 @@ mgu.run({
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
                 gpsState: dm || extUsed ? 'ok' : src.gps, track, trail, store: store(), selId, make,
-                mapTitle: (track ? track.name : 'Track') + (extUsed ? '  ·  USB GPS ' + ext.rate(now).toFixed(0) + ' Hz' : ''),
+                mapTitle: track ? track.name : 'Track', gpsHz: gpsHzNow,
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle
                 raw: dm ? null : { throttle: CALIBRATED.throttle ? null : inputs.v.throttleRaw, steer: CALIBRATED.steer ? null : inputs.v.steerRaw },

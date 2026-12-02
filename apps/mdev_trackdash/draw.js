@@ -45,6 +45,11 @@ function trackPlane(track) {
 
 function drawMap(cv, t, r, m) {
     const box = G.panel(cv, t, r.x, r.y, r.w, r.h, m.mapTitle);
+    // the GPS's fix rate, top right (owner, 0.1.39): the source in use, USB GPS or the car's
+    if (typeof m.gpsHz === 'number') {
+        const hz = m.gpsHz >= 2 ? Math.round(m.gpsHz) : Math.round(m.gpsHz * 10) / 10;
+        cv.text(hz + ' Hz', box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
+    }
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
     // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)
     if (m.lap) { area.h -= LAP_STRIP_H + 8; lapStrip(cv, t, { x: area.x, y: area.y + area.h + 8, w: area.w, h: LAP_STRIP_H }, m.lap); }
@@ -498,7 +503,7 @@ function tracks(cv, t, m, act) {
     else {
         const shown = m.store.get(m.selId) || m.track || null;
         const onIt = shown && m.track && shown.id === m.track.id;
-        drawMap(cv, t, rect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail' }));
+        drawMap(cv, t, rect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null }));
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
 }
