@@ -29,7 +29,7 @@
 
 #include <Arduino.h>
 
-#define BRIDGE_VERSION "0.1.1"
+#define BRIDGE_VERSION "0.1.2"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 115200UL      // what the GPS is switched to
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
@@ -40,6 +40,10 @@ static const uint32_t KEY_RATE_MEAS  = 0x30210001UL;  // U2, ms between fixes
 static const uint32_t KEY_GGA = 0x209100bbUL, KEY_RMC = 0x209100acUL;           // U1, per fix
 static const uint32_t KEY_GSV = 0x209100c5UL, KEY_GSA = 0x209100c0UL;
 static const uint32_t KEY_GLL = 0x209100caUL, KEY_VTG = 0x209100b1UL;
+
+// declared before any function: the Arduino IDE puts its own function prototypes above the first function, and
+// valset(const KV *, ...)'s prototype needs KV known there ("'KV' does not name a type" otherwise)
+struct KV { uint32_t key; uint32_t value; uint8_t size; };
 
 static unsigned long gpsBaud = 0;
 static uint8_t rateHz = RATE_HZ;
@@ -59,8 +63,7 @@ static void ubxSend(uint8_t cls, uint8_t id, const uint8_t *payload, uint16_t le
   Serial1.flush();
 }
 
-// VALSET into RAM: up to 8 key / value pairs, values little endian, sizes 1, 2 or 4 bytes
-struct KV { uint32_t key; uint32_t value; uint8_t size; };
+// VALSET into RAM: up to 8 key / value pairs, values little endian, sizes 1, 2 or 4 bytes (struct KV above)
 static void valset(const KV *kv, uint8_t n) {
   uint8_t p[4 + 8 * 8];
   uint16_t len = 0;
