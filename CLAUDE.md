@@ -391,6 +391,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   UBX-CFG-VALSET in RAM only (115200, RATE_HZ 10, NMEA GGA + RMC), passes lines to USB, adds `$PMDEV,...` status each
   second (OK / NOGPS), USB command `$PMDEV,RATE,n`. Compile-checked on a PC with stub Arduino headers only. Still to do:
   root helper (Store tool) reading /dev/ttyACM0 -> /dev/shm for Track Dash, Track Dash source switch + Diagnostics tile.
+  **Owner's order (2026-12-02, gnss.store):** MAX-M10S board with SMA (ELT0151; onboard 3.3 V regulator, UART + I2C on a
+  6-pin JST SH, 10 Hz with 4 GNSS / 18 Hz single) + AllBand+ ANN-MB2 antenna (ELT0317; active, 3.0-5.0 V bias ~15 mA,
+  SMA, 5 m cable, magnetic, IP67; multiband, the M10 uses its L1 band). Open: does the board's SMA feed antenna bias,
+  input voltage range (5 V?), UART logic level: ask gnss.store / check the board's schematic before powering.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
