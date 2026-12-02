@@ -6,9 +6,9 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; Save USB | v0.1.38, in use on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.39, to verify on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.4, to verify on the car |
-| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files); the USB stick's car folders, delete by car or app | v0.1.3, in use on the car |
+| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions too); the USB stick's car folders, delete by car or app | v0.1.4, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
 did. Its gate and poller tests moved to `tests/test_guard.js`.
@@ -263,6 +263,20 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
 - SAVE USB works any time a stick is in (no parked rule: restarting the car to copy didn't help). It copies every session CSV to
   `<stick>/<VIN>_logs/Track Dash/session/` (a file already there with the same size is skipped; the one still recording is left out).
 - Without the tool the button says "install mdev USB helper from the Store".
+- Lap sessions (Laps page) go to `<stick>/<VIN>_logs/Track Dash/laps/` with the same button.
+
+**Lap timing and USB GPS** (v0.1.39):
+- Laps are timed on a saved circuit (its start / finish) or stage (start and finish gates). The Dash shows the running
+  lap and the previous one; every finished lap pops up for 4 s (green = session best). The **Laps** page lists every lap
+  of the session (all runs, best highlighted, the others' difference to it, the driver), each track's session best and
+  best ever (kept after **Clear session**). The session is a CSV per session in the app's `data/laps/`.
+- With a USB GPS (10 Hz, [`tools/gps_bridge`](tools/gps_bridge) on an Arduino, or a native-USB u-blox), laps are timed
+  on the GPS's own fix times. Without one, on the car's own GPS (1 Hz + dead reckoning): marked `~` (approx), never a
+  track best. Settings > **Lap timing** = "Only with the USB GPS" switches the car-GPS fallback off; **GPS source** =
+  "Car GPS only" ignores the USB GPS.
+- The USB GPS needs the Store tool **mdev USB GPS helper** ([`tools/mdev-gps`](tools/mdev-gps)): a root `sh` script
+  that reads the first `/dev/ttyACM*` / `/dev/ttyUSB*` (read-only, 115200 baud) into `/dev/shm/mdev-gps/nmea.txt`,
+  since apps can't open serial ports. Settings > Diagnostics shows its state ("USB GPS" tile, "USB GPS feed" in the report).
 
 **What to check on the car (v0.1.0):**
 

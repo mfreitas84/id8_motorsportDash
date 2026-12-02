@@ -2,10 +2,12 @@
 /**
  * mdev_trackdash - track-day dashboard.
  *
- *   Header menu   DASH | TRACKS | STATS | REC LOG / STOP LOG | SAVE USB   (+ the kit's Settings)
+ *   Header menu   DASH | LAPS | TRACKS | STATS | REC LOG / STOP LOG | SAVE USB   (+ the kit's Settings)
  *   Dash          the track map with the car as a dot; coolant, oil, speed (gear in its corner); throttle (green),
  *                 brake (red) and steering bars; g long / lat. Under coolant / oil / speed / G: the highest value
  *                 since the screen was opened (stats.js ViewMax)
+ *   Laps          the lap session (laps.js): every timed lap of every run, the best highlighted, the others' difference
+ *                 to it; each track's best ever (kept after Clear session); Clear session. A finished lap pops up 4 s.
  *   Stats         min / max of the session and the distance driven (stats.js): reset at REC LOG, held at
  *                 STOP LOG; which values show: Settings "Stats: ..." 
  *   Tracks        saved tracks and stages; New circuit / New stage (maker.js: start here, drive, Finish here,
@@ -24,6 +26,9 @@
  *
  * Polling (inputs.js) runs while the screen is shown or a log is recording, and stops otherwise.
  * Values: inputs.js (car) or demo.js (PC / no answer) -> position.js (smooth dot between GPS fixes).
+ * GPS (0.1.39): a USB GPS through the mdev-gps root helper (ext_gps.js, 10 Hz) when it has a fix and Settings "GPS
+ * source" is Auto; else the car's own 1 Hz GPS. Lap timing (laps.js) uses the USB GPS's own fix times; on the car's
+ * GPS its laps are "approx".
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -44,6 +49,9 @@ const { Hold } = require('./hold');                 // press and hold the Dash m
 const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)
 const { Maker } = require('./maker');               // Tracks page: New circuit / New stage
 const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's other GPS sources (listen + log only)
+const { ExtGps, GpsCsv } = require('./ext_gps');     // a USB GPS (10 Hz) through the mdev-gps helper
+const { LapTimer } = require('./laps');              // lap / stage timing and the lap session
+const path = require('path');
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -58,8 +66,10 @@ const { gearText } = require('./inputs');
 const SCREEN = 'MAIN';
 const SAMPLE_MS = 100;            // 10 Hz: dashboard model, dead reckoning, log rows
 const DEMO_AFTER_MS = 5000;
-const PAGES = ['Dash', 'Tracks', 'Stats'];
-const TAB_REC = 3, TAB_USB = 4;
+const PAGES = ['Dash', 'Laps', 'Tracks', 'Stats'];
+const P_DASH = 0, P_LAPS = 1, P_TRACKS = 2, P_STATS = 3;
+const TAB_REC = 4, TAB_USB = 5;
+const LAP_POP_MS = 4000;          // a finished lap pops up this long (owner, 0.1.39)
 
 const { COLUMNS, logColumns } = require('./columns');
 
@@ -84,7 +94,17 @@ mgu.run({
         const maker = new Maker(ctx.dataDir, log);
         const demoMaker = new Maker(null, log);                                    // demo: nothing written
         const realStore = new TrackStore(ctx.dataDir, log, { builtin: TRACKDB.tracks });
-        const demoStore = new TrackStore(null, log, { memoryOnly: true, builtin: TRACKDB.tracks });     // demo laps are never written
+        const demoStore = new TrackStore(null, log, { memoryOnly: true, builtin: TRACKDB.tracks.concat([demo.track()]) });     // demo laps are never written
+        // USB GPS (ext_gps.js) and lap timing (laps.js); the demo has its own timer that writes nothing
+        const ext = new ExtGps();
+        const gps10 = new GpsCsv(log);
+        const extOn = () => S.get('gpsSource') !== 'car';
+        const driverNow = () => names.nameOf(S, S.get('driverName')) || '';
+        const laps = new LapTimer(ctx.dataDir, log, { driver: driverNow });
+        const demoLaps = new LapTimer(null, log, { driver: driverNow });
+        const lapsDir = ctx.dataDir ? path.join(ctx.dataDir, 'laps') : null;
+        let lapPop = null;                                         // { lap, t }: the popup of the lap just finished
+        let extUsed = false;                                       // the position comes from the USB GPS right now
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
         const colLog = new SessionLogger(ctx.dataDir, log, COLUMNS);
         const logger = new Recorder({ columns: colLog, analyser: new FrameLogger(ctx.dataDir, log) },
@@ -109,10 +129,12 @@ mgu.run({
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
         const agent = new Agent(ctx, {
             usb,
-            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current()) }],
+            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current(), gps10.current()) },
+                { cat: 'laps', label: 'Laps', dir: lapsDir, match: /\.csv$/, busy: () => [] }],
             onStop: () => {
                 if (logger.on) { logger.stop(); stats.hold(Date.now()); }
                 gnss.stop();
+                gps10.stop();
                 inputs.run(false); engine.run(false);
                 toast('Stopped by App Manager');
             },
@@ -121,6 +143,7 @@ mgu.run({
 
         let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
         let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
+        let lapScroll = 0, lapMax = 0;                             // Laps page list
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -141,7 +164,7 @@ mgu.run({
                     // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
                     // with Log format = Track Analyser ("Log saved: 0 rows" though the file was written; owner, 0.1.27)
                     const st = logger.status(), files = logger.current().length;
-                    logger.stop(); stats.hold(Date.now()); gnss.stopCsv();
+                    logger.stop(); stats.hold(Date.now()); gnss.stopCsv(); gps10.stop();
                     toast('Log saved: ' + st.rows + ' rows' + (files > 1 ? ' in ' + files + ' files' : ''));
                     return;
                 }
@@ -151,7 +174,9 @@ mgu.run({
                     stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + '));
                     // GPS test: its own CSV beside the session's, same time in the name
                     const m = /(\d{8})[-_](\d{6})/.exec(logger.current()[0] || '');
-                    if (gnssOn() && !demoWas) gnss.startCsv(logger.dir, m ? m[1] + '-' + m[2] : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-'));
+                    const stamp = m ? m[1] + '-' + m[2] : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
+                    if (gnssOn() && !demoWas) gnss.startCsv(logger.dir, stamp);
+                    if (!demoWas) gps10.start(logger.dir, stamp);          // every USB GPS fix (written only while one arrives)
                 }
                 else toast('Cannot record: ' + logger.error);
             },
@@ -159,10 +184,17 @@ mgu.run({
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
-                const skip = logger.current().concat(gnss.current());   // still recording
-                return usb.save(logger.dir, skip, ['Track Dash', 'session'])        // where the App Manager copies them too
-                    .then((r) => toast(r.copied ? 'Saved ' + r.copied + ' log' + (r.copied > 1 ? 's' : '') + ' to ' + r.dst
-                        : 'USB: all ' + r.total + ' logs already on ' + r.dst))
+                const skip = logger.current().concat(gnss.current(), gps10.current());   // still recording
+                // the session logs, then the lap sessions (laps.js CSVs): where the App Manager copies them too
+                const none = (e) => (/no log yet/.test(e.message) ? { copied: 0, total: 0, none: true } : Promise.reject(e));
+                return usb.save(logger.dir, skip, ['Track Dash', 'session']).catch(none)
+                    .then((a) => (lapsDir ? usb.save(lapsDir, [], ['Track Dash', 'laps']).catch(none) : { copied: 0, total: 0, none: true }).then((b) => {
+                        if (a.none && b.none) return toast('Save USB: no log or laps yet');
+                        const n = a.copied + b.copied, dst = a.dst || b.dst;
+                        toast(n ? 'Saved ' + (a.copied ? a.copied + ' log' + (a.copied > 1 ? 's' : '') : '') + (a.copied && b.copied ? ' + ' : '')
+                            + (b.copied ? b.copied + ' lap file' + (b.copied > 1 ? 's' : '') : '') + ' to ' + dst
+                            : 'USB: all ' + (a.total + b.total) + ' files already on ' + dst);
+                    }))
                     .catch((e) => toast('Save USB: ' + e.message));
             },
             select: (id) => { selId = id; },
@@ -196,6 +228,8 @@ mgu.run({
                 selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
+            clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapPop = null; toast('Lap session cleared (track bests kept)'); },
+            closeLapPop: () => { lapPop = null; },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
             startFinish: () => {
                 const id = selId || (track && track.id);
@@ -221,7 +255,12 @@ mgu.run({
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => hold.touch(phase, x, y, Date.now(), holdRect));
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
-            if (page !== 1) return false;
+            if (page === P_LAPS) {
+                const was = lapScroll;
+                lapScroll = Math.max(0, Math.min(lapMax, lapScroll + dy));
+                return lapScroll !== was;
+            }
+            if (page !== P_TRACKS) return false;
             const was = listScroll;
             listScroll = Math.max(0, Math.min(listMax, listScroll + dy));
             return listScroll !== was;
@@ -236,6 +275,9 @@ mgu.run({
         ctx.ui.onClick('BTN_USB', () => act.saveUsb());
         // where the kit runs the screen the header tabs do these jobs, so the bar buttons go
         if (ctx.hideButton) ['BTN_PAGE', 'BTN_REC', 'BTN_USB'].forEach((b) => ctx.hideButton(b));
+
+        // the running lap's clock: the USB GPS's time (its fixes' UTC + the time since the newest one), else this clock
+        const lapClock = (timer, now) => (timer.lapSrc === 'usb' && ext.last && ext.last.utc !== null ? ext.last.utc + (now - ext.last.t) : now);
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, d = inputs.v;
@@ -257,7 +299,15 @@ mgu.run({
                 });
                 guard.speed(iv.speed); guard.rpm(iv.rpm);
             }
-            if (d.fixT && d.fixT !== lastFixT) { lastFixT = d.fixT; pos.fix(d.fix[0], d.fix[1], d.fixT); }
+            // GPS: the USB GPS's fixes while it has one (Settings "GPS source" Auto), else the car's 1 Hz fix
+            const extFixes = dm ? [] : ext.poll(now);
+            const useExt = !dm && extOn() && ext.state(now) === 'ok';
+            if (useExt !== extUsed) { extUsed = useExt; log.info(useExt ? 'gps: USB GPS in use' : 'gps: car GPS in use'); }
+            if (useExt) extFixes.forEach((f) => pos.fix(f.lat, f.lon, f.t, f.course));
+            const carFix = d.fixT && d.fixT !== lastFixT;
+            if (carFix) lastFixT = d.fixT;
+            if (carFix && !useExt) pos.fix(d.fix[0], d.fix[1], d.fixT);
+            if (logger.on) extFixes.forEach((f) => gps10.row(f));
             pos.step(d.speed, d.yaw, now);
             const ll = pos.latLon();
             if (now - lastDetect > 2000) {
@@ -267,6 +317,15 @@ mgu.run({
                 if (was && was.line && !(track && track.line)) { trail.reset(); dbg.event('trail restarted (left ' + was.id + ')'); }
             }
             if (!(track && track.line)) trail.feed(ll, pos.heading(), now);
+            // lap timing: on the USB GPS's own fix times (exact), else on the fused 10 Hz position (approx)
+            const timer = dm ? demoLaps : laps;
+            // Settings "Lap timing": Auto = the USB GPS, else the car's GPS (approx); "USB GPS only" = no timing without it
+            const lapsAllowed = dm || useExt || S.get('lapTiming') !== 'usb';
+            timer.setTrack(lapsAllowed ? track : null);
+            const lapEvents = [];
+            if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
+            else if (ll) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));
+            lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on;
             inputs.run(wanted);
@@ -288,6 +347,11 @@ mgu.run({
                     throttle_raw: dm ? null : inputs.v.throttleRaw, throttle_virtual_raw: dm ? null : inputs.v.throttleVirtRaw, throttle_gradient_raw: dm ? null : inputs.v.throttleGradRaw, steer_raw: dm ? null : inputs.v.steerRaw, steer_raw_nocrc: dm ? null : inputs.v.steerRawNc,
                     gear: gearText(d.gear, d.stage), boost_bar: d.boost, iat_c: d.iat, gearbox_c: d.gearbox, distance_m: stats.distanceM,
                 };
+                // 0.1.39: the GPS in use and the USB GPS's newest fix; the lap running
+                const xf = !dm && ext.last && now - ext.last.t < 1500 ? ext.last : null, lv = timer.view(lapClock(timer, now));
+                Object.assign(row, { gps_src: dm ? 'demo' : useExt ? 'usb' : 'car', ext_lat: xf && xf.lat, ext_lon: xf && xf.lon,
+                    ext_kmh: xf && xf.kmh, ext_sats: xf && xf.sats, ext_hdop: xf && xf.hdop,
+                    lap_run: lv && lv.running ? timer.run : null, lap_n: lv && lv.running ? timer.lapN + 1 : null, lap_ms: lv && lv.running ? Math.round(lv.curMs) : null });
                 ['fl', 'fr', 'rl', 'rr'].forEach((k) => {
                     row['tyre_p_' + k + '_raw'] = dm || !inputs.v.tyreP ? null : inputs.v.tyreP[k];
                     row['tyre_t_' + k + '_raw'] = dm || !inputs.v.tyreT ? null : inputs.v.tyreT[k];
@@ -323,17 +387,23 @@ mgu.run({
                     tyreBy: S.get('tyreBy'), tyreColdT: S.get('tyreColdT'), tyreHotT: S.get('tyreHotT'), tyreColdP: S.get('tyreColdP'), tyreHotP: S.get('tyreHotP') },
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
-                gpsState: dm ? 'ok' : src.gps, track, trail, store: store(), selId, make,
-                mapTitle: track ? track.name : 'Track',
+                gpsState: dm || extUsed ? 'ok' : src.gps, track, trail, store: store(), selId, make,
+                mapTitle: (track ? track.name : 'Track') + (extUsed ? '  ·  USB GPS ' + ext.rate(now).toFixed(0) + ' Hz' : ''),
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle
                 raw: dm ? null : { throttle: CALIBRATED.throttle ? null : inputs.v.throttleRaw, steer: CALIBRATED.steer ? null : inputs.v.steerRaw },
                 max: viewMax.v, gear: gearText(d.gear, d.stage),
             };
+            const timer = dm ? demoLaps : laps;
+            m.lap = timer.view(lapClock(timer, now));                  // Dash: the running lap and the previous one
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
-            m.hold = page === 0 ? hold.view(now) : null;
-            if (page === 0) draw.dash(cv, t, m);
-            else if (page === 1) { m.listScroll = listScroll; draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
+            m.hold = page === P_DASH ? hold.view(now) : null;
+            if (page === P_DASH) draw.dash(cv, t, m);
+            else if (page === P_LAPS) {
+                const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car' };
+                draw.laps(cv, t, lv, act); lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
+            }
+            else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
             else draw.stats(cv, t, {
                 stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
                 settings: m.settings,
@@ -342,13 +412,22 @@ mgu.run({
             // warning overlay over any page (alerts.js decides, overlay.js draws); a tap anywhere closes it
             if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
-            holdRect = page === 0 && !al && !agent.stopped && !(track && track.line) && m.mapRect ? m.mapRect : null;
+            if (lapPop && now - lapPop.t > LAP_POP_MS) lapPop = null;
+            holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.mapRect ? m.mapRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
                 drawOverlay(cv, t, al, area);
                 if (cv.own && cv.target) {
                     if (Array.isArray(cv.targets)) cv.targets.length = 0;          // nothing under it can be pressed
                     cv.target(area.x0, area.top, area.x1 - area.x0, area.bottom - area.top, () => alerts.close(Date.now()), 'alertClose', 0);
+                }
+            } else if (lapPop && !agent.stopped) {
+                // the lap just finished, 4 s over any page (a warning goes first); a tap closes it
+                const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
+                draw.lapPopup(cv, t, lapPop, timer.sessionView(), area);
+                if (cv.own && cv.target) {
+                    if (Array.isArray(cv.targets)) cv.targets.length = 0;
+                    cv.target(area.x0, area.top, area.x1 - area.x0, area.bottom - area.top, act.closeLapPop, 'lapPopClose', 0);
                 }
             }
             agent.banner(cv, t, G.TOP + 6);
@@ -367,7 +446,8 @@ mgu.run({
         };
         const diagText = () => diag.report({ app: ctx.spec && ctx.spec.id, version: ctx.spec && ctx.spec.version,
             sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null,
-            sections: [{ title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() },
+            sections: [{ title: 'USB GPS feed (ext_gps.js + mdev-gps helper; Settings "GPS source" ' + (extOn() ? 'Auto' : 'Car only') + ')', lines: ext.report(Date.now()) },
+                { title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() },
                 { title: 'USB devices (usb_probe.js: can a USB GPS work here?)', lines: usbProbe.report() }] });
         const diagRow = () => {
             if (!ctx.settingsRow) return;
@@ -403,8 +483,14 @@ mgu.run({
                     heading: 'Read-only report for the developer',
                     subtitle: 'catalog GPS names, raw car values, versions, USB devices; or the whole catalog',
                     color: '#1c69d4',
-                    rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]
-                        .concat(usbProbe.tiles()).concat([['GPS test', gnssTile()]]); },
+                    rows: () => {
+                        const u = usb.status(), now = Date.now();
+                        // the USB GPS tile: the feed through the mdev-gps helper once it runs, else whether one could work here
+                        const tiles = usbProbe.tiles();
+                        if (ext.state(now) !== 'nohelper') tiles[0] = ['USB GPS', ext.short(now)];
+                        return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]
+                            .concat(tiles).concat([['GPS test', gnssTile()]]);
+                    },
                     note: () => diagMsg || (usbProbe.line() + ' ' + (diag.catalogPath() ? 'Report: <VIN>_logs/Track Dash/diag/. Runs nothing, changes nothing.'
                         : 'Report: <VIN>_logs/Track Dash/diag/. Signal catalog not readable: update "mdev USB helper" in the Store.')),
                     actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'Catalog to USB', run: catToUsb }, { label: 'To log', run: toLog }],
@@ -427,6 +513,8 @@ mgu.run({
                 engine: { state: engine.state, note: engine.note, iat: engine.v.iat, gearbox: engine.v.gearbox, stats: engine.stats, bdsGearbox: inputs.v.gearboxBds, bdsMoved: inputs.gearboxMoved },
                 gear: { gear: inputs.v.gear, stage: inputs.v.stage, seen: inputs.gearSeen }, boost: inputs.v.boost,
                 gnss: gnssOn() ? gnss.summary(now).map((r) => r.join(' ')) : 'off',
+                ext: { state: ext.state(now), used: extUsed, rate: ext.rate(now), stats: ext.stats, bridge: ext.bridge && ext.bridge.state },
+                laps: { track: laps.track ? laps.track.id : null, running: laps.lapStart !== null, run: laps.run, session: laps.data.session.laps.length },
             };
         });
         dbg.settingsRow();

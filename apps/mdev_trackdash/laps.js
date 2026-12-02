@@ -1,0 +1,285 @@
+'use strict';
+/**
+ * laps.js - lap timing on a saved circuit, run timing on a saved stage, and the lap session (0.1.39).
+ *
+ * Timing lines come from the track (tracks.js / maker.js): a circuit's start_finish { a, b }, a stage's start and
+ * finish gates. Each gate is a 24 m line across the road, made a little longer here (GATE_EXT_M each side) so a
+ * car on the edge of a wide track still crosses it.
+ *
+ * Feed it positions, oldest first:  feed(ts, lat, lon, src)
+ *   ts   ms. A USB GPS gives its own UTC time per fix (10 Hz): the crossing time comes from those, not from when
+ *        the head unit got the line. Without it, the car's fused 10 Hz position (1 Hz GPS + dead reckoning) is
+ *        used with this clock: the lap is marked approx.
+ *   src  'usb' | 'car'. A lap whose positions changed source halfway is not timed (the two clocks differ).
+ * Between two positions that straddle a gate, the crossing time is interpolated along the segment: at 10 Hz the
+ * car moves ~4 m per fix at 150 km/h, and the time is good to a few hundredths of a second.
+ *
+ * A circuit lap needs at least the track's min_lap_s (else 20 s): no double count when the car wobbles on the
+ * line. The direction of the first crossing is the direction of the lap; crossings the other way are ignored.
+ *
+ * SESSION (owner, 2026-12-02): every timed lap of every run goes into the session until "Clear session" (Laps
+ * page). A run = one visit to a track (timing starts at its first crossing). The session is kept in
+ * <dataDir>/laps.json across app restarts, and written as a CSV to <dataDir>/laps/laps_<start>.csv after every lap
+ * (Save USB and the App Manager copy it to <VIN>_logs/Track Dash/laps/), with the driver of each lap.
+ * The best lap of each track is kept for good, also after Clear session (only laps timed by the USB GPS: an
+ * approx lap never becomes the track's best).
+ *
+ *   laps.json { "best": { "<trackId>": { "ms", "date", "driver", "src" } },
+ *               "session": { "id", "started", "runs", "laps": [{ "track", "name", "run", "lap", "ms", "date", "src", "approx", "driver" }] } }
+ *
+ *   const lt = new LapTimer(dataDir, log, { driver: () => 'Driver 1' });
+ *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
+ *   lt.feed(ts, lat, lon, 'usb');      // every fix
+ *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, ... } or null
+ *   lt.sessionView()                    // Laps page
+ *   lt.clearSession()
+ */
+const fs = require('fs');
+const path = require('path');
+const geo = require('./geo');
+
+const GATE_EXT_M = 6;            // the gate, this much longer at each end
+const MAX_SEG_M = 120;           // two positions further apart than this (a gap, a jump): no crossing between them
+const MAX_GAP_MS = 2500;         // ... or this far apart in time
+const MIN_LAP_S = 20;
+const ABANDON_MS = 5 * 60000;    // a lap running this long without a crossing (pits, parked): stopped
+const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
+
+/** Where segment p0->p1 crosses gate a->b (local [x, y]): { f (0..1 along p0->p1), side (+1 / -1) } or null. */
+function crossing(p0, p1, a, b, ext) {
+    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], ex = b[0] - a[0], ey = b[1] - a[1];
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) return null;                               // parallel
+    const f = ((a[0] - p0[0]) * ey - (a[1] - p0[1]) * ex) / den;
+    const u = ((a[0] - p0[0]) * dy - (a[1] - p0[1]) * dx) / den;
+    const glen = Math.hypot(ex, ey), e = glen > 0 ? ext / glen : 0;
+    if (f <= 0 || f > 1 || u < -e || u > 1 + e) return null;      // f 0 excluded: a fix right on the line counts once
+    return { f, side: den > 0 ? 1 : -1 };
+}
+
+/** 83456 -> "1:23.45"; 9876 -> "9.87" (cut, not rounded, as lap timers show); digits: 2 (hundredths) or 1. */
+function lapText(ms, digits) {
+    if (typeof ms !== 'number' || !isFinite(ms)) return '-:--.--';
+    const dg = digits === 1 ? 1 : 2, k = Math.pow(10, dg);
+    const tot = Math.floor((ms / 1000) * k + 1e-6) / k, m = Math.floor(tot / 60), s = tot - m * 60;
+    const ss = s.toFixed(dg);
+    return m ? m + ':' + (s < 10 ? '0' : '') + ss : ss;
+}
+
+/** +0.42 / -1.07 (seconds, sign always shown). */
+function deltaText(ms) {
+    if (typeof ms !== 'number' || !isFinite(ms)) return '';
+    const s = Math.round(ms / 10) / 100;
+    return (s >= 0 ? '+' : '-') + Math.abs(s).toFixed(2);
+}
+
+const stamp = (iso) => iso.slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+const csvCell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const CSV_COLS = ['session', 'date', 'track', 'track_name', 'run', 'lap', 'time_s', 'time', 'diff_s', 'session_best', 'track_best', 'source', 'approx', 'driver'];
+
+class LapTimer {
+    /** opts.driver: () => the driver's name (Settings > Driver), written with each lap. dir null: nothing written (demo). */
+    constructor(dir, log, opts) {
+        this.file = dir ? path.join(dir, 'laps.json') : null;
+        this.csvDir = dir ? path.join(dir, 'laps') : null;
+        this.log = log || { info() {}, warn() {} };
+        this.driver = (opts && opts.driver) || (() => '');
+        this.data = { best: {}, session: null };
+        this.load();
+        if (!this.data.session) this._newSession();
+        this.track = null;
+        this.reset();
+    }
+
+    load() {
+        if (!this.file) return;
+        try {
+            const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+            this.data.best = d && d.best && typeof d.best === 'object' ? d.best : {};
+            const s = d && d.session;
+            this.data.session = s && Array.isArray(s.laps) && s.id ? s : null;
+        } catch (e) {
+            if (e.code !== 'ENOENT') this.log.warn('laps: ' + this.file + ' unreadable (' + e.message + ')');
+        }
+    }
+
+    save() {
+        if (!this.file) return;
+        try {
+            fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.data));
+            fs.renameSync(this.file + '.tmp', this.file);
+        } catch (e) { this.log.warn('laps: cannot save (' + e.message + ')'); }
+    }
+
+    _newSession() {
+        const now = new Date().toISOString();
+        this.data.session = { id: stamp(now), started: now, runs: 0, laps: [] };
+    }
+
+    /** The CSV of the session (the file name; null before its first lap or in the demo). */
+    csvName() { return this.data.session.laps.length && this.csvDir ? 'laps_' + this.data.session.id + '.csv' : null; }
+
+    /** The whole session as CSV, rewritten after every lap (a power cut leaves the previous file, never half a file). */
+    _writeCsv() {
+        const name = this.csvName();
+        if (!name) return;
+        const S = this.data.session, best = this._sessionBests();
+        const rows = [CSV_COLS.join(',')].concat(S.laps.map((l) => {
+            const b = best[l.track];
+            return [S.id, l.date, l.track, l.name, l.run, l.lap, (l.ms / 1000).toFixed(3), lapText(l.ms),
+                b ? ((l.ms - b.ms) / 1000).toFixed(3) : '', b && b === l ? 1 : 0, this.data.best[l.track] && this.data.best[l.track].ms === l.ms ? 1 : 0,
+                l.src, l.approx ? 1 : 0, l.driver].map(csvCell).join(',');
+        }));
+        try {
+            try { fs.mkdirSync(this.csvDir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+            const f = path.join(this.csvDir, name);
+            fs.writeFileSync(f + '.tmp', rows.join('\n') + '\n');
+            fs.renameSync(f + '.tmp', f);
+        } catch (e) { this.log.warn('laps: cannot write the CSV (' + e.message + ')'); }
+    }
+
+    /** Clear session: a new, empty session (its CSV starts with its first lap). The tracks' best laps stay. */
+    clearSession() {
+        this._newSession();
+        this.reset();
+        this.save();
+        this.log.info('laps: session cleared');
+    }
+
+    /** This visit starts afresh (no lap running). */
+    reset() {
+        this.prev = null;               // { ts, p: [x, y], src }
+        this.dir = 0;                   // +1 / -1: the lap's direction across the start / finish (0 = none yet)
+        this.lapStart = null;           // ts of the running lap's start (null: out-lap / not started)
+        this.lapSrc = null;
+        this.run = 0;                   // this visit's run number in the session (0: not timed yet)
+        this.lapN = 0;                  // laps finished in this run
+        this.last = null;               // the last finished lap of this visit
+        this.done = null;               // stage: the finished run
+    }
+
+    setTrack(track) {
+        if (this.track === track || (!this.track && !track)) return;
+        const same = this.track && track && this.track.id === track.id;
+        const timed = track && (track.type === 'stage' ? track.start && track.finish : track.start_finish);
+        this.track = timed ? track : null;
+        if (!this.track) { this.reset(); return; }
+        const g0 = this.track.type === 'stage' ? this.track.start : this.track.start_finish;
+        this.pl = geo.plane(g0.a);
+        const loc = (g) => ({ a: this.pl.xy(g.a), b: this.pl.xy(g.b) });
+        this.gates = this.track.type === 'stage' ? { start: loc(this.track.start), finish: loc(this.track.finish) } : { sf: loc(this.track.start_finish) };
+        if (!same) this.reset();
+    }
+
+    get kind() { return this.track ? (this.track.type === 'stage' ? 'stage' : 'circuit') : null; }
+    get minMs() { return 1000 * Math.max(MIN_LAP_S, (this.track && this.track.min_lap_s) || 0); }
+
+    feed(ts, lat, lon, src) {
+        if (!this.track || typeof lat !== 'number' || typeof lon !== 'number' || typeof ts !== 'number') return null;
+        const p = this.pl.xy([lat, lon]);
+        const prev = this.prev;
+        this.prev = { ts, p, src };
+        if (!prev || ts <= prev.ts) return null;                       // first, or time went back: next time
+        if (prev.src !== src) { this._abort('source changed'); return null; }
+        const seg = Math.hypot(p[0] - prev.p[0], p[1] - prev.p[1]);
+        if (seg > MAX_SEG_M || ts - prev.ts > MAX_GAP_MS) { this._abort('gap in positions'); return null; }
+        let event = null;
+        const at = (c) => prev.ts + c.f * (ts - prev.ts);
+        if (this.kind === 'circuit') {
+            const c = crossing(prev.p, p, this.gates.sf.a, this.gates.sf.b, GATE_EXT_M);
+            if (c && (!this.dir || c.side === this.dir)) event = this._line(at(c), src, c.side);
+        } else {
+            const cf = this.lapStart !== null ? crossing(prev.p, p, this.gates.finish.a, this.gates.finish.b, GATE_EXT_M) : null;
+            const cs = crossing(prev.p, p, this.gates.start.a, this.gates.start.b, GATE_EXT_M);
+            if (cf) event = this._finish(at(cf), src);                  // the finish gate, either way across
+            else if (cs) { this._start(at(cs), src); this.dir = cs.side; this.done = null; event = { type: 'start' }; }
+        }
+        if (this.lapStart !== null && ts - this.lapStart > ABANDON_MS) this._abort('no crossing for 5 min');
+        return event;
+    }
+
+    _start(tc, src) {
+        if (!this.run) { this.data.session.runs = (this.data.session.runs || 0) + 1; this.run = this.data.session.runs; }
+        this.lapStart = tc; this.lapSrc = src;
+    }
+
+    _abort(why) {
+        if (this.lapStart !== null) this.log.info('laps: lap not timed (' + why + ')');
+        this.lapStart = null;
+    }
+
+    /** A crossing of a circuit's start / finish at tc. */
+    _line(tc, src, side) {
+        if (this.lapStart === null) {
+            if (!this.dir) this.dir = side;
+            this._start(tc, src);
+            return { type: 'start' };
+        }
+        const ms = tc - this.lapStart;
+        if (ms < this.minMs) return null;                                  // a wobble on the line, not a lap
+        const lap = this._record(ms, src);
+        this._start(tc, src);
+        return Object.assign({ type: 'lap' }, lap);
+    }
+
+    _finish(tc, src) {
+        const lap = this._record(tc - this.lapStart, src);
+        this.done = lap;
+        this.lapStart = null;
+        return Object.assign({ type: 'finish' }, lap);
+    }
+
+    _record(ms, src) {
+        const approx = src !== 'usb' || this.lapSrc !== src;
+        const S = this.data.session, id = this.track.id;
+        this.lapN++;
+        const lap = { track: id, name: this.track.name || id, run: this.run, lap: this.lapN, ms: Math.round(ms),
+            date: new Date().toISOString(), src, approx, driver: this.driver() || '' };
+        S.laps.push(lap);
+        if (S.laps.length > SESSION_MAX) S.laps = S.laps.slice(-SESSION_MAX);
+        const prevBest = this.data.best[id];
+        lap.trackBest = !approx && (!prevBest || lap.ms < prevBest.ms);
+        if (lap.trackBest) this.data.best[id] = { ms: lap.ms, date: lap.date, driver: lap.driver, src };
+        this.last = lap;
+        this.save();
+        this._writeCsv();
+        this.log.info('laps: ' + id + ' run ' + lap.run + ' ' + (this.kind === 'stage' ? '' : 'lap ' + lap.lap + ' ') + lapText(lap.ms) + (approx ? ' (approx)' : '') + (lap.trackBest ? ' track best' : ''));
+        return lap;
+    }
+
+    /** The best lap of each track in this session: { trackId: lap }. */
+    _sessionBests() {
+        const b = {};
+        this.data.session.laps.forEach((l) => { if (!b[l.track] || l.ms < b[l.track].ms) b[l.track] = l; });
+        return b;
+    }
+
+    /** The track's best lap, kept for good (also after Clear session): { ms, date, driver } or null. */
+    bestOf(id) { const b = this.data.best[id]; return b ? { ms: b.ms, date: b.date, driver: b.driver } : null; }
+
+    /** Dash: the running lap and the previous one; null without a timed track. */
+    view(ts) {
+        if (!this.track) return null;
+        const running = this.lapStart !== null;
+        return {
+            kind: this.kind, running, curMs: running && typeof ts === 'number' ? Math.max(0, ts - this.lapStart) : null,
+            lastMs: this.last ? this.last.ms : null, lastApprox: this.last ? this.last.approx : false,
+            approx: running && this.lapSrc !== 'usb', done: this.done,
+        };
+    }
+
+    /**
+     * Laps page: { id, started, laps: [{ ...lap, diff (ms vs its track's session best), best (that best) }] newest first,
+     * tracks: [{ id, name, sessionBest, ever: { ms, date, driver } }], running: view() }
+     */
+    sessionView() {
+        const S = this.data.session, b = this._sessionBests();
+        const laps = S.laps.map((l) => Object.assign({}, l, { diff: l.ms - b[l.track].ms, best: b[l.track] === l })).reverse();
+        const ids = Object.keys(b);
+        if (this.track && ids.indexOf(this.track.id) < 0) ids.unshift(this.track.id);
+        const tracks = ids.map((id) => ({ id, name: b[id] ? b[id].name : this.track.name || id, sessionBest: b[id] ? b[id].ms : null, ever: this.bestOf(id) }));
+        return { id: S.id, started: S.started, laps, tracks, count: S.laps.length, runs: S.runs || 0, csv: this.csvName() };
+    }
+}
+
+module.exports = { LapTimer, crossing, lapText, deltaText, CSV_COLS };

@@ -402,6 +402,26 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   worth it); skips the MAX-M10S. The sketch needs a Unicore setup path (its own ASCII commands, not UBX) before then;
   RTK (NTRIP corrections over the R4 WiFi) is a later option.
 
+- 0.1.39 (2026-12-02; Manager 0.1.4): **USB GPS + lap / stage timing** (owner: "work on 2 and 3"; design below is the
+  owner's). Root helper = Store tool **`tools/mdev-gps`** (`gps-helper.sh`, own code, BusyBox sh): every 1 s the first
+  /dev/ttyACM* then /dev/ttyUSB*, `stty 115200 raw -echo -hupcl` (never 1200: Arduino bootloader), `cat port >>
+  /dev/shm/mdev-gps/nmea.txt` (emptied over 256 KB), `status` JSON; in `mgu-repo.json` components. `ext_gps.js`: reads
+  the new bytes at 10 Hz (starts at the file's end), drops lines with a bad checksum (the puck's damaged starts),
+  merges RMC + GGA of one epoch into a fix with its UTC time, `$PMDEV` = bridge status; state nohelper / noport / nodata
+  / nofix / ok. `GpsCsv`: every fix to `logs/gps10_<time>.csv` with REC LOG. Settings **GPS source** (Auto / Car GPS
+  only) and **Lap timing** (USB GPS else car GPS approx / Only with the USB GPS). position.js takes the USB fix's course.
+  `laps.js` LapTimer: gate crossing interpolated between fixes (USB: on the GPS's own times; car: fused 10 Hz position,
+  `approx` `~`, never a track best); a lap whose source changes is dropped; min lap = track `min_lap_s` (else 20 s);
+  direction = first crossing; a fix right on the gate counts once. **Session** (owner): all laps of all runs (run = one
+  visit to a track) in `data/laps.json` until Clear session; track bests kept for good; CSV per session
+  `data/laps/laps_<id>.csv` (driver per lap) -> Save USB `<VIN>_logs/Track Dash/laps/`, App Manager kind "Laps".
+  UI: Dash map gets a LAP / PREVIOUS strip (owner: "simple current lap time and previous"); **Laps page** (2nd tab):
+  laps newest first, best green "BEST", others +diff, driver (track column when several), right = session / ever best
+  per track + Clear session (pressed twice); **lap popup 4 s** after each lap / stage finish (green = session best, blue
+  else, "NEW TRACK BEST"; tap closes). Demo: a demo circuit with a start / finish (`demo.track()`), timed in memory.
+  Previews: `node tools/preview_laps.js`. Tests: tests/test_laps.js (timer, NMEA, helper with fake ports).
+  Not yet on the car: helper install, real laps.
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

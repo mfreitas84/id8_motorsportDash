@@ -29,6 +29,11 @@
       "id": "mdev-usb",
       "kind": "tool",
       "path": "tools/mdev-usb"
+    },
+    {
+      "id": "mdev-gps",
+      "kind": "tool",
+      "path": "tools/mdev-gps"
     }
   ]
 }

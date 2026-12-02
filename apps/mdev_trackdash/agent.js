@@ -10,7 +10,7 @@
  *       { id, title, version, pid, t, started, stopped, mem: { rssMb, heapMb }, cpu (% of one core, last 2 s),
  *         logs: [{ cat, label, files, bytes, newest, list: [{ n, b, t }] }], done: [{ seq, op, ok, msg, at }] }
  *   /dev/shm/mdev-apps/manager.json   the App Manager's requests: { t, cmds: [{ seq, to: [ids] | '*', op, cats }] }
- *       op: stop | resume | deleteLogs | copyLogs (cats: which log kinds, e.g. ['app', 'debug', 'session'];
+ *       op: stop | resume | deleteLogs | copyLogs (cats: which log kinds, e.g. ['app', 'debug', 'session', 'laps'];
  *           or files: [{ id, cat, name }] = just those files, each app taking its own id's, by listed name only)
  *           | readFile (cat, name): the newest READ_MAX bytes of that log go to <id>.view.txt, described in the
  *             status's "view": { seq, cat, name, bytes, from } (from > 0: the start was cut off)

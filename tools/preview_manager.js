@@ -34,7 +34,7 @@ const apps = readAll().map((a, i) => Object.assign({}, a, {
     cpuHist: Array.from({ length: 30 }, (_, k) => Math.max(0, (a.cpu || 2) * (0.6 + 0.5 * Math.sin(k / 3 + i)))),
 }));
 if (!apps.length) { console.error('no status files in ' + require(path.join(APP, 'agent')).DIR + ': run the app previews with the same MDEV_APPS_DIR'); process.exit(1); }
-const sel = { apps: new Set(apps.map((a) => a.id)), kinds: new Set(['app', 'debug', 'session']), row: null, files: new Set() };
+const sel = { apps: new Set(apps.map((a) => a.id)), kinds: new Set(['app', 'debug', 'session', 'laps']), row: null, files: new Set() };
 const act = new Proxy({}, { get: () => () => {} });
 // as on the car: the page is recorded (kit record.js), buttons and chips included (own: where the kit runs the
 // screen), then played back into a PC canvas

@@ -8,6 +8,7 @@
  */
 const G = require('./kit/gauges');
 const geo = require('./geo');
+const { lapText, deltaText } = require('./laps');
 
 const GREEN = '#2ecc40', RED = '#ff3b30';
 
@@ -45,6 +46,8 @@ function trackPlane(track) {
 function drawMap(cv, t, r, m) {
     const box = G.panel(cv, t, r.x, r.y, r.w, r.h, m.mapTitle);
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
+    // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)
+    if (m.lap) { area.h -= LAP_STRIP_H + 8; lapStrip(cv, t, { x: area.x, y: area.y + area.h + 8, w: area.w, h: LAP_STRIP_H }, m.lap); }
     const dot = m.pos;
     if (m.track && m.track.line && m.track.line.length > 2) {
         // a saved track: its line as a cached layer, the car as a dot
@@ -84,6 +87,19 @@ function drawMap(cv, t, r, m) {
     const msg = GPS_TEXT[m.gpsState] || GPS_TEXT.nodata;
     cv.text(msg[0], area.x + area.w / 2, area.y + area.h / 2, 32, t.dim, { align: 'center', font: 'bold' });
     if (msg[1]) cv.text(msg[1], area.x + area.w / 2, area.y + area.h / 2 + 40, 22, t.dim, { align: 'center' });
+}
+
+/** Dash, under the map: the running lap (big) and the previous one. lap = laps.js view(). */
+const LAP_STRIP_H = 74;
+function lapStrip(cv, t, r, lap) {
+    cv.roundRect(r.x, r.y, r.w, r.h, 10, G.withAlpha('#ffffff', 0.06));
+    const stage = lap.kind === 'stage', half = r.w * 0.55;
+    const curLabel = stage ? 'RUN' : 'LAP', prevLabel = stage ? 'LAST RUN' : 'PREVIOUS';
+    cv.text(curLabel + (lap.approx ? '  ~ car GPS' : ''), r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+    if (lap.running) cv.text(lapText(lap.curMs, 1), r.x + 16, r.y + r.h - 10, 44, t.text, { font: 'num' });
+    else cv.text(stage && lap.done ? 'Finished' : stage ? 'Cross the start' : 'Cross the line', r.x + 16, r.y + r.h - 16, 26, t.dim, { font: 'bold' });
+    cv.text(prevLabel + (lap.lastApprox ? '  ~' : ''), r.x + half, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+    cv.text(lap.lastMs !== null ? lapText(lap.lastMs) : '--', r.x + half, r.y + r.h - 10, 44, lap.lastMs !== null ? t.text : t.dim, { font: 'num' });
 }
 
 /**
@@ -457,6 +473,8 @@ function tracks(cv, t, m, act) {
             const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
             line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
             if (sel.type !== 'stage') line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
+            const bl = m.bestOf ? m.bestOf(sel.id) : null;
+            if (bl) line(sel.type !== 'stage' ? 5 : 4, 'Best ' + (sel.type === 'stage' ? 'run ' : 'lap ') + lapText(bl.ms) + '   ' + bl.date.slice(0, 10) + (bl.driver ? '   ' + bl.driver : ''), t.text);
         }
         if (!cv.own) {
             // software path (no mgu-render running the screen): page buttons can't be tapped here
@@ -479,9 +497,99 @@ function tracks(cv, t, m, act) {
     else {
         const shown = m.store.get(m.selId) || m.track || null;
         const onIt = shown && m.track && shown.id === m.track.id;
-        drawMap(cv, t, rect, Object.assign({}, m, { track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail' }));
+        drawMap(cv, t, rect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail' }));
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
+}
+
+/**
+ * Laps page (0.1.39, owner): the lap session (laps.js sessionView) - every timed lap of every run, newest first, the
+ * best of each track highlighted and the others' difference to it; on the right each track's best (the session's and
+ * the best ever, kept after Clear session), the lap running, Clear session.
+ * v = { session, lap (view), track (detected), listScroll, gps: 'usb' | 'car' | 'demo' }
+ */
+function laps(cv, t, v, act) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
+    const S = v.session, listW = Math.round(W * 0.6);
+    const L = G.panel(cv, t, sp.x0, top, listW, bottom - top, 'Lap session');
+    const multi = S.tracks.length > 1;
+    // columns: run, lap, time, diff, driver (and the track when the session has more than one)
+    const cx = { run: L.x + 24, lap: L.x + 104, time: L.x + 330, diff: L.x + 470, driver: L.x + 500, track: L.x + L.w * 0.72 };
+    const hy = L.y + 74;
+    const head = (s, x, align) => cv.text(s, x, hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: align || 'left' });
+    head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('DRIVER', cx.driver);
+    if (multi) head('TRACK', cx.track);
+    const ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - y0) / ROW));
+    const list = S.laps;
+    const first = Math.max(0, Math.min(Math.max(0, list.length - fit), Math.floor((v.listScroll || 0) / ROW)));
+    v.listMaxPx = Math.max(0, list.length - fit) * ROW;
+    const cut = (s, size, w) => { s = String(s || ''); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
+    if (!list.length) {
+        cv.text('No laps yet', L.x + L.w / 2, L.y + L.h / 2 - 10, 32, t.dim, { align: 'center', font: 'bold' });
+        cv.text(v.track ? 'Cross the start / finish of ' + v.track.name + ' to start timing.' : 'Laps are timed on a saved circuit or stage (Tracks page).',
+            L.x + L.w / 2, L.y + L.h / 2 + 30, 22, t.dim, { align: 'center' });
+    }
+    list.slice(first, first + fit).forEach((l, j) => {
+        const y = y0 + j * ROW, mid = y + ROW / 2 + 9;
+        if (l.best) cv.roundRect(L.x + 12, y + 3, L.w - 24 - (list.length > fit ? 14 : 0), ROW - 6, 8, G.withAlpha(GREEN, 0.28));
+        else if (j % 2) cv.roundRect(L.x + 12, y + 3, L.w - 24 - (list.length > fit ? 14 : 0), ROW - 6, 8, G.withAlpha('#ffffff', 0.035));
+        cv.text(String(l.run), cx.run, mid, 24, t.dim, { font: 'num' });
+        cv.text(String(l.lap), cx.lap, mid, 24, t.dim, { font: 'num' });
+        cv.text((l.approx ? '~' : '') + lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
+        if (l.best) cv.text('BEST', cx.diff, mid, 18, GREEN, { font: 'bold', align: 'right', spacing: 1.5 });
+        else cv.text(deltaText(l.diff), cx.diff, mid, 24, l.diff > 0 ? t.dim : GREEN, { font: 'num', align: 'right' });
+        cv.text(cut(l.driver || '-', 22, (multi ? cx.track : L.x + L.w - 30) - cx.driver - 16), cx.driver, mid, 22, t.text, { literal: true });
+        if (multi) cv.text(cut(l.name, 20, L.x + L.w - 40 - cx.track), cx.track, mid, 20, t.dim, { literal: true });
+    });
+    if (list.length > fit) {
+        const bx = L.x + L.w - 22, bh0 = fit * ROW - 8;
+        const bh = Math.max(30, bh0 * fit / list.length), byy = y0 + (bh0 - bh) * (first / (list.length - fit));
+        cv.roundRect(bx, y0, 6, bh0, 3, G.withAlpha(t.text, 0.08));
+        cv.roundRect(bx, byy, 6, bh, 3, G.withAlpha(t.text, 0.45));
+        if (cv.own) cv.scroll = { y: y0, bar: { x: bx - 4, y: y0, w: 14, h: bh0 } };
+    }
+
+    // right: the best laps, the lap running, Clear session
+    const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, 'Best laps');
+    plain(cv, t, rx, top);
+    let y = R.y + 76;
+    const tw = R.w - 48;
+    if (!S.tracks.length) { cv.text('None yet.', R.x + 24, y + 10, 22, t.dim); y += 40; }
+    S.tracks.slice(0, 3).forEach((tr) => {
+        cv.text(cut(tr.name, 22, tw), R.x + 24, y, 22, t.text, { font: 'bold', literal: true });
+        cv.text('SESSION', R.x + 24, y + 30, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(tr.sessionBest !== null ? lapText(tr.sessionBest) : '--', R.x + 24, y + 64, 32, tr.sessionBest !== null ? GREEN : t.dim, { font: 'num' });
+        cv.text('EVER', R.x + 24 + tw / 2, y + 30, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(tr.ever ? lapText(tr.ever.ms) : '--', R.x + 24 + tw / 2, y + 64, 32, t.text, { font: 'num' });
+        if (tr.ever) cv.text(cut(tr.ever.date.slice(0, 10) + (tr.ever.driver ? '  ' + tr.ever.driver : ''), 16, tw / 2), R.x + 24 + tw / 2, y + 86, 16, t.dim, { literal: true });
+        y += 112;
+    });
+    const by = R.y + R.h - 76;
+    const gpsNote = v.gps === 'usb' ? 'Timing: USB GPS' : v.gps === 'demo' ? 'Demo: timed on the demo GPS (approx)' : 'Timing: car GPS (approx, ~)';
+    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.  ' + gpsNote,
+        R.x + 24, by - 14, 17, t.dim, { literal: true });
+    G.button(cv, t, R.x + 24, by, R.w - 48, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
+}
+
+/**
+ * The lap just finished, 4 s over any page (owner, 0.1.39). pop = { lap (laps.js lap), kind: 'lap' | 'finish' };
+ * session = sessionView() (the session best of its track). Green when it is the session's best, else blue.
+ */
+function lapPopup(cv, t, pop, session, area) {
+    const l = pop.lap, tr = session.tracks.find((x) => x.id === l.track) || {};
+    const best = tr.sessionBest !== null && tr.sessionBest !== undefined && l.ms <= tr.sessionBest;
+    const W = Math.min(1100, area.x1 - area.x0 - 80), H = 250, x = (area.x0 + area.x1 - W) / 2, y = (area.top + area.bottom - H) / 2;
+    const bg = best ? '#1f9d55' : '#1c69d4', band = best ? '#14703b' : '#114a9c';
+    cv.roundRect(x - 6, y - 6, W + 12, H + 12, 26, G.withAlpha('#000000', 0.55));
+    cv.roundRect(x, y, W, H, 22, bg);
+    cv.roundRect(x, y, W, 58, 22, band);
+    cv.fillRect(x, y + 36, W, 22, band);
+    const title = (pop.kind === 'finish' ? 'STAGE FINISHED' : 'LAP ' + l.lap) + '   ·   ' + (l.name || '');
+    cv.text(title, x + 30, y + 40, 26, '#ffffff', { font: 'bold', spacing: 1.5, literal: true });
+    if (l.driver) cv.text(l.driver, x + W - 30, y + 40, 22, '#ffffffc0', { align: 'right', literal: true });
+    cv.text((l.approx ? '~' : '') + lapText(l.ms), x + W / 2, y + 168, 104, '#ffffff', { align: 'center', font: 'num' });
+    const sub = l.trackBest ? 'NEW TRACK BEST' : best ? 'SESSION BEST' : deltaText(l.ms - tr.sessionBest) + ' to the session best';
+    cv.text(sub + (l.approx ? '   (car GPS, approx)' : ''), x + W / 2, y + H - 22, 26, '#ffffffe0', { align: 'center', font: 'bold' });
 }
 
 /**
@@ -547,4 +655,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+module.exports = { laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

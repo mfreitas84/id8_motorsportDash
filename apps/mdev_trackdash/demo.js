@@ -56,6 +56,26 @@ class Demo {
         this.d = {};
     }
 
+    /**
+     * The demo circuit as a saved track (memory only, the demo store): its line, and a start / finish across the
+     * lap's start, so the demo times laps (laps.js) like a real circuit. The demo's 1 Hz GPS makes them "approx".
+     */
+    track() {
+        if (this._track) return this._track;
+        const C = this.c, line = [];
+        for (let i = 0; i < C.n; i += 2) line.push(geo.round6(this.pl.ll(C.pts[i])));
+        const b = geo.bbox(C.pts), centre = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+        const c = geo.round6(this.pl.ll(centre));
+        // the start / finish 40 m into the lap (where the demo car starts: it crosses it a few seconds after start)
+        const i0 = Math.round(40 / STEP);
+        this._track = {
+            id: 'demo_circuit', name: 'Demo circuit', detect: { lat: c[0], lon: c[1], radius_m: 900 },
+            start_finish: geo.crossLine(this.pl, C.pts[i0], geo.heading(C.pts[i0], C.pts[i0 + 1]), 12),
+            min_lap_s: 30, line, length_m: Math.round(C.length), builtin: true,
+        };
+        return this._track;
+    }
+
     /** Advance to tMs; returns the current values (same names main.js uses for live data). */
     sample(t) {
         const dt = this.last ? Math.min(0.2, (t - this.last) / 1000) : 0.1;

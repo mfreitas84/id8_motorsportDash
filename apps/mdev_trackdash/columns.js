@@ -10,7 +10,9 @@ const COLUMNS = ['t_iso', 't_ms', 'lat', 'lon', 'gps_lat', 'gps_lon', 'gps_age_m
     'throttle_raw', 'throttle_virtual_raw', 'throttle_gradient_raw', 'steer_raw', 'steer_raw_nocrc',   // unscaled, until their scalings are confirmed (inputs.js CALIBRATED)
     'gear', 'boost_bar', 'iat_c', 'gearbox_c', 'distance_m',      // 0.1.18
     'tyre_p_fl_raw', 'tyre_p_fr_raw', 'tyre_p_rl_raw', 'tyre_p_rr_raw',   // 0.1.21, TPMS, unscaled (scales unknown)
-    'tyre_t_fl_raw', 'tyre_t_fr_raw', 'tyre_t_rl_raw', 'tyre_t_rr_raw'];
+    'tyre_t_fl_raw', 'tyre_t_fr_raw', 'tyre_t_rl_raw', 'tyre_t_rr_raw',
+    'gps_src', 'ext_lat', 'ext_lon', 'ext_kmh', 'ext_sats', 'ext_hdop',     // 0.1.39: GPS in use (usb / car / demo), the USB GPS's newest fix
+    'lap_run', 'lap_n', 'lap_ms'];                                          // 0.1.39: the lap running (laps.js)
 // Settings > "Log: ..." (on / off per group); the rest (time, position, speed, distance, track) is always logged
 const LOG_GROUPS = {
     logEngine: ['rpm', 'coolant_c', 'oil_c', 'boost_bar', 'iat_c', 'gearbox_c'],

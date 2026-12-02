@@ -1,0 +1,12 @@
+[Unit]
+Description=mdev USB GPS helper: copies a USB GPS's NMEA lines to /dev/shm/mdev-gps for Track Dash
+
+[Service]
+# root on purpose: only root can open /dev/ttyACM* / /dev/ttyUSB*. It only reads the port (stty + cat), never
+# writes to it, and writes only inside /dev/shm/mdev-gps (gps-helper.sh). No internet.
+ExecStart=/bin/sh /var/opt/mdev-gps/current/gps-helper.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

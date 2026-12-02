@@ -1,0 +1,217 @@
+'use strict';
+/**
+ * Tests for Track Dash's USB GPS feed (ext_gps.js), lap timing (laps.js) and the mdev-gps root helper:
+ *   node tests/test_laps.js
+ * Positions are a made-up circle in the open sea (no real place); NMEA lines are generated here.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const APP = path.join(ROOT, 'apps', 'mdev_trackdash');
+const { ExtGps, checksumOk, coord, utcMs, parse } = require(path.join(APP, 'ext_gps'));
+const { LapTimer, crossing, lapText, deltaText } = require(path.join(APP, 'laps'));
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
+const quiet = { info() {}, warn() {}, error() {} };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'laps-'));
+
+// a made-up circuit: a 300 m circle around (40 N, 20 W), start / finish across its east side
+const C0 = [40, -20], R = 300, MLAT = 111320, MLON = 111320 * Math.cos(C0[0] * Math.PI / 180);
+const ll = (x, y) => [C0[0] + y / MLAT, C0[1] + x / MLON];
+const TRACK = { id: 'test_ring', name: 'Test ring', type: 'circuit', min_lap_s: 20, start_finish: { a: ll(R - 12, 0), b: ll(R + 12, 0) } };
+const LAP_S = 2 * Math.PI * R / 50;          // 50 m/s round the circle: 37.699 s a lap
+
+/** Feeds the timer laps at 10 Hz from time t0 (ms), starting just before the line; returns the events. */
+function drive(lt, t0, laps, src, opts) {
+    const ev = [];
+    const n = Math.round(laps * LAP_S * 10) + 30;
+    for (let i = 0; i < n; i++) {
+        const ts = t0 + i * 100, a = -0.05 + (i * 0.1 * 50) / R;      // anticlockwise, starts 15 m before the line
+        const s = opts && opts.srcAt ? opts.srcAt(i) : src;
+        const p = ll(R * Math.cos(a), R * Math.sin(a));
+        const e = lt.feed(ts, p[0], p[1], s);
+        if (e) ev.push(e);
+    }
+    return ev;
+}
+
+test('crossing(): interpolated, side, ends of the gate', () => {
+    const c = crossing([0, -1], [0, 3], [-5, 0], [5, 0], 0);
+    assert.ok(Math.abs(c.f - 0.25) < 1e-9);
+    assert.strictEqual(crossing([0, 3], [0, -1], [-5, 0], [5, 0], 0).side, -c.side);
+    assert.strictEqual(crossing([7, -1], [7, 1], [-5, 0], [5, 0], 0), null);         // past the gate's end
+    assert.ok(crossing([7, -1], [7, 1], [-5, 0], [5, 0], 3));                        // ... inside the extension
+});
+
+test('lapText / deltaText', () => {
+    assert.strictEqual(lapText(83456), '1:23.45');
+    assert.strictEqual(lapText(9876), '9.87');
+    assert.strictEqual(deltaText(420), '+0.42');
+    assert.strictEqual(deltaText(-1500), '-1.50');
+});
+
+test('circuit: laps timed to a few ms, session best, track best, CSV with the driver', () => {
+    const dir = tmp();
+    const lt = new LapTimer(dir, quiet, { driver: () => 'Driver 1' });
+    lt.setTrack(TRACK);
+    const ev = drive(lt, 1e12, 3.2, 'usb');
+    assert.deepStrictEqual(ev.map((e) => e.type), ['start', 'lap', 'lap', 'lap']);
+    ev.filter((e) => e.type === 'lap').forEach((e) => assert.ok(Math.abs(e.ms - LAP_S * 1000) < 10, 'lap ' + e.ms));
+    assert.strictEqual(ev[1].trackBest, true);
+    const v = lt.sessionView();
+    assert.strictEqual(v.count, 3); assert.strictEqual(v.runs, 1);
+    assert.strictEqual(v.laps.filter((l) => l.best).length, 1);
+    assert.ok(lt.bestOf('test_ring').ms > 0);
+    const csv = fs.readFileSync(path.join(dir, 'laps', v.csv), 'utf8').trim().split('\n');
+    assert.strictEqual(csv.length, 4);
+    assert.ok(/^session,date,track,/.test(csv[0]));
+    assert.ok(csv[1].indexOf('Driver 1') > 0 && csv[1].indexOf('Test ring') > 0);
+    const view = lt.view(1e12 + 3.1 * LAP_S * 1000);
+    assert.ok(view.running && view.lastMs > 0 && !view.approx);
+});
+
+test('the session survives a restart; Clear session keeps the track best', () => {
+    const dir = tmp();
+    const a = new LapTimer(dir, quiet);
+    a.setTrack(TRACK); drive(a, 1e12, 2.2, 'usb');
+    const best = a.bestOf('test_ring').ms;
+    const b = new LapTimer(dir, quiet);
+    assert.strictEqual(b.sessionView().count, 2);
+    b.clearSession();
+    assert.strictEqual(b.sessionView().count, 0);
+    assert.strictEqual(new LapTimer(dir, quiet).bestOf('test_ring').ms, best);
+    assert.strictEqual(new LapTimer(dir, quiet).sessionView().count, 0);
+});
+
+test('a second visit = a new run in the same session', () => {
+    const lt = new LapTimer(null, quiet);
+    lt.setTrack(TRACK); drive(lt, 1e12, 1.2, 'usb');
+    lt.setTrack(null); lt.setTrack(TRACK); drive(lt, 2e12, 1.2, 'usb');
+    const v = lt.sessionView();
+    assert.strictEqual(v.runs, 2);
+    assert.deepStrictEqual(v.laps.map((l) => l.run), [2, 1]);
+});
+
+test('car GPS laps are approx and never the track best', () => {
+    const lt = new LapTimer(null, quiet);
+    lt.setTrack(TRACK);
+    const ev = drive(lt, 1e12, 2.2, 'car');
+    const laps = ev.filter((e) => e.type === 'lap');
+    assert.strictEqual(laps.length, 2);
+    assert.ok(laps.every((l) => l.approx && !l.trackBest));
+    assert.strictEqual(lt.bestOf('test_ring'), null);
+    assert.ok(lt.sessionView().laps.some((l) => l.best));                  // still the session's best
+});
+
+test('a lap whose source changes halfway is not timed', () => {
+    const lt = new LapTimer(null, quiet);
+    lt.setTrack(TRACK);
+    const half = Math.round(LAP_S * 5);
+    const ev = drive(lt, 1e12, 2.2, 'usb', { srcAt: (i) => (i > half && i < half + 20 ? 'car' : 'usb') });
+    // lap 1 broken by the switch (not timed); timing restarts at the next crossing, so only lap 2 is timed
+    const laps = ev.filter((e) => e.type === 'lap');
+    assert.strictEqual(laps.length, 1);
+    assert.ok(!laps[0].approx && Math.abs(laps[0].ms - LAP_S * 1000) < 10);
+    assert.strictEqual(ev.filter((e) => e.type === 'start').length, 2);
+});
+
+test('no lap shorter than min_lap_s (wobble on the line)', () => {
+    const lt = new LapTimer(null, quiet);
+    lt.setTrack(TRACK);
+    const g = (x, y) => ll(x, y);
+    const pts = [[R, -5], [R, 5], [R, -5], [R, 5]];                            // across, back, across again
+    let laps = 0;
+    pts.forEach((p, i) => { const q = g(p[0], p[1]); const e = lt.feed(1e12 + i * 1000, q[0], q[1], 'usb'); if (e && e.type === 'lap') laps++; });
+    assert.strictEqual(laps, 0);
+});
+
+test('stage: start gate, finish gate, one run', () => {
+    const st = { id: 'test_stage', name: 'Test stage', type: 'stage', start: { a: ll(-12, 100), b: ll(12, 100) }, finish: { a: ll(-12, 1100), b: ll(12, 1100) } };
+    const lt = new LapTimer(null, quiet);
+    lt.setTrack(st);
+    const ev = [];
+    for (let i = 0; i < 250; i++) { const p = ll(0, i * 5); const e = lt.feed(1e12 + i * 100, p[0], p[1], 'usb'); if (e) ev.push(e); }   // 50 m/s north
+    assert.deepStrictEqual(ev.map((e) => e.type), ['start', 'finish']);
+    assert.ok(Math.abs(ev[1].ms - 20000) < 5, 'stage ' + ev[1].ms);
+});
+
+// --- USB GPS feed --------------------------------------------------------------------------------------------------
+const cs = (body) => { let c = 0; for (const ch of body) c ^= ch.charCodeAt(0); return '$' + body + '*' + c.toString(16).toUpperCase().padStart(2, '0'); };
+const dm = (deg, w) => { const a = Math.abs(deg), d = Math.floor(a), m = (a - d) * 60; return String(d).padStart(w, '0') + m.toFixed(5).padStart(8, '0'); };
+const rmc = (time, lat, lon, kn, crs) => cs('GNRMC,' + time + ',A,' + dm(lat, 2) + ',' + (lat < 0 ? 'S' : 'N') + ',' + dm(lon, 3) + ',' + (lon < 0 ? 'W' : 'E') + ',' + kn + ',' + crs + ',021226,,,A');
+const gga = (time, lat, lon) => cs('GNGGA,' + time + ',' + dm(lat, 2) + ',' + (lat < 0 ? 'S' : 'N') + ',' + dm(lon, 3) + ',' + (lon < 0 ? 'W' : 'E') + ',1,09,1.10,12.3,M,50.0,M,,');
+
+test('NMEA: checksum, coordinates, UTC time', () => {
+    const l = rmc('101500.20', 40.5, -20.25, '50.0', '90.0');
+    assert.ok(checksumOk(l));
+    assert.ok(!checksumOk(l.replace('A,40', 'A,41')));
+    assert.ok(!checksumOk('GNRMC' + l.slice(1)));                         // damaged start
+    assert.ok(Math.abs(coord('4030.00000', 'N') - 40.5) < 1e-9);
+    assert.ok(Math.abs(coord('02015.00000', 'W') + 20.25) < 1e-9);
+    assert.strictEqual(utcMs('101500.20', '021226'), Date.UTC(2026, 11, 2, 10, 15, 0, 200));
+    const p = parse(l);
+    assert.strictEqual(p.type, 'rmc'); assert.ok(p.valid);
+    assert.strictEqual(parse(cs('PMDEV,0.1.5,OK,115200,10,20,40')).rate, 10);
+});
+
+test('ExtGps: helper status, RMC + GGA merged, damaged lines dropped, rate, no coordinates in the report', () => {
+    const dir = tmp(), f = path.join(dir, 'nmea.txt');
+    const now = Date.now();
+    fs.writeFileSync(path.join(dir, 'status'), JSON.stringify({ t: Math.floor(now / 1000), port: '/dev/ttyACM0', reading: true, stty: true, bytes: 0, baud: 115200 }));
+    fs.writeFileSync(f, rmc('101459.90', 40, -20, '0.0', '') + '\r\n');          // old line: skipped (starts at the end)
+    const g = new ExtGps({ dir });
+    assert.deepStrictEqual(g.poll(now), []);
+    assert.strictEqual(g.state(now), 'nodata');
+    let txt = '';
+    for (let i = 0; i < 10; i++) {
+        const t = '1015' + (i < 10 ? '00.' + i + '0' : '');
+        txt += rmc(t, 40 + i * 1e-5, -20, '97.2', '0.0') + '\r\n' + gga(t, 40 + i * 1e-5, -20) + '\r\n';
+    }
+    txt += '\u0000NRMC,broken*00\r\n' + cs('PMDEV,0.1.5,OK,115200,10,20,40') + '\r\n';
+    fs.appendFileSync(f, txt);
+    const fixes = g.poll(now + 100);
+    assert.strictEqual(fixes.length, 10);
+    assert.strictEqual(g.stats.bad, 1);
+    const x = fixes[9];
+    assert.strictEqual(x.sats, 9); assert.strictEqual(x.q, 1);
+    assert.ok(Math.abs(x.kmh - 180) < 0.1);
+    assert.strictEqual(x.course, 0);
+    assert.strictEqual(x.utc - fixes[0].utc, 900);
+    assert.ok(fixes[0].t < x.t);                                                 // arrival spread by their own times
+    assert.strictEqual(g.state(now + 100), 'ok');
+    assert.ok(g.bridge && g.bridge.version === '0.1.5');
+    assert.ok(!/40\.0|-20/.test(g.report(now + 100).join('\n')));                // no position in the report
+    fs.writeFileSync(f, '');                                                     // the helper emptied it
+    assert.deepStrictEqual(g.poll(now + 200), []);
+    fs.appendFileSync(f, rmc('101501.00', 40, -20, '1.0', '45.0') + '\n' + gga('101501.00', 40, -20) + '\n');
+    const y = g.poll(now + 300);
+    assert.strictEqual(y.length, 1); assert.strictEqual(y[0].course, null);      // under 5 km/h: no course
+    assert.strictEqual(new ExtGps({ dir: path.join(dir, 'none') }).state(now), 'nohelper');
+});
+
+test('mdev-gps helper: reads the first USB serial port into nmea.txt, status JSON', () => {
+    const dir = tmp(), dev = path.join(dir, 'dev'), out = path.join(dir, 'shm');
+    fs.mkdirSync(dev);
+    const line = rmc('101500.00', 40, -20, '0.0', '') + '\r\n';
+    fs.writeFileSync(path.join(dev, 'ttyUSB0'), 'other\n');
+    fs.writeFileSync(path.join(dev, 'ttyACM0'), line);                           // ttyACM first
+    const env = Object.assign({}, process.env, { MDEV_GPS_DIR: out, MDEV_GPS_DEV: dev, MDEV_GPS_STTY: 'true', MDEV_GPS_ONCE: '1', MDEV_GPS_KEEP: '1' });
+    execFileSync('sh', [path.join(ROOT, 'tools', 'mdev-gps', 'gps-helper.sh')], { env });
+    assert.strictEqual(fs.readFileSync(path.join(out, 'nmea.txt'), 'utf8'), line);
+    const st = JSON.parse(fs.readFileSync(path.join(out, 'status'), 'utf8'));
+    assert.strictEqual(st.port, path.join(dev, 'ttyACM0'));
+    assert.strictEqual(st.reading, true); assert.strictEqual(st.stty, true);
+    fs.rmSync(path.join(dev, 'ttyACM0')); fs.rmSync(path.join(dev, 'ttyUSB0'));
+    execFileSync('sh', [path.join(ROOT, 'tools', 'mdev-gps', 'gps-helper.sh')], { env });
+    const st2 = JSON.parse(fs.readFileSync(path.join(out, 'status'), 'utf8'));
+    assert.strictEqual(st2.port, null); assert.strictEqual(st2.reading, false);
+    const comp = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8')).components;
+    assert.ok(comp.some((c) => c.id === 'mdev-gps' && c.path === 'tools/mdev-gps'), 'mgu-repo.json lists the helper');
+});
+
+console.log(passed + ' passed');

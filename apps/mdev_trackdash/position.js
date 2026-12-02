@@ -10,7 +10,7 @@
  * and pull it back onto each new fix as it arrives (a short blend, so the dot doesn't jump).
  *
  *   const pos = new Position();
- *   pos.fix(lat, lon, tMs);                     // a GPS fix
+ *   pos.fix(lat, lon, tMs, courseDeg);          // a GPS fix (course: optional, the GPS's own course over ground)
  *   pos.step(speedKmh, yawDegS, tMs);           // every sample (10 Hz)
  *   pos.latLon()                                // [lat, lon] or null
  *   pos.fixAge(tMs)                             // ms since the last fix
@@ -36,18 +36,24 @@ class Position {
         this.err = null;           // offset still to blend out, [dx, dy] m
         this.errT = 0;
         this.lastStep = 0;
+        this.anchor = null;        // the fix the heading was last taken from (10 Hz fixes are < 3 m apart)
+        this.gap = 1000;           // ms between the last two fixes: the blend scales with it (1 Hz car GPS, 10 Hz USB GPS)
     }
 
-    fix(lat, lon, t) {
+    fix(lat, lon, t, course) {
         if (typeof lat !== 'number' || typeof lon !== 'number' || !isFinite(lat) || !isFinite(lon)) return;
         if (!this.pl || geo.distance(this.pl.origin, [lat, lon]) > 20000) {    // first fix, or 20 km away: new plane
             this.pl = geo.plane([lat, lon]);
-            this.p = null; this.lastFix = null; this.prevFix = null;
+            this.p = null; this.lastFix = null; this.prevFix = null; this.anchor = null;
         }
         const q = this.pl.xy([lat, lon]);
-        if (this.lastFix && Math.hypot(q[0] - this.lastFix.p[0], q[1] - this.lastFix.p[1]) >= MIN_MOVE_M) {
-            this.hdg = geo.heading(this.lastFix.p, q);
+        if (typeof course === 'number' && isFinite(course)) { this.hdg = course; this.anchor = q; }       // the GPS's course (moving)
+        else if (!this.anchor) this.anchor = q;
+        else if (Math.hypot(q[0] - this.anchor[0], q[1] - this.anchor[1]) >= MIN_MOVE_M) {
+            this.hdg = geo.heading(this.anchor, q);
+            this.anchor = q;
         }
+        if (this.lastFix && t > this.lastFix.t) this.gap = Math.min(1000, t - this.lastFix.t);
         this.prevFix = this.lastFix;
         this.lastFix = { p: q, t, ll: [lat, lon] };
         if (!this.p) { this.p = q.slice(); return; }
@@ -67,7 +73,9 @@ class Position {
             this.p[1] += Math.cos(a) * v * dt;
         }
         if (this.err) {
-            const left = Math.max(0, 1 - (t - this.errT) / BLEND_MS), take = Math.min(1, dt * 1000 / BLEND_MS);
+            // a 10 Hz GPS: settle within ~2 fixes, not 600 ms (the dot would trail behind)
+            const blend = Math.max(120, Math.min(BLEND_MS, 2 * this.gap));
+            const left = Math.max(0, 1 - (t - this.errT) / blend), take = Math.min(1, dt * 1000 / blend);
             this.p[0] += this.err[0] * take; this.p[1] += this.err[1] * take;
             this.err = left > 0 ? [this.err[0] * (1 - take), this.err[1] * (1 - take)] : null;
         }

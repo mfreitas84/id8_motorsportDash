@@ -22,7 +22,7 @@ const G = require('./kit/gauges');
 
 const GREEN = '#2fd27a', AMBER = '#ffb31a', GREY = '#8a8f98';
 const STATE = { running: ['RUNNING', GREEN], stopped: ['STOPPED', AMBER], gone: ['NO ANSWER', GREY] };
-const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions']];
+const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions'], ['laps', 'Laps']];
 
 const kb = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const ago = (ms) => { const s = Math.round(ms / 1000); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
@@ -143,7 +143,11 @@ function logs(cv, t, m, act) {
     m.apps.forEach((a) => { G.chip(cv, t, L.x + 14, y, L.w - 28, 44, a.title, m.sel.apps.has(a.id) ? true : null, () => act.toggleApp(a.id), { key: 'app_' + a.id }); y += 52; });
     y += 8;
     cv.text('KINDS', L.x + 18, y + 14, 15, t.dim, { font: 'bold', spacing: 2 }); y += 26;
-    KINDS.forEach(([cat, label]) => { G.chip(cv, t, L.x + 14, y, L.w - 28, 44, label, m.sel.kinds.has(cat) ? true : null, () => act.toggleKind(cat), { key: 'kind_' + cat }); y += 52; });
+    // two a row (0.1.4: four kinds with Laps; one a row ran off the panel with three apps)
+    const kw = (L.w - 28 - 8) / 2;
+    KINDS.forEach(([cat, label], i) => {
+        G.chip(cv, t, L.x + 14 + (i % 2) * (kw + 8), y + Math.floor(i / 2) * 52, kw, 44, label, m.sel.kinds.has(cat) ? true : null, () => act.toggleKind(cat), { key: 'kind_' + cat });
+    });
 
     // middle: rows = picked apps x picked kinds
     const mx = sp.x0 + lw + gap;

@@ -1,0 +1,20 @@
+{
+  "id": "mdev-gps",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "mdev USB GPS helper",
+  "description": "Lets Track Dash use a USB GPS (10-25 fixes a second, e.g. the gps_bridge Arduino): apps cannot open serial ports, so this small root helper copies what the GPS sends to a file Track Dash reads. Read-only: nothing is sent to the GPS",
+  "optional": true,
+  "uninstallable": true,
+  "mguHmi": ["ID8"],
+  "files": [
+    { "path": "gps-helper.sh", "from": "gps-helper.sh", "mode": "0755" }
+  ],
+  "units": [
+    { "name": "mdev-gps.service", "from": "mdev-gps.service" }
+  ],
+  "enable": [
+    { "unit": "mdev-gps.service", "target": "multi-user.target" }
+  ],
+  "restart": ["mdev-gps.service"]
+}
