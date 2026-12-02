@@ -962,6 +962,16 @@ test('USB probe (0.1.37): devices, drivers, serial port from a fake /sys, verdic
     assert.ok(p.rows().some((x) => x[0] === 'USB 1546:01a9' && x[1].includes('cdc_acm')));
     assert.deepStrictEqual(p.tiles(), [['USB GPS', 'yes'], ['USB serial', 'cdc_acm']]);
     assert.ok(p.line().includes('u-blox GNSS receiver -> cdc_acm'));
+    assert.ok(p.report().some((l) => l.startsWith('usbfs /dev/bus/usb: missing')));
+    fs.mkdirSync(root + '/dev/bus/usb/001', { recursive: true });
+    mk('/sys/module/module/parameters/sig_enforce', 'Y\n'); mk('/proc/sys/kernel/modules_disabled', '0\n');
+    mk('/sys/kernel/security/lockdown', 'none [integrity] confidentiality\n');
+    mk(k + '/kernel/drivers/usb/serial/ftdi_sio.ko', Buffer.concat([Buffer.from('ELF..vermagic=6.1.0-test SMP preempt mod_unload aarch64'), Buffer.from([0]), Buffer.from('rest')]));
+    p = new UsbProbe(root);
+    const rep = p.report().join('\n');
+    assert.ok(rep.includes('usbfs /dev/bus/usb: present (1 bus)'), rep);
+    assert.ok(rep.includes('signed modules enforced yes, loading disabled no, lockdown integrity, /proc/config.gz missing'), rep);
+    assert.ok(rep.includes('vermagic: 6.1.0-test SMP preempt mod_unload aarch64'), rep);
     // nothing readable (PC / no /sys): no throw, unknown
     p = new UsbProbe(path.join(root, 'nope')); assert.strictEqual(p.verdict().v, 'unknown');
     fs.rmSync(root, { recursive: true, force: true });

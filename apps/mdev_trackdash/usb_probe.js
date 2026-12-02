@@ -7,6 +7,8 @@
  *   /dev/ttyUSB* /dev/ttyACM*     serial ports the kernel made (and whether this app could open one)
  *   /sys/bus/usb/drivers/*        drivers loaded now
  *   /lib/modules/<kernel>/        modules.builtin / modules.dep: drivers the kernel has, loaded or not
+ *   /dev/bus/usb, sig_enforce, modules_disabled, lockdown, /proc/config.gz, a module's vermagic (0.1.38, report only):
+ *                                 could a root helper read the chip directly (usbfs), or could a built driver be loaded
  *
  * Serial drivers a USB GPS needs (one of them):
  *   cdc_acm    u-blox GPS boards, Arduino Uno / Leonardo, most "native USB" boards   -> /dev/ttyACM0
@@ -30,6 +32,17 @@ const CACHE_MS = 2000;
 
 const rd = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { return null; } };
 const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return null; } };
+// the "vermagic" a driver built for this kernel must carry: read from any module the kernel has (its .modinfo text)
+function S_vermagic(kdir, dep) {
+    const first = (dep.split('\n').find((l) => l.includes('.ko')) || '').split(':')[0];
+    if (!first) return 'unknown';
+    try {
+        const b = fs.readFileSync(path.join(kdir, first));
+        const i = b.indexOf('vermagic=');
+        if (i < 0) return 'unknown (compressed module?)';
+        return b.slice(i + 9, b.indexOf(0, i)).toString('latin1');
+    } catch (e) { return 'unknown'; }
+}
 const link = (f) => { try { return path.basename(fs.readlinkSync(f)); } catch (e) { return null; } };
 
 class UsbProbe {
@@ -68,7 +81,21 @@ class UsbProbe {
             const state = loaded.has(name) ? 'loaded' : re.test(builtin) ? 'built in' : re.test(dep) ? 'module' : known ? 'missing' : 'unknown';
             return { name, use, state };
         });
-        this.cached = { ok: names !== null, devices, ttys, drivers, kernel: os.release(), known };
+        // (0.1.38) the two other routes: talk to the chip from user space (usbfs) / load a driver (insmod)
+        const bus = ls(R('/dev/bus/usb'));
+        const usbfs = bus === null ? 'missing' : bus.length ? 'present (' + bus.length + ' bus' + (bus.length > 1 ? 'es' : '') + ')' : 'present, empty';
+        const sigEnforce = rd(R('/sys/module/module/parameters/sig_enforce'));
+        const disabled = rd(R('/proc/sys/kernel/modules_disabled'));
+        const lockdown = rd(R('/sys/kernel/security/lockdown'));
+        const lock = lockdown ? (lockdown.match(/\[(\w+)\]/) || [])[1] || lockdown : null;
+        const modules = {
+            sigEnforce: sigEnforce === null ? 'unknown' : /^[Y1]/.test(sigEnforce) ? 'yes' : 'no',
+            disabled: disabled === null ? 'unknown' : disabled === '1' ? 'yes' : 'no',
+            lockdown: lock || 'unknown',
+            config: fs.existsSync(R('/proc/config.gz')) ? 'present' : 'missing',
+            vermagic: S_vermagic(kdir, dep),
+        };
+        this.cached = { ok: names !== null, devices, ttys, drivers, kernel: os.release(), known, usbfs, modules };
         this.at = t;
         return this.cached;
     }
@@ -122,6 +149,11 @@ class UsbProbe {
         S.devices.forEach((d) => L.push('device ' + d.port + ' ' + d.id + ' "' + d.maker + '" "' + d.name + '" driver: ' + (d.drivers.join(', ') || 'none')));
         if (!S.ttys.length) L.push('serial ports: none (/dev/ttyUSB*, /dev/ttyACM*)');
         S.ttys.forEach((x) => L.push('serial port /dev/' + x.name + (x.open ? ' (this app can open it)' : ' (root only: needs a helper)')));
+        L.push('usbfs /dev/bus/usb: ' + S.usbfs + '   (route 2: a root helper talks to the USB chip directly, no driver)');
+        const M = S.modules;
+        L.push('driver loading (route 1): signed modules enforced ' + M.sigEnforce + ', loading disabled ' + M.disabled + ', lockdown ' + M.lockdown
+            + ', /proc/config.gz ' + M.config);
+        L.push('  vermagic: ' + M.vermagic);
         return L;
     }
 }

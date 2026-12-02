@@ -364,6 +364,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (an ESP32 dev board: CP2102 or CH340), no firmware needed. A port found = a root helper (like mdev-usb) will read it
   (apps cannot open /dev/tty*).
 
+- 0.1.38 (2026-12-02): the Diagnostics report's "USB devices" also answers the two other routes for a USB GPS whose
+  driver the kernel lacks (owner: "can we install drivers with root?"): **usbfs** `/dev/bus/usb` present? (a root helper
+  can talk to a CP210x / CH340 chip directly, no kernel driver) and **driver loading**: sig_enforce, modules_disabled,
+  lockdown, /proc/config.gz, and the vermagic a module built for this kernel must carry (read from one of its modules).
+  Report only, no tiles. Order of preference: kernel already has the driver > usbfs helper > Wi-Fi GPS (ESP32 + GNSS on
+  the hotspot) > building / insmod-ing our own module (exact kernel build needed; a bad one can crash the unit).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the
