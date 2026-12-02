@@ -395,6 +395,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   6-pin JST SH, 10 Hz with 4 GNSS / 18 Hz single) + AllBand+ ANN-MB2 antenna (ELT0317; active, 3.0-5.0 V bias ~15 mA,
   SMA, 5 m cable, magnetic, IP67; multiband, the M10 uses its L1 band). Open: does the board's SMA feed antenna bias,
   input voltage range (5 V?), UART logic level: ask gnss.store / check the board's schematic before powering.
+  **Revised plan (owner, 2026-12-02):** step 1 = the 2016 Freematics ONE+ puck (Gurui H-8123-U8 = u-blox 8, TTL 115200,
+  passive BD182 patch; red / black power, two data wires to identify) on the R4 now (sketch 0.1.1 sets u-blox 6/7/8 by
+  legacy CFG-PRT / RATE / MSG). Step 2 = **UM980 board (gnss.store ELT0220-S, SMA, Unicore UM980: L1/L2/L5, single 1.5 m /
+  RTK 0.8 cm + 1 ppm with RTCM corrections, up to 50 Hz*, 3.3 V LVTTL UARTs)** + the ANN-MB2 multiband antenna (then
+  worth it); skips the MAX-M10S. The sketch needs a Unicore setup path (its own ASCII commands, not UBX) before then;
+  RTK (NTRIP corrections over the R4 WiFi) is a later option.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
