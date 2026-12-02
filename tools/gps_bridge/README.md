@@ -1,0 +1,34 @@
+# GPS bridge (Arduino Uno R4 WiFi)
+
+External GPS for Track Dash: a u-blox GPS module (NEO-M9N, M10, ...) on the R4's serial pins, the R4 on the car's
+USB. The head unit sees the R4 as a USB serial port (`cdc_acm`, `/dev/ttyACM0`; checked on the car 2026-12-02).
+
+```
+u-blox GPS --(pins 0/1)--> Uno R4 WiFi --(USB-C)--> head unit /dev/ttyACM0 --> root helper --> Track Dash
+```
+
+## Flash
+Arduino IDE: board "Arduino UNO R4 WiFi" (Boards Manager: "Arduino UNO R4 Boards"), open `gps_bridge.ino`, Upload.
+Check on a PC with the Serial Monitor at 115200: one `$PMDEV,...,NOGPS,...` line a second with no GPS; with a GPS,
+`$GNGGA` / `$GNRMC` lines at the fix rate and `$PMDEV,...,OK,115200,10,20,...`.
+
+## Wiring
+| GPS board | Uno R4 WiFi |
+|---|---|
+| VCC | 5V or 3V3, as the GPS board says |
+| GND | GND |
+| TX | pin 0 (RX) |
+| RX | pin 1 (TX) through a divider: 1 kOhm from pin 1, 2 kOhm to GND (5 V -> 3.3 V). Skip it only if the board's RX takes 5 V |
+
+Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear shelf).
+
+## What the sketch does
+- Finds the GPS's baud (38400 factory default, else 9600 / 115200 / 230400), switches it to 115200.
+- Sets the fix rate (10 Hz default, `RATE_HZ`) and NMEA GGA + RMC only. **RAM only**: nothing is stored in the GPS;
+  the sketch sets it again at every start.
+- Passes every GPS line to USB unchanged, plus a status line each second:
+  `$PMDEV,<version>,<OK|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last GPS byte>*CS`.
+- USB command `$PMDEV,RATE,<1..25>` changes the fix rate.
+- Built-in LED on while GPS lines arrive.
+
+The car only ever receives text from it: nothing is sent to the car.

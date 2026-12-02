@@ -386,6 +386,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   /dev/ttyACM0). Owner tested the R4 in the car: accepted (cdc_acm). Any UART GPS module then works (u-blox M8 / M9N /
   M10, Adafruit Ultimate GPS breakout); the R4 sketch sets the rate (10-25 Hz), baud and messages. Mind 5 V pins vs
   3.3 V GPS RX.
+  Owner's R4 = **Uno R4 WiFi**; GPS candidate NEO-M9N (NEVEN, neven7.eu, with active antenna; u-blox marks the M9N
+  end of life, M10 = replacement). **`tools/gps_bridge/`** (0.1.0, not yet flashed): finds the GPS baud, sets it by
+  UBX-CFG-VALSET in RAM only (115200, RATE_HZ 10, NMEA GGA + RMC), passes lines to USB, adds `$PMDEV,...` status each
+  second (OK / NOGPS), USB command `$PMDEV,RATE,n`. Compile-checked on a PC with stub Arduino headers only. Still to do:
+  root helper (Store tool) reading /dev/ttyACM0 -> /dev/shm for Track Dash, Track Dash source switch + Diagnostics tile.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
