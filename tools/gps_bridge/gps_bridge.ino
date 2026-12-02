@@ -5,7 +5,8 @@
  *
  * Checked on the car (2026-12-02): the head unit loads cdc_acm for the R4 and makes /dev/ttyACM0.
  *
- * What it does
+ * What it does (u-blox M9 / M10 by CFG-VALSET; older u-blox 6 / 7 / 8 by the legacy CFG-PRT / RATE / MSG; any other
+ *   NMEA GPS just passes through at its own rate and baud 9600 / 38400 / 115200 / 230400)
  *   - finds the GPS's baud (38400 = M9N / M10 factory default, else 9600 / 115200 / 230400)
  *   - sets the GPS, in its RAM only (nothing permanent: a power cycle gives the factory setup back, and this sketch
  *     sets it again at every start):  UART1 115200 baud, RATE_HZ position fixes a second, NMEA GGA + RMC only
@@ -28,7 +29,7 @@
 
 #include <Arduino.h>
 
-#define BRIDGE_VERSION "0.1.0"
+#define BRIDGE_VERSION "0.1.1"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 115200UL      // what the GPS is switched to
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
@@ -101,12 +102,30 @@ static bool hears(unsigned long baud) {
   return false;
 }
 
+// ---- older u-blox (6 / 7 / 8, e.g. a 2017 Freematics puck): legacy UBX-CFG messages; M9 / M10 ignore them, and the
+//      older ones ignore VALSET, so both are sent
+static void legacyRate(uint16_t ms) {
+  uint8_t p[6] = { (uint8_t)(ms & 0xFF), (uint8_t)(ms >> 8), 1, 0, 1, 0 };   // measRate, navRate 1, timeRef UTC
+  ubxSend(0x06, 0x08, p, 6);                                                   // CFG-RATE
+}
+static void legacyMsg(uint8_t nmeaId, uint8_t rate) {
+  uint8_t p[3] = { 0xF0, nmeaId, rate };                                       // NMEA class F0, on the current port
+  ubxSend(0x06, 0x01, p, 3);                                                   // CFG-MSG
+}
+static void legacyBaud(unsigned long baud) {
+  uint8_t p[20] = { 1, 0, 0, 0,  0xD0, 0x08, 0, 0,                             // UART1, 8N1
+                    (uint8_t)(baud & 0xFF), (uint8_t)((baud >> 8) & 0xFF), (uint8_t)((baud >> 16) & 0xFF), (uint8_t)(baud >> 24),
+                    0x07, 0, 0x03, 0,  0, 0, 0, 0 };                           // in: UBX+NMEA+RTCM, out: UBX+NMEA
+  ubxSend(0x06, 0x00, p, 20);                                                  // CFG-PRT
+}
+
 static void setRate(uint8_t hz) {
   if (hz < 1) hz = 1;
   if (hz > 25) hz = 25;
   rateHz = hz;
   KV kv[] = { { KEY_RATE_MEAS, (uint32_t)(1000 / hz), 2 } };
   valset(kv, 1);
+  legacyRate((uint16_t)(1000 / hz));
 }
 
 static void configureGps() {
@@ -117,6 +136,7 @@ static void configureGps() {
   if (gpsBaud != GPS_BAUD) {
     KV b[] = { { KEY_UART1_BAUD, GPS_BAUD, 4 } };
     valset(b, 1);
+    legacyBaud(GPS_BAUD);
     delay(100);
     Serial1.end(); Serial1.begin(GPS_BAUD);
     gpsBaud = GPS_BAUD;
@@ -124,6 +144,8 @@ static void configureGps() {
   // only the two sentences a position needs: GGA (fix, satellites, height) and RMC (time, speed, course)
   KV m[] = { { KEY_GGA, 1, 1 }, { KEY_RMC, 1, 1 }, { KEY_GSV, 0, 1 }, { KEY_GSA, 0, 1 }, { KEY_GLL, 0, 1 }, { KEY_VTG, 0, 1 } };
   valset(m, 6);
+  legacyMsg(0x00, 1); legacyMsg(0x04, 1);                                     // GGA, RMC on
+  legacyMsg(0x01, 0); legacyMsg(0x02, 0); legacyMsg(0x03, 0); legacyMsg(0x05, 0);   // GLL, GSA, GSV, VTG off
   setRate(rateHz);
 }
 

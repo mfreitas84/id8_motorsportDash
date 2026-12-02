@@ -32,3 +32,16 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
 - Built-in LED on while GPS lines arrive.
 
 The car only ever receives text from it: nothing is sent to the car.
+
+## Older or unknown GPS (e.g. the 2017 Freematics ONE+ puck)
+The sketch also sends the legacy u-blox commands (CFG-PRT / CFG-RATE / CFG-MSG), so a u-blox 6 / 7 / 8 is set to
+10 Hz too. A GPS of another make keeps its own rate: its NMEA still passes through, and the `$PMDEV` line shows how many
+lines a second arrive.
+
+Finding a 4-wire plug's pins without a pinout (no cutting: push jumper wires into the plug):
+1. GND: the wire that has continuity to the host board's ground (USB socket shell).
+2. Power: with the host board powered, the pin that sits at a steady 3.3 V (or 5 V). Feed the GPS the SAME voltage
+   from the R4 (3V3 or 5V pin).
+3. Of the two left, connect one at a time to R4 pin 0 only (nothing on pin 1): the one that brings `$G...` lines in the
+   Serial Monitor is the GPS TX. Trying the wrong one is harmless (both are inputs then).
+4. The other is the GPS RX: R4 pin 1 through the 1 kOhm + 2 kOhm divider (only needed for the rate setup).
