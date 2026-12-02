@@ -380,7 +380,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   PositioningCAN and GPSData DeadReckoning_internal sent nothing.
   **Arduino Mega test (owner, report 2026-12-02 00:29, saved after swapping the Mega back for the stick):** cdc_acm went
   from "module" to "loaded" = the Mega (16U2, cdc_acm) enumerated on that socket and the kernel loaded cdc_acm by itself.
-  Not yet seen: /dev/ttyACM0 itself (the Mega was out when the report was made).
+  Owner saw on the card with the Mega in: USB GPS = yes, USB serial = cdc_acm (= /dev/ttyACM0 there). **Confirmed: a
+  native-USB u-blox GPS (cdc_acm) works on this unit.** Next: root helper (Store tool) -> 10-25 Hz fixes to Track Dash.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
