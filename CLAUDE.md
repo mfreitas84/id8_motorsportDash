@@ -432,6 +432,25 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Settings **Splash screen at start** (`splashS`, s: 0 = off, default 4; splash.js reads it at the first frame).
   Not yet on the car: helper install, real laps.
 
+## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
+- Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
+  0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,
+  height, slope; History tab kept until Clear history; downloadable like the logs, with the driver (Settings Driver
+  choice; the VIN folder).
+- `perf.js` PerfMeter: standing start armed after 1 s < 1 km/h, t0 = least-squares line through the 2-25 km/h samples
+  back to 0 (the last stopped sample is not the start: tests/test_perf.js checks 0.01 s wherever the start falls
+  between samples); rolling start = +5 km/h within 2 s; run ends 5 km/h under the peak, 3 s with no new peak, a gap
+  > 1.5 s, a speed-source change (dropped) or 120 s; run time / distance up to where it first came within 1 km/h of
+  its top speed. Ranges by interpolated crossings; distance = trapezoid; height / slope from altitude interpolated
+  between its samples (the car's comes at 1 Hz). Rollout 1 ft optional.
+- Speed: USB GPS (ext_gps.js, same file as Track Dash's; RMC speed + GGA alt, UTC fix times) while it has a fix, else
+  Vehicle2 statusCarSpeed2 (x 1/64, poller.js, same file) polled while the screen shows or a run goes; altitude /
+  satellites from SatellitePositioning.updatePosition NMEA GGA. Demo (demo.js, a made-up car) after 5 s without speed;
+  demo runs never go in the history. No TASU, read only.
+- History `data/perf.json`; CSVs `data/runs/runs.csv` + `run_<id>.csv` -> Save USB `<VIN>_logs/Performance/runs/`,
+  App Manager kind "Runs" (Manager 0.1.5: kind chips 40 px / 46 apart; Apps page one row, a column per app).
+- Shared files: agent / usb / debug / vin (test_agent), ext_gps / poller / brand / logo (test_perf).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

@@ -8,7 +8,8 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 |---|---|---|
 | [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.39, to verify on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.4, to verify on the car |
-| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions too); the USB stick's car folders, delete by car or app | v0.1.4, in use on the car |
+| [`mdev_perf`](apps/mdev_perf) | Performance: 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.0, to verify on the car |
+| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions, Performance runs too); the USB stick's car folders, delete by car or app | v0.1.5, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
 did. Its gate and poller tests moved to `tests/test_guard.js`.
@@ -293,6 +294,26 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
 | 4 | Steering bar | Turning left fills to the left. If it's mirrored, tell me |
 | 5 | g long / lat | Plausible under braking and in corners |
 | 6 | REC LOG | The REC badge counts up. STOP LOG says how many rows; the file is in `data/logs/` |
+
+## Performance (`mdev_perf`)
+
+Acceleration times, the way a GPS performance meter does it (own code).
+
+- **Run** page: the speed now and **READY** once the car has stood still 1 s (0-100 armed); the five ranges of the
+  run shown (green = best in the history; distance and slope of each under it); the speed over time with the run's
+  **time, distance, height, slope and peak**. While a run goes the graph draws live.
+- **History** page: every run with date, driver, the five times, peak, slope and the GPS rate / satellites, kept until
+  **Clear history** (pressed twice). The best time of each range is green. Tap a run to see its graph.
+- **Runs, automatically:** from a stop (0-xxx) or rolling (any range whose lower speed the car passes accelerating).
+  A run ends when you lift (5 km/h under the peak), after 3 s with no new top speed, or on a gap in the data; runs
+  that reached no range are not kept.
+- **Speed:** the USB GPS (Store tool **mdev USB GPS helper**, 10 Hz) while it has a fix, timed on the GPS's own fix
+  times; else the car's road speed (10 Hz). Height and slope from the GPS altitude (USB GPS, else the head unit's own
+  GNSS, 1 Hz). Settings: **Driver**, **Rollout 1 ft** (drag strip start, off by default), **Speed source**.
+- **Save USB** copies `runs.csv` (one row a run) and `run_<time>.csv` (each run's trace) to
+  `<VIN>_logs/Performance/runs/`; the App Manager lists them as **Runs**.
+- Read-only: nothing is sent to the car. Use it on a closed track.
+- Preview: `node tools/preview_perf.js` (made-up runs); tests: `node tests/test_perf.js`.
 
 ## Exhaust Flap (`mdev_flap`)
 

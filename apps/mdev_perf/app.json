@@ -1,0 +1,41 @@
+{
+  "id": "mdev_perf",
+  "title": "Performance",
+  "description": "Acceleration times 0-100, 100-200, 200-250, 200-300, 250-300 km/h with a speed / time graph, distance, height and slope; run history until cleared",
+  "version": "0.1.0",
+  "vendor": "mdev",
+  "loggingId": "MD05",
+  "iconGlyph": "flag",
+  "mguHmi": ["ID8"],
+
+  "signals": {
+    "com.harman.infotainment.systemfunctions.logistic.logistic.LogisticInternalVIN": {
+      "_optional": "the car's VIN, only for the USB stick folder <VIN>_logs (vin.js)",
+      "_instances": "SystemFunctionsLogisticDataVinInst1",
+      "_methods": ["readInternalVIN"]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "r"
+    },
+    "de.bmw.infotainment.SatellitePositioning": {
+      "_optional": "the car's own GNSS (NMEA, 1 Hz): altitude for height / slope and the satellites, when no USB GPS",
+      "_instances": ["1"],
+      "_broadcasts": ["updatePosition"]
+    }
+  },
+
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Performance",
+      "buttons": [["BTN_PAGE", "Run / History"], ["BTN_USB", "Save USB"], ["BTN_SETTINGS", "Settings"]] }
+  ],
+
+  "settings": [
+    { "key": "driver", "label": "Driver", "type": "choice", "default": "Driver 1",
+      "options": [["Driver 1", "Driver 1"], ["Driver 2", "Driver 2"], ["Driver 3", "Driver 3"], ["Guest", "Guest"]] },
+    { "key": "rollout", "label": "Rollout 1 ft (drag strip start)", "type": "bool", "default": false },
+    { "key": "speedSource", "label": "Speed source", "type": "choice", "default": "auto",
+      "options": [["auto", "USB GPS when it has a fix, else the car's"], ["car", "Car only"]] },
+    { "key": "logging", "label": "Logging", "type": "choice", "default": "normal",
+      "options": [["normal", "Normal"], ["debug", "Debug (auto-off after 2 h)"], ["off", "Off (no log files)"]] }
+  ]
+}

@@ -1,0 +1,58 @@
+'use strict';
+/**
+ * preview_perf.js - PNGs of the Performance app's Run and History pages with a made-up history (synthetic runs, no
+ * real data), for the "preview before visual changes" rule.
+ *
+ *   node tools/preview_perf.js [outDir]
+ */
+const path = require('path'), fs = require('fs'), os = require('os');
+const root = path.join(__dirname, '..');
+const Module = require('module'), resolve = Module._resolveFilename;   // the app's ./kit/ = kit/runtime
+Module._resolveFilename = function (req, parent, ...rest) {
+    if (req.indexOf('./kit/') === 0) req = path.join(root, 'kit', 'runtime', req.slice(6));
+    return resolve.call(this, req, parent, ...rest);
+};
+const K = (m) => require(path.join(root, 'kit/runtime', m));
+const { Canvas } = K('canvas'), themes = K('themes'), G = K('gauges'), rec = K('record');
+const APP = path.join(root, 'apps/mdev_perf');
+const draw = require(path.join(APP, 'draw'));
+const brand = require(path.join(APP, 'brand'));
+const { PerfMeter, History } = require(path.join(APP, 'perf'));
+
+const outDir = path.resolve(process.argv[2] || path.join(root, 'preview', 'perf'));
+fs.mkdirSync(outDir, { recursive: true });
+const t = (themes.theme || themes.default.theme)('m_tricolour');
+
+// synthetic runs: traction then power-limited, a little different each time
+const hist = new History(fs.mkdtempSync(path.join(os.tmpdir(), 'perfpv-')), { info() {}, warn() {} });
+const drivers = ['Driver 1', 'Driver 1', 'Driver 2', 'Driver 1', 'Guest', 'Driver 2', 'Driver 1'];
+[[9.1, 300, 0.6], [9.4, 305, -0.4], [8.8, 230, 1.2], [9.3, 160, 0.2], [9.0, 280, 0.9], [9.6, 306, 0.1], [9.2, 210, -1.1]].forEach(([amax, vmax, slope], k) => {
+    const m = new PerfMeter();
+    let v = 0, d = 0, run = null, braking = false;
+    for (let i = 0; i < 2000 && !run; i++) {
+        const tt = i * 0.1;
+        if (v * 3.6 >= vmax) braking = true;
+        const a = braking ? -9 : tt > 2.05 ? Math.min(amax, 245 / Math.max(1, v)) - 2.5e-4 * v * v : 0;
+        v = Math.max(0, v + a * 0.1); d += v * 0.1;
+        const e = m.feed({ t: Date.UTC(2026, 11, 2, 9 + k, 14 + k) + i * 100, kmh: v * 3.6, alt: 80 + d * slope / 100, src: 'usb', hz: 10, sats: 12 + (k % 4) });
+        if (e && e.type === 'run') run = e.run;
+    }
+    run.id += '_' + k;
+    run.date = new Date(Date.UTC(2026, 11, 2, 9 + k, 14 + k)).toISOString();
+    hist.add(run, drivers[k]);
+});
+
+const shot = (name, page, fn) => {
+    const r = new rec.Recorder(1600, 520); r.own = true;
+    r.clear(t.bg);
+    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v0.1.0', color: 'dim' }]);
+    fn(r);
+    const cv = new Canvas(1600, 520);
+    rec.play(r.words(), cv);
+    fs.writeFileSync(path.join(outDir, name), cv.png());
+};
+const runs = hist.runs.slice().reverse(), best = hist.best();
+shot('perf-1-run.png', 0, (cv) => draw.run(cv, t, { kmh: 0, phase: 'ready', live: null, shown: hist.runs[hist.runs.length - 2], best, hz: 10, sats: 14 }));
+shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 0, pickedId: runs[1].id }, { pick() {}, clear() {} }));
+shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: null, sats: null }));
+console.log('perf previews in ' + outDir);

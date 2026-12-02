@@ -16,7 +16,7 @@ Module._resolveFilename = function (req, parent, ...rest) {
     if (req.indexOf('./kit/') === 0) req = path.join(ROOT, 'kit', 'runtime', req.slice(6));
     return resolve.call(this, req, parent, ...rest);
 };
-const APPS = ['mdev_trackdash', 'mdev_flap', 'mdev_manager'];
+const APPS = ['mdev_trackdash', 'mdev_flap', 'mdev_manager', 'mdev_perf'];
 let passed = 0;
 const pending = [];
 const test = (name, fn) => { pending.push([name, fn]); };

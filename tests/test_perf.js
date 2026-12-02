@@ -1,0 +1,190 @@
+'use strict';
+/**
+ * Tests for the Performance app's timing (apps/mdev_perf/perf.js):   node tests/test_perf.js
+ * Synthetic runs with known answers (constant acceleration), sampled at 10 Hz like a GPS.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const APP = path.join(ROOT, 'apps', 'mdev_perf');
+const { PerfMeter, History, analyse, carKmh, gga, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
+const { Demo } = require(path.join(APP, 'demo'));
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
+const quiet = { info() {}, warn() {}, error() {} };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'perf-'));
+
+/**
+ * Drives the meter: stands `stand` s, then accelerates at `a` m/s2 from `t0` s (offset inside a 100 ms step: the
+ * start falls between samples, as in a car) up to vmax km/h, then brakes. alt rises `slope` % of the distance.
+ */
+function drive(m, o) {
+    const a = o.a, vmax = o.vmax, t0 = o.t0, slope = o.slope || 0, v0 = (o.v0 || 0) / 3.6;
+    const ev = [];
+    const tEnd = (vmax / 3.6 - v0) / a;
+    for (let k = 0; k < 4000; k++) {
+        const t = k * 0.1;
+        let v, d;
+        if (t < t0) { v = v0; d = v0 * t; }
+        else if (t < t0 + tEnd) { const s = t - t0; v = v0 + a * s; d = v0 * t0 + v0 * s + a * s * s / 2; }
+        else { const s = t - t0 - tEnd; v = Math.max(0, vmax / 3.6 - 9 * s); d = 0; }
+        const e = m.feed({ t: 1e12 + t * 1000, kmh: v * 3.6, alt: o.noAlt ? null : 100 + d * slope / 100, src: o.src || 'usb', hz: 10, sats: 12 });
+        if (e) ev.push(e);
+        if (e && e.type === 'run') break;
+    }
+    return ev;
+}
+
+test('standing 0-100 at a constant 10 m/s2: 2.778 s, to 0.01 s, with its distance', () => {
+    const m = new PerfMeter();
+    const ev = drive(m, { a: 10, vmax: 130, t0: 2.03 });
+    const run = ev.find((e) => e.type === 'run').run;
+    const x = run.ranges['0-100'];
+    assert.ok(Math.abs(x.ms - 2778) <= 10, '0-100 ' + x.ms);
+    assert.ok(Math.abs(x.m - 38.6) < 0.5, 'distance ' + x.m);                 // v^2 / 2a = 38.58 m
+    assert.ok(run.standing && run.src === 'usb' && run.hz === 10 && run.sats === 12);
+    assert.ok(!run.ranges['100-200']);
+});
+
+test('the start between two samples is found (extrapolated to 0 km/h)', () => {
+    [2.0, 2.025, 2.05, 2.075].forEach((t0) => {
+        const run = drive(new PerfMeter(), { a: 8, vmax: 110, t0 }).find((e) => e.type === 'run').run;
+        assert.ok(Math.abs(run.ranges['0-100'].ms - 3472) <= 12, t0 + ': ' + run.ranges['0-100'].ms);
+    });
+});
+
+test('all ranges of a long run; height and slope', () => {
+    const run = drive(new PerfMeter(), { a: 5, vmax: 310, t0: 3, slope: 2 }).find((e) => e.type === 'run').run;
+    const want = { '0-100': 5556, '100-200': 5556, '200-250': 2778, '200-300': 5556, '250-300': 2778 };
+    Object.keys(want).forEach((k) => assert.ok(Math.abs(run.ranges[k].ms - want[k]) <= 12, k + ' ' + run.ranges[k].ms));
+    Object.keys(want).forEach((k) => assert.ok(Math.abs(run.ranges[k].slope - 2) < 0.05, k + ' slope ' + run.ranges[k].slope));
+    assert.ok(Math.abs(run.slope - 2) < 0.05 && run.heightM > 0);
+    assert.ok(Math.abs(run.heightM - run.distM * 0.02) < 0.3);
+    assert.ok(run.peak >= 309 && run.trace.length > 100);
+    assert.strictEqual(run.trace[0][0] <= 0, true);                          // the trace starts at the run's start
+});
+
+test('a top speed held (limiter): the run ends after 3 s, its time / distance up to the top speed', () => {
+    const m = new PerfMeter();
+    let run = null;
+    for (let k = 0; k < 600 && !run; k++) {
+        const t = k * 0.1, v = t < 2 ? 0 : Math.min(150, (t - 2) * 36);    // 10 m/s2 to 150 km/h, then held
+        const e = m.feed({ t: 2e12 + k * 100, kmh: v, alt: null, src: 'usb' });
+        if (e && e.type === 'run') run = e.run;
+    }
+    assert.ok(run, 'run ended while still at 150');
+    assert.ok(Math.abs(run.runMs - 4167) < 120, 'run ' + run.runMs);       // 150 / 36 s
+    assert.ok(Math.abs(run.distM - 86.8) < 3, 'distance ' + run.distM);     // v^2 / 2a
+});
+
+test('rolling start: 100-200 timed, no 0-100', () => {
+    const run = drive(new PerfMeter(), { a: 6, vmax: 210, t0: 5, v0: 60 }).find((e) => e.type === 'run').run;
+    assert.ok(!run.standing && !run.ranges['0-100']);
+    assert.ok(Math.abs(run.ranges['100-200'].ms - 4630) <= 12, run.ranges['100-200'].ms);
+});
+
+test('rollout 1 ft takes the first 0.3048 m off 0-100', () => {
+    const plain = drive(new PerfMeter(), { a: 10, vmax: 120, t0: 2 }).find((e) => e.type === 'run').run.ranges['0-100'].ms;
+    const ro = drive(new PerfMeter({ rollout: () => true }), { a: 10, vmax: 120, t0: 2 }).find((e) => e.type === 'run').run;
+    assert.ok(ro.rollout);
+    assert.ok(Math.abs(plain - ro.ranges['0-100'].ms - 247) <= 12, 'rollout saves ' + (plain - ro.ranges['0-100'].ms));   // sqrt(2 x 0.3048 / 10)
+});
+
+test('no altitude: times still, height / slope null', () => {
+    const run = drive(new PerfMeter(), { a: 10, vmax: 120, t0: 2, noAlt: true }).find((e) => e.type === 'run').run;
+    assert.ok(run.ranges['0-100'].ms > 0);
+    assert.strictEqual(run.ranges['0-100'].slope, null);
+    assert.strictEqual(run.heightM, null);
+});
+
+test('altitude at 1 Hz only (the car GNSS) is interpolated between its samples', () => {
+    const m = new PerfMeter(), ev = [];
+    let d = 0;
+    for (let k = 0; k < 400; k++) {
+        const t = k * 0.1, v = t < 2 ? 0 : Math.min(200 / 3.6, 6 * (t - 2));
+        d += v * 0.1;
+        const e = m.feed({ t: 5e11 + t * 1000, kmh: t > 13 ? v * 3.6 - (t - 13) * 30 : v * 3.6, alt: k % 10 === 0 ? 50 + d * 0.03 : null, src: 'car' });
+        if (e) ev.push(e);
+        if (e && e.type === 'run') break;
+    }
+    const run = ev.find((e) => e.type === 'run').run;
+    assert.ok(Math.abs(run.slope - 3) < 0.3, 'slope ' + run.slope);
+});
+
+test('dropped: a gap in samples, a source change, a creep that stops', () => {
+    const m = new PerfMeter();
+    let ev = [];
+    for (let k = 0; k < 60; k++) { const t = k * 100; const e = m.feed({ t, kmh: t < 2000 ? 0 : (t - 2000) * 0.03, src: 'usb' }); if (e) ev.push(e); }
+    ev.push(m.feed({ t: 9000, kmh: 120, src: 'usb' }));                       // 3 s gap
+    assert.ok(ev.some((e) => e && e.type === 'drop' && /gap/.test(e.why)));
+    const m2 = new PerfMeter();
+    ev = [];
+    for (let k = 0; k < 60; k++) { const t = k * 100; const e = m2.feed({ t, kmh: t < 2000 ? 0 : (t - 2000) * 0.03, src: k > 40 ? 'car' : 'usb' }); if (e) ev.push(e); }
+    assert.ok(ev.some((e) => e && e.type === 'drop' && /source/.test(e.why)));
+    const m3 = new PerfMeter();
+    ev = [];
+    for (let k = 0; k < 80; k++) { const t = k * 100; const e = m3.feed({ t, kmh: t < 2000 ? 0 : t < 3000 ? 3 : 0, src: 'usb' }); if (e) ev.push(e); }
+    assert.ok(ev.some((e) => e.type === 'drop' && /no range/.test(e.why)));
+    assert.strictEqual(m3.phase, 'ready');                                   // stopped again: armed again
+});
+
+test('history: kept across restarts until cleared, best per range, CSVs with the driver', () => {
+    const dir = tmp();
+    const h = new History(dir, quiet);
+    const r1 = drive(new PerfMeter(), { a: 9, vmax: 210, t0: 2 }).find((e) => e.type === 'run').run;
+    const r2 = drive(new PerfMeter(), { a: 10, vmax: 150, t0: 2 }).find((e) => e.type === 'run').run;
+    r2.id += 'b';
+    h.add(r1, 'Driver 1'); h.add(r2, 'Driver 2');
+    const again = new History(dir, quiet);
+    assert.strictEqual(again.runs.length, 2);
+    const b = again.best();
+    assert.strictEqual(b['0-100'].driver, 'Driver 2');                        // a = 10 is quicker
+    assert.strictEqual(b['100-200'].driver, 'Driver 1');                      // only r1 reached 200
+    const files = fs.readdirSync(path.join(dir, 'runs')).sort();
+    assert.ok(files.indexOf('runs.csv') >= 0 && files.filter((n) => /^run_/.test(n)).length === 2);
+    const csv = fs.readFileSync(path.join(dir, 'runs', 'runs.csv'), 'utf8').trim().split('\n');
+    assert.strictEqual(csv[0], SUM_COLS.join(','));
+    assert.strictEqual(csv.length, 3);
+    assert.ok(csv[2].indexOf('Driver 2') > 0);
+    const trace = fs.readFileSync(path.join(dir, 'runs', 'run_' + r1.id + '.csv'), 'utf8').split('\n');
+    assert.strictEqual(trace[0], 't_s,kmh,dist_m,alt_m');
+    again.clear();
+    assert.strictEqual(new History(dir, quiet).runs.length, 0);
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'runs')), []);
+});
+
+test('sources: road speed scale, NMEA GGA altitude / satellites', () => {
+    assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 6400 }), 100);
+    assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 65535 }), null);
+    assert.deepStrictEqual(gga('$GNGGA,101500.00,4000.00000,N,02000.00000,W,1,09,1.10,123.4,M,50.0,M,,*00'), { sats: 9, alt: 123.4 });
+    assert.strictEqual(gga('$GNGGA,101500.00,,,,,0,00,99.99,,,,,,*00'), null);   // no fix
+});
+
+test('the demo car: every range timed, about 1 % uphill', () => {
+    const d = new Demo(), m = new PerfMeter();
+    let run = null;
+    for (let i = 0; i < 1500 && !run; i++) { const s = d.sample(i * 100); const e = m.feed(Object.assign({ src: 'demo' }, s)); if (e && e.type === 'run') run = e.run; }
+    assert.ok(run);
+    RANGES.forEach((r) => assert.ok(run.ranges[r[0] + '-' + r[1]], r.join('-')));
+    assert.ok(Math.abs(run.slope - 1) < 0.1);
+});
+
+test('analyse: nothing timed below 100 km/h from rolling', () => {
+    const tr = [0, 1, 2, 3].map((i) => ({ t: i * 100, kmh: 50 + i, alt: null, d: i }));
+    assert.strictEqual(analyse(tr, false, false), null);
+});
+
+test('shared files are the same as in the other apps (GPS feed, poller, logo)', () => {
+    const same = (f, other) => assert.strictEqual(fs.readFileSync(path.join(APP, f), 'utf8'), fs.readFileSync(path.join(ROOT, 'apps', other, f), 'utf8'), f + ' differs from ' + other);
+    same('ext_gps.js', 'mdev_trackdash'); same('poller.js', 'mdev_trackdash');
+    ['brand.js', 'logo.js', 'logo_mini.js'].forEach((f) => { same(f, 'mdev_manager'); same(f, 'mdev_trackdash'); });
+    const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    assert.ok(spec.settings.some((x) => x.key === 'logging'));
+    assert.ok(!/TASU|Tasu/.test(JSON.stringify(spec.signals)), 'read-only: no diagnostic link');
+});
+
+console.log(passed + ' passed');

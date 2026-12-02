@@ -22,7 +22,7 @@ const G = require('./kit/gauges');
 
 const GREEN = '#2fd27a', AMBER = '#ffb31a', GREY = '#8a8f98';
 const STATE = { running: ['RUNNING', GREEN], stopped: ['STOPPED', AMBER], gone: ['NO ANSWER', GREY] };
-const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions'], ['laps', 'Laps']];
+const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions'], ['laps', 'Laps'], ['runs', 'Runs']];
 
 const kb = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const ago = (ms) => { const s = Math.round(ms / 1000); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };
@@ -90,7 +90,8 @@ function apps(cv, t, m, act) {
         cv.text('Apps report once they run a version with the App Manager agent (Track Dash 0.1.27, Exhaust Flap 0.1.1).', P.x + 24, P.y + 130, 22, t.dim);
         return;
     }
-    const n = m.apps.length, cols = Math.min(4, Math.max(3, n <= 3 ? 3 : Math.ceil(n / 2))), rows = Math.ceil(n / cols);
+    // one row, a column per app (at least 3): a card needs the full height (0.1.5: two rows of four overlapped)
+    const n = m.apps.length, cols = Math.max(3, n), rows = 1;
     const cw = (sp.x1 - sp.x0 - gap * (cols - 1)) / cols, ch = (bottom - top - gap * (rows - 1)) / rows;
     m.apps.forEach((a, i) => {
         const x = sp.x0 + (i % cols) * (cw + gap), y = top + Math.floor(i / cols) * (ch + gap);
@@ -139,14 +140,15 @@ function logs(cv, t, m, act) {
     const L = G.panel(cv, t, sp.x0, top, lw, bottom - top, 'Show');
     let y = L.y + 54;
     const allOn = m.apps.length && m.apps.every((a) => m.sel.apps.has(a.id));
-    G.chip(cv, t, L.x + 14, y, L.w - 28, 44, 'All apps', allOn ? true : null, act.allApps, { key: 'all' }); y += 52;
-    m.apps.forEach((a) => { G.chip(cv, t, L.x + 14, y, L.w - 28, 44, a.title, m.sel.apps.has(a.id) ? true : null, () => act.toggleApp(a.id), { key: 'app_' + a.id }); y += 52; });
+    // (0.1.5: rows 40 high, 46 apart: four apps and three rows of kinds fit the panel)
+    G.chip(cv, t, L.x + 14, y, L.w - 28, 40, 'All apps', allOn ? true : null, act.allApps, { key: 'all' }); y += 46;
+    m.apps.forEach((a) => { G.chip(cv, t, L.x + 14, y, L.w - 28, 40, a.title, m.sel.apps.has(a.id) ? true : null, () => act.toggleApp(a.id), { key: 'app_' + a.id }); y += 46; });
     y += 8;
     cv.text('KINDS', L.x + 18, y + 14, 15, t.dim, { font: 'bold', spacing: 2 }); y += 26;
     // two a row (0.1.4: four kinds with Laps; one a row ran off the panel with three apps)
     const kw = (L.w - 28 - 8) / 2;
     KINDS.forEach(([cat, label], i) => {
-        G.chip(cv, t, L.x + 14 + (i % 2) * (kw + 8), y + Math.floor(i / 2) * 52, kw, 44, label, m.sel.kinds.has(cat) ? true : null, () => act.toggleKind(cat), { key: 'kind_' + cat });
+        G.chip(cv, t, L.x + 14 + (i % 2) * (kw + 8), y + Math.floor(i / 2) * 46, kw, 40, label, m.sel.kinds.has(cat) ? true : null, () => act.toggleKind(cat), { key: 'kind_' + cat });
     });
 
     // middle: rows = picked apps x picked kinds

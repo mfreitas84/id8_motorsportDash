@@ -1,0 +1,177 @@
+'use strict';
+/**
+ * draw.js - the Performance pages (1600 x 520, drawn on the kit's canvas or its GPU recorder).
+ *
+ *   run(cv, t, m)       live speed and state | the five ranges | speed-over-time graph with the run's figures
+ *   history(cv, t, m)   every run (kept until Clear history), the best of each range in green; tap a run = its graph
+ */
+const G = require('./kit/gauges');
+const { RANGES, rangeKey } = require('./perf');
+
+const GREEN = '#2ecc40';
+const AMBER = '#ffb020';
+
+function span(cv) {
+    if (cv.span) return cv.span;
+    const p = cv.place;
+    if (p && p.full && p.scale > 0 && p.w >= 2400) {
+        const x0 = Math.max(-400, Math.ceil(-p.ox / p.scale) + 16), x1 = Math.min(2000, Math.floor((p.w - p.ox) / p.scale) - 16);
+        if (x1 - x0 > 1600) return { x0, x1 };
+    }
+    return { x0: 16, x1: 1584 };
+}
+
+const secs = (ms) => (typeof ms === 'number' ? (ms / 1000).toFixed(2) : '--');
+const signed = (x, dec, unit) => (typeof x === 'number' ? (x > 0 ? '+' : x < 0 ? '-' : '') + Math.abs(x).toFixed(dec) + unit : '--');
+
+/** "10 Hz  14 sat" (what the run / the speed comes from, without naming it). */
+function gpsLine(hz, sats) {
+    if (typeof hz !== 'number') return '';
+    return (hz >= 2 ? Math.round(hz) : hz.toFixed(1)) + ' Hz' + (typeof sats === 'number' ? '   ' + sats + ' sat' : '');
+}
+
+/**
+ * Run page. m = { kmh, phase ('wait' | 'ready' | 'run'), standingOk (stood: 0-xxx armed), live (meter.live()),
+ *   shown (the run to show: last or picked in History), best (history.best()), hz, sats, demo, note }
+ */
+function run(cv, t, m) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16, H = bottom - top;
+    const lw = 300, mw = 330, gx = sp.x0 + lw + mw + 2 * gap, gw = sp.x1 - gx;
+
+    // left: the speed now and what the meter waits for
+    const L = G.panel(cv, t, sp.x0, top, lw, H, 'Speed');
+    cv.text(typeof m.kmh === 'number' ? String(Math.round(m.kmh)) : '--', L.x + 24, L.y + 170, 110, t.text, { font: 'num' });
+    cv.text('km/h', L.x + 26, L.y + 206, 22, t.dim);
+    const st = m.phase === 'run' ? ['RUNNING', AMBER] : m.phase === 'ready' ? ['READY', GREEN] : ['ROLLING', t.dim];
+    cv.roundRect(L.x + 20, L.y + 236, L.w - 40, 48, 10, G.withAlpha(st[1], m.phase === 'wait' ? 0.12 : 0.28));
+    cv.text(st[0], L.x + L.w / 2, L.y + 268, 24, m.phase === 'wait' ? t.text : st[1], { align: 'center', font: 'bold', spacing: 2 });
+    const hint = m.phase === 'ready' ? 'Go: 0-100 armed' : m.phase === 'run' ? (m.live && m.live.standing ? 'From standstill' : 'Rolling') : 'Stop 1 s to arm 0-100';
+    cv.text(hint, L.x + L.w / 2, L.y + 314, 19, t.dim, { align: 'center' });
+    cv.text(gpsLine(m.hz, m.sats), L.x + L.w / 2, L.y + L.h - 18, 17, t.dim, { align: 'center', literal: true });
+
+    // middle: the five ranges of the run shown (best of the history underneath)
+    const M = G.panel(cv, t, sp.x0 + lw + gap, top, mw, H, m.shown ? 'Run ' + timeOf(m.shown.date) : 'Results');
+    const rh = (M.h - 56) / RANGES.length;
+    RANGES.forEach((r, i) => {
+        const k = rangeKey(r), y = M.y + 52 + i * rh, x = m.shown && m.shown.ranges[k];
+        const b = m.best && m.best[k] && m.best[k].ranges[k];
+        const isBest = x && b && x.ms <= b.ms;
+        if (isBest) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha(GREEN, 0.22));
+        else if (i % 2 === 0) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha('#ffffff', 0.035));
+        cv.text(k, M.x + 24, y + rh * 0.42, 20, t.dim, { font: 'bold', spacing: 1 });
+        cv.text(x ? (x.m + ' m   ' + signed(x.slope, 1, ' %')) : (b ? 'best ' + secs(b.ms) + ' s' : ''), M.x + 24, y + rh * 0.42 + 24, 15, t.dim, { literal: true });
+        cv.text(x ? secs(x.ms) : '--', M.x + M.w - 54, y + rh * 0.62, 38, x ? (isBest ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
+        cv.text('s', M.x + M.w - 26, y + rh * 0.62, 18, t.dim, { align: 'right' });
+    });
+
+    // right: speed over time, the run's figures
+    const R = G.panel(cv, t, gx, top, gw, H, m.live ? 'Live' : 'Speed / time');
+    const run = m.live ? null : m.shown;
+    const figs = run ? [['RUN', secs(run.runMs) + ' s'], ['DISTANCE', (run.distM !== null ? Math.round(run.distM) : '--') + ' m'],
+        ['HEIGHT', signed(run.heightM, 1, ' m')], ['SLOPE', signed(run.slope, 1, ' %')], ['PEAK', Math.round(run.peak) + ' km/h']] : [];
+    const fy = R.y + R.h - 58, fw = (R.w - 40) / 5;
+    figs.forEach((f, i) => {
+        cv.text(f[0], R.x + 20 + i * fw, fy, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(f[1], R.x + 20 + i * fw, fy + 36, 26, t.text, { font: 'num', literal: true });
+    });
+    const area = { x: R.x + 70, y: R.y + 56, w: R.w - 96, h: R.h - 56 - (run ? 104 : 46) };
+    const tr = m.live ? m.live.trace : run ? run.trace : null;
+    graph(cv, t, area, tr, run);
+    if (!tr) cv.text(m.note || 'No run yet: accelerate past 100 km/h, or from a stop', area.x + area.w / 2, area.y + area.h / 2, 22, t.dim, { align: 'center' });
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+/** Local time of an ISO date: "14:05", or with the date "02/12 14:05". */
+const timeOf = (iso, withDate) => {
+    const d = new Date(iso);
+    if (!iso || isNaN(d)) return '';
+    return (withDate ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes());
+};
+
+/** Speed (y) over time (x): grid at the range speeds, the trace, a dot where each range ended. */
+function graph(cv, t, a, tr, run) {
+    const faint = G.withAlpha(t.text, 0.12);
+    const tMax = tr && tr.length ? Math.max(5000, tr[tr.length - 1][0]) : 30000;
+    const vTop = Math.max(150, Math.ceil(((tr && tr.length ? Math.max.apply(null, tr.map((q) => q[1])) : 300) + 5) / 50) * 50);
+    const X = (ms) => a.x + (ms / tMax) * a.w, Y = (v) => a.y + a.h - (v / vTop) * a.h;
+    cv.line(a.x, a.y + a.h, a.x + a.w, a.y + a.h, 1.5, G.withAlpha(t.text, 0.35));
+    cv.line(a.x, a.y, a.x, a.y + a.h, 1.5, G.withAlpha(t.text, 0.35));
+    [100, 200, 250, 300].filter((v) => v <= vTop).forEach((v) => {
+        cv.line(a.x, Y(v), a.x + a.w, Y(v), 1, faint);
+        cv.text(String(v), a.x - 10, Y(v) + 6, 16, t.dim, { align: 'right', font: 'num' });
+    });
+    const step = tMax > 40000 ? 10000 : tMax > 16000 ? 5000 : tMax > 8000 ? 2000 : 1000;
+    for (let s = step; s < tMax; s += step) {
+        cv.line(X(s), a.y + a.h, X(s), a.y + a.h + 6, 1, G.withAlpha(t.text, 0.35));
+        cv.text(String(s / 1000), X(s), a.y + a.h + 24, 15, t.dim, { align: 'center', font: 'num' });
+    }
+    cv.text('s', a.x + a.w, a.y + a.h + 24, 15, t.dim, { align: 'right' });
+    if (!tr || tr.length < 2) return;
+    const pts = tr.map((q) => [X(Math.max(0, q[0])), Y(q[1])]);
+    if (cv.fillUnder) cv.fillUnder(pts, a.y + a.h, G.withAlpha(t.accent || '#1c69d4', 0.16));
+    cv.polyline(pts, 3, t.accent || '#1c69d4');
+    if (run) {
+        // the end of each range timed (its upper speed), labelled with its time
+        const done = {};
+        RANGES.forEach((r) => {
+            const x = run.ranges[rangeKey(r)];
+            if (!x || done[r[1]]) return;
+            const q = tr.find((p) => p[1] >= r[1]);
+            if (!q) return;
+            done[r[1]] = true;
+            cv.circle(X(q[0]), Y(r[1]), 6, '#ffffff');
+        });
+    }
+}
+
+/**
+ * History page. m = { runs (newest first), best, scroll (px), pickedId }, act.pick(id), act.clear().
+ * Sets m.maxScroll (px) for the page's scrolling.
+ */
+function history(cv, t, m, act) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
+    const P = G.panel(cv, t, sp.x0, top, W, bottom - top, 'Run history');
+    G.button(cv, t, P.x + P.w - 250, P.y + 8, 230, 46, 'Clear history', act.clear, { color: t.crit, confirm: true, busy: !m.runs.length, key: 'clear' });
+    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Tap a run for its graph.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
+    const cols = [['DATE', 0, 'left'], ['DRIVER', 150, 'left']].concat(RANGES.map((r, i) => [rangeKey(r), 410 + i * 132, 'right']), [['PEAK', 1110, 'right'], ['SLOPE', 1220, 'right'], ['GPS', 1250, 'left']]);
+    const sx = (W - 40) / 1430, cx = (o) => P.x + 20 + o * sx;
+    const hy = P.y + 84;
+    cols.forEach((c) => cv.text(c[0], cx(c[1]), hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: c[2] }));
+    const ROW = 46, y0 = P.y + 96, fit = Math.max(1, Math.floor((P.y + P.h - 8 - y0) / ROW));
+    const first = Math.max(0, Math.min(Math.max(0, m.runs.length - fit), Math.floor((m.scroll || 0) / ROW)));
+    m.maxScroll = Math.max(0, m.runs.length - fit) * ROW;
+    if (!m.runs.length) cv.text('No runs yet', P.x + P.w / 2, P.y + P.h / 2 + 20, 30, t.dim, { align: 'center', font: 'bold' });
+    const rw = P.w - 24 - (m.runs.length > fit ? 18 : 0);
+    m.runs.slice(first, first + fit).forEach((r, j) => {
+        const y = y0 + j * ROW, mid = y + ROW / 2 + 8;
+        if (r.id === m.pickedId) cv.roundRect(P.x + 12, y + 3, rw, ROW - 6, 8, G.withAlpha(t.accent || '#1c69d4', 0.3));
+        else if (j % 2) cv.roundRect(P.x + 12, y + 3, rw, ROW - 6, 8, G.withAlpha('#ffffff', 0.035));
+        cv.text(timeOf(r.date, true), cx(0), mid, 21, t.text, { font: 'num', literal: true });
+        cv.text(r.driver || '-', cx(150), mid, 21, t.text, { literal: true });
+        RANGES.forEach((g, i) => {
+            const k = rangeKey(g), x = r.ranges[k], best = m.best[k] === r;
+            if (best) cv.roundRect(cx(410 + i * 132) - 96, y + 7, 104, ROW - 14, 6, G.withAlpha(GREEN, 0.25));
+            cv.text(x ? secs(x.ms) : '--', cx(410 + i * 132), mid, 24, x ? (best ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
+        });
+        cv.text(String(Math.round(r.peak)), cx(1110), mid, 22, t.text, { font: 'num', align: 'right' });
+        cv.text(signed(r.slope, 1, '%'), cx(1220), mid, 20, t.dim, { font: 'num', align: 'right' });
+        cv.text(gpsLine(r.hz, r.sats), cx(1250), mid, 17, t.dim, { literal: true });
+        if (cv.own && cv.target) cv.target(P.x + 12, y, rw, ROW, () => act.pick(r.id), 'run_' + r.id, 0);
+    });
+    if (m.runs.length > fit) {
+        const bx = P.x + P.w - 22, bh0 = fit * ROW - 8, bh = Math.max(30, bh0 * fit / m.runs.length), by = y0 + (bh0 - bh) * (first / (m.runs.length - fit));
+        cv.roundRect(bx, y0, 6, bh0, 3, G.withAlpha(t.text, 0.08));
+        cv.roundRect(bx, by, 6, bh, 3, G.withAlpha(t.text, 0.45));
+        if (cv.own) cv.scroll = { y: y0, bar: { x: bx - 4, y: y0, w: 14, h: bh0 } };
+    }
+}
+
+function toast(cv, t, msg) {
+    if (!msg) return;
+    const w = Math.min(1200, cv.textWidth(msg, 26) + 60), x = (1600 - w) / 2, y = G.BOTTOM - 70;
+    cv.roundRect(x, y, w, 52, 10, G.withAlpha('#000000', 0.85));
+    cv.strokeRoundRect(x, y, w, 52, 10, 1.5, t.accent);
+    cv.text(msg, 800, y + 35, 26, t.text, { align: 'center', literal: true });
+}
+
+module.exports = { run, history, graph, toast, span, gpsLine, timeOf };
