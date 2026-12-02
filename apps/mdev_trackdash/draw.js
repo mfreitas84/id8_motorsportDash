@@ -95,10 +95,10 @@ function lapStrip(cv, t, r, lap) {
     cv.roundRect(r.x, r.y, r.w, r.h, 10, G.withAlpha('#ffffff', 0.06));
     const stage = lap.kind === 'stage', half = r.w * 0.55;
     const curLabel = stage ? 'RUN' : 'LAP', prevLabel = stage ? 'LAST RUN' : 'PREVIOUS';
-    cv.text(curLabel + (lap.approx ? '  ~ car GPS' : ''), r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+    cv.text(curLabel, r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
     if (lap.running) cv.text(lapText(lap.curMs, 1), r.x + 16, r.y + r.h - 10, 44, t.text, { font: 'num' });
     else cv.text(stage && lap.done ? 'Finished' : stage ? 'Cross the start' : 'Cross the line', r.x + 16, r.y + r.h - 16, 26, t.dim, { font: 'bold' });
-    cv.text(prevLabel + (lap.lastApprox ? '  ~' : ''), r.x + half, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+    cv.text(prevLabel, r.x + half, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
     cv.text(lap.lastMs !== null ? lapText(lap.lastMs) : '--', r.x + half, r.y + r.h - 10, 44, lap.lastMs !== null ? t.text : t.dim, { font: 'num' });
 }
 
@@ -535,7 +535,7 @@ function laps(cv, t, v, act) {
         else if (j % 2) cv.roundRect(L.x + 12, y + 3, L.w - 24 - (list.length > fit ? 14 : 0), ROW - 6, 8, G.withAlpha('#ffffff', 0.035));
         cv.text(String(l.run), cx.run, mid, 24, t.dim, { font: 'num' });
         cv.text(String(l.lap), cx.lap, mid, 24, t.dim, { font: 'num' });
-        cv.text((l.approx ? '~' : '') + lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
+        cv.text(lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
         if (l.best) cv.text('BEST', cx.diff, mid, 18, GREEN, { font: 'bold', align: 'right', spacing: 1.5 });
         else cv.text(deltaText(l.diff), cx.diff, mid, 24, l.diff > 0 ? t.dim : GREEN, { font: 'num', align: 'right' });
         cv.text(cut(l.driver || '-', 22, (multi ? cx.track : L.x + L.w - 30) - cx.driver - 16), cx.driver, mid, 22, t.text, { literal: true });
@@ -565,8 +565,8 @@ function laps(cv, t, v, act) {
         y += 112;
     });
     const by = R.y + R.h - 76;
-    const gpsNote = v.gps === 'usb' ? 'Timing: USB GPS' : v.gps === 'demo' ? 'Demo: timed on the demo GPS (approx)' : 'Timing: car GPS (approx, ~)';
-    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.  ' + gpsNote,
+    // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
+    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
         R.x + 24, by - 14, 17, t.dim, { literal: true });
     G.button(cv, t, R.x + 24, by, R.w - 48, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
 }
@@ -587,9 +587,9 @@ function lapPopup(cv, t, pop, session, area) {
     const title = (pop.kind === 'finish' ? 'STAGE FINISHED' : 'LAP ' + l.lap) + '   ·   ' + (l.name || '');
     cv.text(title, x + 30, y + 40, 26, '#ffffff', { font: 'bold', spacing: 1.5, literal: true });
     if (l.driver) cv.text(l.driver, x + W - 30, y + 40, 22, '#ffffffc0', { align: 'right', literal: true });
-    cv.text((l.approx ? '~' : '') + lapText(l.ms), x + W / 2, y + 168, 104, '#ffffff', { align: 'center', font: 'num' });
+    cv.text(lapText(l.ms), x + W / 2, y + 168, 104, '#ffffff', { align: 'center', font: 'num' });
     const sub = l.trackBest ? 'NEW TRACK BEST' : best ? 'SESSION BEST' : deltaText(l.ms - tr.sessionBest) + ' to the session best';
-    cv.text(sub + (l.approx ? '   (car GPS, approx)' : ''), x + W / 2, y + H - 22, 26, '#ffffffe0', { align: 'center', font: 'bold' });
+    cv.text(sub, x + W / 2, y + H - 22, 26, '#ffffffe0', { align: 'center', font: 'bold' });
 }
 
 /**

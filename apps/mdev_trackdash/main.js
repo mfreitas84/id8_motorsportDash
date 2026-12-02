@@ -28,7 +28,7 @@
  * Values: inputs.js (car) or demo.js (PC / no answer) -> position.js (smooth dot between GPS fixes).
  * GPS (0.1.39): a USB GPS through the mdev-gps root helper (ext_gps.js, 10 Hz) when it has a fix and Settings "GPS
  * source" is Auto; else the car's own 1 Hz GPS. Lap timing (laps.js) uses the USB GPS's own fix times; on the car's
- * GPS its laps are "approx".
+ * GPS its laps are timed on the fused 10 Hz position (marked approx in the lap CSV only; no label on screen, owner).
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -281,6 +281,7 @@ mgu.run({
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, d = inputs.v;
+        const carFixTimes = [];                                          // new car GPS fixes over the last 5 s (its rate)
         setInterval(() => {
             if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
             const now = Date.now(), dm = demoOn();
@@ -305,9 +306,14 @@ mgu.run({
             if (useExt !== extUsed) { extUsed = useExt; log.info(useExt ? 'gps: USB GPS in use' : 'gps: car GPS in use'); }
             if (useExt) extFixes.forEach((f) => pos.fix(f.lat, f.lon, f.t, f.course));
             const carFix = d.fixT && d.fixT !== lastFixT;
-            if (carFix) lastFixT = d.fixT;
+            if (carFix) { lastFixT = d.fixT; carFixTimes.push(now); }
+            while (carFixTimes.length && now - carFixTimes[0] > 5000) carFixTimes.shift();
+            // the GPS in use: its fix rate (Hz) and satellites, for the logs and each lap (owner, 0.1.39)
+            const gpsHz = dm ? 10 : useExt ? ext.rate(now) : carFixTimes.length / 5;
+            const xs = useExt && ext.last ? ext.last.sats : null;
+            const gpsSats = dm ? null : useExt ? (typeof xs === 'number' ? xs : null) : gnss.sats(now);
             if (carFix && !useExt) pos.fix(d.fix[0], d.fix[1], d.fixT);
-            if (logger.on) extFixes.forEach((f) => gps10.row(f));
+            if (logger.on) extFixes.forEach((f) => gps10.row(f, ext.rate(now)));
             pos.step(d.speed, d.yaw, now);
             const ll = pos.latLon();
             if (now - lastDetect > 2000) {
@@ -325,10 +331,13 @@ mgu.run({
             const lapEvents = [];
             if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
             else if (ll) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));
+            timer.note(gpsHz, gpsSats);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
-            const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on;
-            inputs.run(wanted);
+            // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with
+            // no one looking at the dash: owner, 0.1.39). The car's GPS is read always (1 Hz), so the track is found.
+            const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on || (!dm && !!timer.track);
+            inputs.run(wanted, true);
             engine.run(wanted && !dm && S.get('engineReads') !== false);
             gnss.ref = pos.fixLatLon();                                       // the dash's own fix: the probe checks scales against it
             gnss.run(wanted && !dm && gnssOn());
@@ -349,7 +358,7 @@ mgu.run({
                 };
                 // 0.1.39: the GPS in use and the USB GPS's newest fix; the lap running
                 const xf = !dm && ext.last && now - ext.last.t < 1500 ? ext.last : null, lv = timer.view(lapClock(timer, now));
-                Object.assign(row, { gps_src: dm ? 'demo' : useExt ? 'usb' : 'car', ext_lat: xf && xf.lat, ext_lon: xf && xf.lon,
+                Object.assign(row, { gps_src: dm ? 'demo' : useExt ? 'usb' : 'car', gps_hz: Math.round(gpsHz * 10) / 10, gps_sats: gpsSats, ext_lat: xf && xf.lat, ext_lon: xf && xf.lon,
                     ext_kmh: xf && xf.kmh, ext_sats: xf && xf.sats, ext_hdop: xf && xf.hdop,
                     lap_run: lv && lv.running ? timer.run : null, lap_n: lv && lv.running ? timer.lapN + 1 : null, lap_ms: lv && lv.running ? Math.round(lv.curMs) : null });
                 ['fl', 'fr', 'rl', 'rr'].forEach((k) => {

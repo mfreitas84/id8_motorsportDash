@@ -21,8 +21,10 @@
  * page). A run = one visit to a track (timing starts at its first crossing). The session is kept in
  * <dataDir>/laps.json across app restarts, and written as a CSV to <dataDir>/laps/laps_<start>.csv after every lap
  * (Save USB and the App Manager copy it to <VIN>_logs/Track Dash/laps/), with the driver of each lap.
- * The best lap of each track is kept for good, also after Clear session (only laps timed by the USB GPS: an
- * approx lap never becomes the track's best).
+ * The best lap of each track is kept for good, also after Clear session. A lap timed on the car's GPS can be the
+ * track's best only while no USB GPS lap is (a USB GPS lap replaces a car-timed best: the more exact clock wins).
+ * Each lap also keeps the GPS it was timed with: src, its fix rate (gps_hz, mean over the lap) and its lowest
+ * satellite count (gps_sats_min), from note(hz, sats) called every sample.
  *
  *   laps.json { "best": { "<trackId>": { "ms", "date", "driver", "src" } },
  *               "session": { "id", "started", "runs", "laps": [{ "track", "name", "run", "lap", "ms", "date", "src", "approx", "driver" }] } }
@@ -75,7 +77,7 @@ function deltaText(ms) {
 
 const stamp = (iso) => iso.slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
 const csvCell = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-const CSV_COLS = ['session', 'date', 'track', 'track_name', 'run', 'lap', 'time_s', 'time', 'diff_s', 'session_best', 'track_best', 'source', 'approx', 'driver'];
+const CSV_COLS = ['session', 'date', 'track', 'track_name', 'run', 'lap', 'time_s', 'time', 'diff_s', 'session_best', 'track_best', 'source', 'approx', 'gps_hz', 'gps_sats_min', 'driver'];
 
 class LapTimer {
     /** opts.driver: () => the driver's name (Settings > Driver), written with each lap. dir null: nothing written (demo). */
@@ -128,7 +130,7 @@ class LapTimer {
             const b = best[l.track];
             return [S.id, l.date, l.track, l.name, l.run, l.lap, (l.ms / 1000).toFixed(3), lapText(l.ms),
                 b ? ((l.ms - b.ms) / 1000).toFixed(3) : '', b && b === l ? 1 : 0, this.data.best[l.track] && this.data.best[l.track].ms === l.ms ? 1 : 0,
-                l.src, l.approx ? 1 : 0, l.driver].map(csvCell).join(',');
+                l.src, l.approx ? 1 : 0, l.gps_hz, l.gps_sats_min, l.driver].map(csvCell).join(',');
         }));
         try {
             try { fs.mkdirSync(this.csvDir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
@@ -201,6 +203,14 @@ class LapTimer {
     _start(tc, src) {
         if (!this.run) { this.data.session.runs = (this.data.session.runs || 0) + 1; this.run = this.data.session.runs; }
         this.lapStart = tc; this.lapSrc = src;
+        this.q = { hzSum: 0, n: 0, sats: null };
+    }
+
+    /** The GPS's fix rate (Hz) and satellites now (null: unknown); every sample while a lap runs. */
+    note(hz, sats) {
+        if (this.lapStart === null || !this.q) return;
+        if (typeof hz === 'number' && isFinite(hz)) { this.q.hzSum += hz; this.q.n++; }
+        if (typeof sats === 'number' && isFinite(sats)) this.q.sats = this.q.sats === null ? sats : Math.min(this.q.sats, sats);
     }
 
     _abort(why) {
@@ -234,11 +244,14 @@ class LapTimer {
         const S = this.data.session, id = this.track.id;
         this.lapN++;
         const lap = { track: id, name: this.track.name || id, run: this.run, lap: this.lapN, ms: Math.round(ms),
-            date: new Date().toISOString(), src, approx, driver: this.driver() || '' };
+            date: new Date().toISOString(), src, approx, driver: this.driver() || '',
+            gps_hz: this.q && this.q.n ? Math.round(this.q.hzSum / this.q.n * 10) / 10 : null, gps_sats_min: this.q ? this.q.sats : null };
         S.laps.push(lap);
         if (S.laps.length > SESSION_MAX) S.laps = S.laps.slice(-SESSION_MAX);
         const prevBest = this.data.best[id];
-        lap.trackBest = !approx && (!prevBest || lap.ms < prevBest.ms);
+        // a car-timed lap is the best only against another car-timed one; a USB GPS lap also replaces a car-timed best
+        const prevCar = prevBest && prevBest.src !== 'usb';
+        lap.trackBest = !prevBest || (approx ? prevCar && lap.ms < prevBest.ms : prevCar || lap.ms < prevBest.ms);
         if (lap.trackBest) this.data.best[id] = { ms: lap.ms, date: lap.date, driver: lap.driver, src };
         this.last = lap;
         this.save();

@@ -411,7 +411,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   / nofix / ok. `GpsCsv`: every fix to `logs/gps10_<time>.csv` with REC LOG. Settings **GPS source** (Auto / Car GPS
   only) and **Lap timing** (USB GPS else car GPS approx / Only with the USB GPS). position.js takes the USB fix's course.
   `laps.js` LapTimer: gate crossing interpolated between fixes (USB: on the GPS's own times; car: fused 10 Hz position,
-  `approx` `~`, never a track best); a lap whose source changes is dropped; min lap = track `min_lap_s` (else 20 s);
+  `approx` in the CSV only, no label on screen (owner); a car lap is the track best only until a USB lap replaces it);
+  a lap whose source changes is dropped; min lap = track `min_lap_s` (else 20 s);
   direction = first crossing; a fix right on the gate counts once. **Session** (owner): all laps of all runs (run = one
   visit to a track) in `data/laps.json` until Clear session; track bests kept for good; CSV per session
   `data/laps/laps_<id>.csv` (driver per lap) -> Save USB `<VIN>_logs/Track Dash/laps/`, App Manager kind "Laps".
@@ -420,6 +421,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   per track + Clear session (pressed twice); **lap popup 4 s** after each lap / stage finish (green = session best, blue
   else, "NEW TRACK BEST"; tap closes). Demo: a demo circuit with a start / finish (`demo.track()`), timed in memory.
   Previews: `node tools/preview_laps.js`. Tests: tests/test_laps.js (timer, NMEA, helper with fake ports).
+  **Hands-free (owner):** arrive, open the app, drive: the car GPS poller now runs always (1 Hz) and all polling runs
+  while a timed track is detected, so detection and timing go on with another screen shown. Logs (owner): session CSV
+  `gps_src` / `gps_hz` / `gps_sats` (car sats from its own NMEA GGA, gnss_probe, needs Settings "GPS test" on), lap CSV
+  `gps_hz` (mean over the lap) / `gps_sats_min`, gps10 CSV `hz`; position columns (and the Track Analyser format) use
+  the USB GPS while it has a fix.
   Not yet on the car: helper install, real laps.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)

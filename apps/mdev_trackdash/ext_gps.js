@@ -216,7 +216,7 @@ class ExtGps {
  * GpsCsv: every USB GPS fix (10 Hz) to <logs>/gps10_<time>.csv beside a REC LOG session (Save USB and the App
  * Manager copy it with the session), for checking lap times later on a PC.
  */
-const GPS_COLS = ['t_ms', 'utc_iso', 'lat', 'lon', 'kmh', 'course', 'q', 'sats', 'hdop', 'alt'];
+const GPS_COLS = ['t_ms', 'utc_iso', 'lat', 'lon', 'kmh', 'course', 'q', 'sats', 'hdop', 'alt', 'hz'];
 class GpsCsv {
     constructor(log) { this.log = log; this.fd = null; this.name = null; this.rows = 0; }
     start(dir, stamp) {
@@ -229,10 +229,12 @@ class GpsCsv {
             this.rows = 0;
         } catch (e) { this.fd = null; this.name = null; if (this.log) this.log.warn('gps10 csv: ' + e.message); }
     }
-    row(f) {
+    /** hz: the feed's fix rate now (ExtGps.rate). */
+    row(f, hz) {
         if (this.fd === null) return;
         const v = [f.t, f.utc !== null ? new Date(f.utc).toISOString() : '', f.lat.toFixed(7), f.lon.toFixed(7), f.kmh === null ? '' : f.kmh.toFixed(2),
-            f.course === null ? '' : f.course.toFixed(1), f.q === null ? '' : f.q, f.sats === null ? '' : f.sats, f.hdop === null ? '' : f.hdop, f.alt === null ? '' : f.alt];
+            f.course === null ? '' : f.course.toFixed(1), f.q === null ? '' : f.q, f.sats === null ? '' : f.sats, f.hdop === null ? '' : f.hdop, f.alt === null ? '' : f.alt,
+            typeof hz === 'number' ? hz.toFixed(1) : ''];
         try { fs.writeSync(this.fd, v.join(',') + '\n'); this.rows++; } catch (e) { /* stick to the session: no retry */ }
     }
     stop() { if (this.fd !== null) { try { fs.closeSync(this.fd); } catch (e) { /* closed */ } } this.fd = null; }

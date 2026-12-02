@@ -270,9 +270,14 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   lap and the previous one; every finished lap pops up for 4 s (green = session best). The **Laps** page lists every lap
   of the session (all runs, best highlighted, the others' difference to it, the driver), each track's session best and
   best ever (kept after **Clear session**). The session is a CSV per session in the app's `data/laps/`.
+- **Hands-free:** open the app at the track; it finds the track by GPS (also while another screen is shown), the first
+  crossing of the start / finish starts the timing, every lap after that is timed and stored without a press. Laps
+  keep being timed while the app runs in the background.
 - With a USB GPS (10 Hz, [`tools/gps_bridge`](tools/gps_bridge) on an Arduino, or a native-USB u-blox), laps are timed
-  on the GPS's own fix times. Without one, on the car's own GPS (1 Hz + dead reckoning): marked `~` (approx), never a
-  track best. Settings > **Lap timing** = "Only with the USB GPS" switches the car-GPS fallback off; **GPS source** =
+  on the GPS's own fix times. Without one, on the car's own GPS (1 Hz + dead reckoning), less exact; no label on screen,
+  the lap CSV says which (`source`, `gps_hz`, `gps_sats_min`). A car-GPS lap is the track best only until a USB GPS lap
+  replaces it. Every log with a position uses the USB GPS while it has a fix and logs `gps_src`, `gps_hz`, `gps_sats`.
+  Settings > **Lap timing** = "Only with the USB GPS" switches the car-GPS fallback off; **GPS source** =
   "Car GPS only" ignores the USB GPS.
 - The USB GPS needs the Store tool **mdev USB GPS helper** ([`tools/mdev-gps`](tools/mdev-gps)): a root `sh` script
   that reads the first `/dev/ttyACM*` / `/dev/ttyUSB*` (read-only, 115200 baud) into `/dev/shm/mdev-gps/nmea.txt`,

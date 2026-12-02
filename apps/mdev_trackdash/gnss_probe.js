@@ -82,6 +82,12 @@ function nmeaLatLon(s) {
     return [lat, lon];
 }
 
+/** Satellites used, from the NMEA's $..GGA (field 7), else null. */
+function nmeaSats(s) {
+    const m = /\$..GGA,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,(\d),(\d+),/.exec(String(s || ''));
+    return m ? +m[2] : null;
+}
+
 /** Scales a raw lat / lon may use: the one that lands within 0.05 deg of ref, else null. */
 const SCALES = [
     ['mas offset 2^31', (r) => (r - 2147483648) / 3600000],          // = GPSData.GPSPositionCAN (0.1.17)
@@ -112,7 +118,11 @@ class GnssProbe {
         this.ref = null;
         this.csv = null;          // { fd, file }
         this.stats = { reads: 0, errors: 0 };
+        this.carSats = null;      // { n, t }: satellites in the car's own GNSS fix (its NMEA's GGA), for the logs
     }
+
+    /** The car GNSS's satellites (from its NMEA, within 3 s), else null. */
+    sats(now) { return this.carSats && now - this.carSats.t < 3000 ? this.carSats.n : null; }
 
     async init() {
         const sig = this.ctx.signals;
@@ -135,6 +145,7 @@ class GnssProbe {
 
     _got(key, v, via) {
         const e = this._entry(key), now = Date.now();
+        if (v && typeof v === 'object' && typeof v.nmeaString === 'string') { const n = nmeaSats(v.nmeaString); if (n !== null) this.carSats = { n, t: now }; }
         const j = json(v);
         e.n++; e.via[via] = (e.via[via] || 0) + 1; e.t = now; if (!e.t0) e.t0 = now;
         if (j === e.lastJson) return;
@@ -237,4 +248,4 @@ class GnssProbe {
     stop() { this.run(false); this.stopCsv(); }
 }
 
-module.exports = { GnssProbe, guess, latLonRaw, nmeaLatLon, WATCH };
+module.exports = { nmeaSats, GnssProbe, guess, latLonRaw, nmeaLatLon, WATCH };

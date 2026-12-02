@@ -14,6 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_trackdash');
 const { ExtGps, checksumOk, coord, utcMs, parse } = require(path.join(APP, 'ext_gps'));
 const { LapTimer, crossing, lapText, deltaText } = require(path.join(APP, 'laps'));
+const { nmeaSats } = require(path.join(APP, 'gnss_probe'));
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
@@ -97,15 +98,38 @@ test('a second visit = a new run in the same session', () => {
     assert.deepStrictEqual(v.laps.map((l) => l.run), [2, 1]);
 });
 
-test('car GPS laps are approx and never the track best', () => {
-    const lt = new LapTimer(null, quiet);
+test('car GPS laps: approx in the CSV; track best until a USB GPS lap replaces it', () => {
+    const dir = tmp();
+    const lt = new LapTimer(dir, quiet);
     lt.setTrack(TRACK);
-    const ev = drive(lt, 1e12, 2.2, 'car');
-    const laps = ev.filter((e) => e.type === 'lap');
+    const laps = drive(lt, 1e12, 2.2, 'car').filter((e) => e.type === 'lap');
     assert.strictEqual(laps.length, 2);
-    assert.ok(laps.every((l) => l.approx && !l.trackBest));
-    assert.strictEqual(lt.bestOf('test_ring'), null);
-    assert.ok(lt.sessionView().laps.some((l) => l.best));                  // still the session's best
+    assert.ok(laps.every((l) => l.approx));
+    assert.ok(laps[0].trackBest);                                           // no best yet: the car's lap is it
+    assert.strictEqual(lt.bestOf('test_ring').ms, Math.min(laps[0].ms, laps[1].ms));
+    lt.setTrack(null); lt.setTrack(TRACK);
+    const usb = drive(lt, 2e12, 1.2, 'usb').filter((e) => e.type === 'lap');
+    assert.ok(usb[0].trackBest && !usb[0].approx);                         // the USB GPS lap replaces a car-timed best
+    lt.setTrack(null); lt.setTrack(TRACK);
+    const car2 = drive(lt, 3e12, 1.2, 'car').filter((e) => e.type === 'lap');
+    assert.ok(!car2[0].trackBest);                                          // ... and a car lap never replaces a USB one
+    assert.strictEqual(lt.data.best.test_ring.src, 'usb');
+});
+
+test('each lap keeps its GPS rate and lowest satellites (CSV gps_hz, gps_sats_min)', () => {
+    const dir = tmp();
+    const lt = new LapTimer(dir, quiet);
+    lt.setTrack(TRACK);
+    let i = 0;
+    const orig = lt.feed.bind(lt);
+    lt.feed = (ts, la, lo, src) => { const e = orig(ts, la, lo, src); lt.note(i % 2 ? 10 : 9, i === 200 ? 6 : 11); i++; return e; };
+    const lap = drive(lt, 1e12, 1.2, 'usb').find((e) => e.type === 'lap');
+    assert.ok(Math.abs(lap.gps_hz - 9.5) < 0.11, 'hz ' + lap.gps_hz);
+    assert.strictEqual(lap.gps_sats_min, 6);
+    const csv = fs.readFileSync(path.join(dir, 'laps', lt.sessionView().csv), 'utf8').trim().split('\n');
+    const head = csv[0].split(','), row = csv[1].split(',');
+    assert.strictEqual(row[head.indexOf('gps_sats_min')], '6');
+    assert.ok(/^9\.[45]$/.test(row[head.indexOf('gps_hz')]));
 });
 
 test('a lap whose source changes halfway is not timed', () => {
@@ -157,6 +181,9 @@ test('NMEA: checksum, coordinates, UTC time', () => {
     const p = parse(l);
     assert.strictEqual(p.type, 'rmc'); assert.ok(p.valid);
     assert.strictEqual(parse(cs('PMDEV,0.1.5,OK,115200,10,20,40')).rate, 10);
+    // the car's own GNSS NMEA (gnss_probe): satellites from GGA
+    assert.strictEqual(nmeaSats(gga('101500.00', 40, -20)), 9);
+    assert.strictEqual(nmeaSats(rmc('101500.00', 40, -20, '0', '')), null);
 });
 
 test('ExtGps: helper status, RMC + GGA merged, damaged lines dropped, rate, no coordinates in the report', () => {

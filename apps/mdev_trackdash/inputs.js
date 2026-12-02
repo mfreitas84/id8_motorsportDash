@@ -305,8 +305,11 @@ class Inputs {
             target: sc(fresh('tyreTarget'), raw ? null : TYRE_SCALE.p), raw };
     }
 
-    run(on) {
-        if (on) { this.poller.start(); this.gpsPoller.start(); this.tyrePoller.start(); } else { this.poller.stop(); this.gpsPoller.stop(); this.tyrePoller.stop(); }
+    /** on: everything polled; gps (0.1.39): the GPS poller (1 Hz) runs even when off, so a track is found in the background. */
+    run(on, gps) {
+        if (on) { this.poller.start(); this.gpsPoller.start(); this.tyrePoller.start(); return; }
+        this.poller.stop(); this.tyrePoller.stop();
+        if (gps) this.gpsPoller.start(); else this.gpsPoller.stop();
     }
 
     /**
