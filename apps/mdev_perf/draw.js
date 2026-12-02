@@ -6,10 +6,11 @@
  *   history(cv, t, m)   every run (kept until Clear history), the best of each range in green; tap a run = its graph
  */
 const G = require('./kit/gauges');
-const { RANGES, rangeKey } = require('./perf');
+const { RANGES, rangeKey, validOf } = require('./perf');
 
 const GREEN = '#2ecc40';
 const AMBER = '#ffb020';
+const RED = '#ff4d4d';                 // an invalid time (downhill steeper than Settings "Valid run")
 
 function span(cv) {
     if (cv.span) return cv.span;
@@ -32,7 +33,8 @@ function gpsLine(hz, sats) {
 
 /**
  * Run page. m = { kmh, phase ('wait' | 'ready' | 'run'), standingOk (stood: 0-xxx armed), live (meter.live()),
- *   shown (the run to show: last or picked in History), best (history.best()), hz, sats, demo, note }
+ *   shown (the run to show: last or picked in History), best (history.best()), hz, sats, demo, note,
+ *   limit (the slope limit %, validOf) }
  */
 function run(cv, t, m) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16, H = bottom - top;
@@ -55,12 +57,13 @@ function run(cv, t, m) {
     RANGES.forEach((r, i) => {
         const k = rangeKey(r), y = M.y + 52 + i * rh, x = m.shown && m.shown.ranges[k];
         const b = m.best && m.best[k] && m.best[k].ranges[k];
-        const isBest = x && b && x.ms <= b.ms;
-        if (isBest) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha(GREEN, 0.22));
+        const ok = !x || validOf(x, m.limit), isBest = x && ok && b && x.ms <= b.ms;
+        if (x && !ok) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha(RED, 0.16));
+        else if (isBest) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha(GREEN, 0.22));
         else if (i % 2 === 0) cv.roundRect(M.x + 10, y + 2, M.w - 20, rh - 6, 8, G.withAlpha('#ffffff', 0.035));
         cv.text(k, M.x + 24, y + rh * 0.42, 20, t.dim, { font: 'bold', spacing: 1 });
-        cv.text(x ? (x.m + ' m   ' + signed(x.slope, 1, ' %')) : (b ? 'best ' + secs(b.ms) + ' s' : ''), M.x + 24, y + rh * 0.42 + 24, 15, t.dim, { literal: true });
-        cv.text(x ? secs(x.ms) : '--', M.x + M.w - 54, y + rh * 0.62, 38, x ? (isBest ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
+        cv.text(x ? (x.m + ' m   ' + signed(x.slope, 1, ' %') + (ok ? '' : '   INVALID')) : (b ? 'best ' + secs(b.ms) + ' s' : ''), M.x + 24, y + rh * 0.42 + 24, 15, ok ? t.dim : RED, { literal: true });
+        cv.text(x ? secs(x.ms) : '--', M.x + M.w - 54, y + rh * 0.62, 38, x ? (!ok ? RED : isBest ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
         cv.text('s', M.x + M.w - 26, y + rh * 0.62, 18, t.dim, { align: 'right' });
     });
 
@@ -70,16 +73,26 @@ function run(cv, t, m) {
     const figs = run ? [['RUN', secs(run.runMs) + ' s'], ['DISTANCE', (run.distM !== null ? Math.round(run.distM) : '--') + ' m'],
         ['HEIGHT', signed(run.heightM, 1, ' m')], ['SLOPE', signed(run.slope, 1, ' %')], ['PEAK', Math.round(run.peak) + ' km/h']] : [];
     const fy = R.y + R.h - 58, fw = (R.w - 40) / 5;
+    const runOk = run && validOf(run, m.limit);
     figs.forEach((f, i) => {
         cv.text(f[0], R.x + 20 + i * fw, fy, 14, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text(f[1], R.x + 20 + i * fw, fy + 36, 26, t.text, { font: 'num', literal: true });
+        cv.text(f[1], R.x + 20 + i * fw, fy + 36, 26, f[0] === 'SLOPE' && !runOk ? RED : t.text, { font: 'num', literal: true });
     });
+    // valid / invalid by the slope (top right of the graph panel)
+    if (run) {
+        const nochk = typeof run.slope !== 'number';
+        const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : runOk ? ['VALID', GREEN] : ['INVALID: SLOPE UNDER ' + signed(lim(m.limit), 1, ' %'), RED];
+        const w = cv.textWidth(tag[0], 17, { font: 'bold' }) + tag[0].length + 32, x = R.x + R.w - w - 26;
+        cv.roundRect(x, R.y + 14, w, 34, 8, G.withAlpha(tag[1], 0.22));
+        cv.text(tag[0], x + w / 2, R.y + 37, 17, tag[1], { align: 'center', font: 'bold', spacing: 1, literal: true });
+    }
     const area = { x: R.x + 70, y: R.y + 56, w: R.w - 96, h: R.h - 56 - (run ? 104 : 46) };
     const tr = m.live ? m.live.trace : run ? run.trace : null;
     graph(cv, t, area, tr, run);
     if (!tr) cv.text(m.note || 'No run yet: accelerate past 100 km/h, or from a stop', area.x + area.w / 2, area.y + area.h / 2, 22, t.dim, { align: 'center' });
 }
 
+const lim = (l) => (typeof l === 'number' && isFinite(l) ? l : -1);
 const pad = (n) => String(n).padStart(2, '0');
 /** Local time of an ISO date: "14:05", or with the date "02/12 14:05". */
 const timeOf = (iso, withDate) => {
@@ -125,14 +138,15 @@ function graph(cv, t, a, tr, run) {
 }
 
 /**
- * History page. m = { runs (newest first), best, scroll (px), pickedId }, act.pick(id), act.clear().
+ * History page. m = { runs (newest first), best, scroll (px), pickedId, limit }, act.pick(id), act.clear().
+ * Invalid times (slope under the limit) red and never best; the SLOPE column green / red.
  * Sets m.maxScroll (px) for the page's scrolling.
  */
 function history(cv, t, m, act) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, 'Run history');
     G.button(cv, t, P.x + P.w - 250, P.y + 8, 230, 46, 'Clear history', act.clear, { color: t.crit, confirm: true, busy: !m.runs.length, key: 'clear' });
-    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Tap a run for its graph.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
+    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Valid: slope ' + signed(lim(m.limit), 1, ' %') + ' or more.  Tap a run for its graph.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
     const cols = [['DATE', 0, 'left'], ['DRIVER', 150, 'left']].concat(RANGES.map((r, i) => [rangeKey(r), 410 + i * 132, 'right']), [['PEAK', 1110, 'right'], ['SLOPE', 1220, 'right'], ['GPS', 1250, 'left']]);
     const sx = (W - 40) / 1430, cx = (o) => P.x + 20 + o * sx;
     const hy = P.y + 84;
@@ -149,12 +163,12 @@ function history(cv, t, m, act) {
         cv.text(timeOf(r.date, true), cx(0), mid, 21, t.text, { font: 'num', literal: true });
         cv.text(r.driver || '-', cx(150), mid, 21, t.text, { literal: true });
         RANGES.forEach((g, i) => {
-            const k = rangeKey(g), x = r.ranges[k], best = m.best[k] === r;
+            const k = rangeKey(g), x = r.ranges[k], best = m.best[k] === r, ok = !x || validOf(x, m.limit);
             if (best) cv.roundRect(cx(410 + i * 132) - 96, y + 7, 104, ROW - 14, 6, G.withAlpha(GREEN, 0.25));
-            cv.text(x ? secs(x.ms) : '--', cx(410 + i * 132), mid, 24, x ? (best ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
+            cv.text(x ? secs(x.ms) : '--', cx(410 + i * 132), mid, 24, x ? (!ok ? RED : best ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
         });
         cv.text(String(Math.round(r.peak)), cx(1110), mid, 22, t.text, { font: 'num', align: 'right' });
-        cv.text(signed(r.slope, 1, '%'), cx(1220), mid, 20, t.dim, { font: 'num', align: 'right' });
+        cv.text(signed(r.slope, 1, '%'), cx(1220), mid, 20, typeof r.slope !== 'number' ? t.dim : validOf(r, m.limit) ? GREEN : RED, { font: 'num', align: 'right' });
         cv.text(gpsLine(r.hz, r.sats), cx(1250), mid, 17, t.dim, { literal: true });
         if (cv.own && cv.target) cv.target(P.x + 12, y, rw, ROW, () => act.pick(r.id), 'run_' + r.id, 0);
     });

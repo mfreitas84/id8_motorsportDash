@@ -26,7 +26,7 @@ const t = (themes.theme || themes.default.theme)('m_tricolour');
 // synthetic runs: traction then power-limited, a little different each time
 const hist = new History(fs.mkdtempSync(path.join(os.tmpdir(), 'perfpv-')), { info() {}, warn() {} });
 const drivers = ['Driver 1', 'Driver 1', 'Driver 2', 'Driver 1', 'Guest', 'Driver 2', 'Driver 1'];
-[[9.1, 300, 0.6], [9.4, 305, -0.4], [8.8, 230, 1.2], [9.3, 160, 0.2], [9.0, 280, 0.9], [9.6, 306, 0.1], [9.2, 210, -1.1]].forEach(([amax, vmax, slope], k) => {
+[[9.1, 300, 0.6], [9.4, 305, -0.4], [8.8, 230, 1.2], [9.3, 160, 0.2], [9.0, 280, 0.9], [9.6, 306, -2.0], [9.2, 210, -1.1]].forEach(([amax, vmax, slope], k) => {
     const m = new PerfMeter();
     let v = 0, d = 0, run = null, braking = false;
     for (let i = 0; i < 2000 && !run; i++) {
@@ -45,7 +45,7 @@ const drivers = ['Driver 1', 'Driver 1', 'Driver 2', 'Driver 1', 'Guest', 'Drive
 const shot = (name, page, fn) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v0.1.0', color: 'dim' }]);
+    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v0.1.1', color: 'dim' }]);
     fn(r);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);

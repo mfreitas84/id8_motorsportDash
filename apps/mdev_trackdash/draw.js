@@ -45,10 +45,11 @@ function trackPlane(track) {
 
 function drawMap(cv, t, r, m) {
     const box = G.panel(cv, t, r.x, r.y, r.w, r.h, m.mapTitle);
-    // the GPS's fix rate, top right (owner, 0.1.39): the source in use, USB GPS or the car's
+    // the GPS's fix rate and satellites, top right (owner, 0.1.39 / 0.1.40): the source in use, USB GPS or the car's
+    // (the car's satellites come from its NMEA: Settings "GPS test" on)
     if (typeof m.gpsHz === 'number') {
         const hz = m.gpsHz >= 2 ? Math.round(m.gpsHz) : Math.round(m.gpsHz * 10) / 10;
-        cv.text(hz + ' Hz', box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
+        cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
     }
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
     // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)

@@ -432,6 +432,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Settings **Splash screen at start** (`splashS`, s: 0 = off, default 4; splash.js reads it at the first frame).
   Not yet on the car: helper install, real laps.
 
+- 0.1.40 (2026-12-02): the Dash map box's top right shows the satellites beside the GPS rate ("10 Hz  12 sat";
+  owner). Car GPS satellites come from its NMEA (Settings "GPS test" on); none known = Hz only.
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,
@@ -450,6 +453,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - History `data/perf.json`; CSVs `data/runs/runs.csv` + `run_<id>.csv` -> Save USB `<VIN>_logs/Performance/runs/`,
   App Manager kind "Runs" (Manager 0.1.5: kind chips 40 px / 46 apart; Apps page one row, a column per app).
 - Shared files: agent / usb / debug / vin (test_agent), ext_gps / poller / brand / logo (test_perf).
+- 0.1.1 (2026-12-02): **valid / invalid run by slope** (owner): Settings > Runs "Valid run: slope at least" (%, default
+  -1, steps -0.5 .. -5). A range (its own slope) or a run (whole slope) steeper downhill than that is INVALID: red, never a
+  best; no altitude = slope unknown = counts as valid ("SLOPE NOT CHECKED"). Checked when drawn, so a new limit applies to
+  the whole history; runs.csv gets `<range>_valid`, `valid`, `slope_limit_pct` and is rewritten when the limit changes.
+  Settings got a "Runs" group (slope limit, rollout, speed source) and labels that say what each does.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

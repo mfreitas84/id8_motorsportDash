@@ -282,7 +282,7 @@ mgu.run({
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, d = inputs.v;
-        let gpsHzNow = null;                                             // the GPS in use: fixes / s (Dash map corner)
+        let gpsHzNow = null, gpsSatsNow = null;                          // the GPS in use: fixes / s, satellites (Dash map corner)
         const carFixTimes = [];                                          // new car GPS fixes over the last 5 s (its rate)
         setInterval(() => {
             if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
@@ -315,6 +315,7 @@ mgu.run({
             gpsHzNow = gpsHz;
             const xs = useExt && ext.last ? ext.last.sats : null;
             const gpsSats = dm ? null : useExt ? (typeof xs === 'number' ? xs : null) : gnss.sats(now);
+            gpsSatsNow = dm ? 12 : gpsSats;                                  // (demo: a made-up count for the map corner only)
             if (carFix && !useExt) pos.fix(d.fix[0], d.fix[1], d.fixT);
             if (logger.on) extFixes.forEach((f) => gps10.row(f, ext.rate(now)));
             pos.step(d.speed, d.yaw, now);
@@ -400,7 +401,7 @@ mgu.run({
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
                 gpsState: dm || extUsed ? 'ok' : src.gps, track, trail, store: store(), selId, make,
-                mapTitle: track ? track.name : 'Track', gpsHz: gpsHzNow,
+                mapTitle: track ? track.name : 'Track', gpsHz: gpsHzNow, gpsSats: gpsSatsNow,
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle
                 raw: dm ? null : { throttle: CALIBRATED.throttle ? null : inputs.v.throttleRaw, steer: CALIBRATED.steer ? null : inputs.v.steerRaw },

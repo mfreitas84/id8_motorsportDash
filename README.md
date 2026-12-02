@@ -6,9 +6,9 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.39, to verify on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.40, to verify on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.4, to verify on the car |
-| [`mdev_perf`](apps/mdev_perf) | Performance: 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.0, to verify on the car |
+| [`mdev_perf`](apps/mdev_perf) | Performance: 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.1, to verify on the car |
 | [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions, Performance runs too); the USB stick's car folders, delete by car or app | v0.1.5, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
@@ -309,7 +309,11 @@ Acceleration times, the way a GPS performance meter does it (own code).
   that reached no range are not kept.
 - **Speed:** the USB GPS (Store tool **mdev USB GPS helper**, 10 Hz) while it has a fix, timed on the GPS's own fix
   times; else the car's road speed (10 Hz). Height and slope from the GPS altitude (USB GPS, else the head unit's own
-  GNSS, 1 Hz). Settings: **Driver**, **Rollout 1 ft** (drag strip start, off by default), **Speed source**.
+  GNSS, 1 Hz). Settings: **Driver**; group **Runs**: **Valid run: slope at least** (default -1 %), **Rollout 1 ft**
+  (drag strip start, off by default), **Speed source**.
+- **Valid / invalid:** a time driven downhill steeper than the slope limit is **INVALID** (red) and never a best; the
+  graph says VALID / INVALID. Without altitude the slope can't be checked and the run counts. `runs.csv` has a valid
+  column per range and per run.
 - **Save USB** copies `runs.csv` (one row a run) and `run_<time>.csv` (each run's trace) to
   `<VIN>_logs/Performance/runs/`; the App Manager lists them as **Runs**.
 - Read-only: nothing is sent to the car. Use it on a closed track.

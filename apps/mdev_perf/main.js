@@ -22,7 +22,7 @@ const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const draw = require('./draw');
 const brand = require('./brand');
-const { PerfMeter, History, carKmh, gga } = require('./perf');
+const { PerfMeter, History, carKmh, gga, validOf, DEFAULT_SLOPE_LIMIT } = require('./perf');
 const { Poller } = require('./poller');
 const { ExtGps } = require('./ext_gps');
 const { Demo } = require('./demo');
@@ -46,9 +46,11 @@ mgu.run({
         const vin = new Vin(ctx); vin.start();
         const usb = new UsbBridge(log, { folder: () => vin.folder() });
         const runsDir = ctx.dataDir ? path.join(ctx.dataDir, 'runs') : null;
-        const history = new History(ctx.dataDir || null, log);
+        // Settings "Valid run: slope at least" (%, owner: default -1): steeper downhill = invalid, never a best
+        const limit = () => { const v = Number(S.get('slopeMin')); return isFinite(v) ? v : DEFAULT_SLOPE_LIMIT; };
+        const history = new History(ctx.dataDir || null, log, { limit });
         const meter = new PerfMeter({ rollout: () => S.get('rollout') === true });
-        const demo = new Demo(), demoMeter = new PerfMeter({ rollout: () => S.get('rollout') === true }), demoHist = new History(null, log);
+        const demo = new Demo(), demoMeter = new PerfMeter({ rollout: () => S.get('rollout') === true }), demoHist = new History(null, log, { limit });
         const ext = new ExtGps();
 
         let page = 0, scroll = 0, maxScroll = 0, pickedId = null, toastMsg = '', toastT = 0;
@@ -113,12 +115,15 @@ mgu.run({
                 h.add(e.run, driver());
                 pickedId = null;
                 const r = e.run.ranges, best = r['0-100'] ? '0-100 ' : r['100-200'] ? '100-200 ' : Object.keys(r)[0] + ' ';
-                toast('Run saved: ' + best + (r[best.trim()].ms / 1000).toFixed(2) + ' s');
+                const bad = !validOf(e.run, limit());
+                toast('Run saved: ' + best + (r[best.trim()].ms / 1000).toFixed(2) + ' s' + (bad ? '  (INVALID: slope ' + e.run.slope.toFixed(1) + ' %)' : ''));
                 dbg.event('run', { ranges: Object.keys(r), peak: e.run.peak, src: e.run.src });
             } else if (e.type === 'drop') dbg.event('run dropped', e.why);
         };
+        let limWas = limit();
         setInterval(() => {
             if (agent.stopped) return;
+            if (limit() !== limWas) { limWas = limit(); history.rewrite(); log.info('perf: slope limit ' + limWas + ' %'); }
             const now = Date.now();
             const visible = ctx.ui.isVisible(SCREEN);
             if (visible || meter.run) poller.start(); else poller.stop();
@@ -162,10 +167,10 @@ mgu.run({
             const runs = H.runs.slice().reverse(), best = H.best();
             if (page === 0) {
                 const shown = (pickedId && H.runs.find((r) => r.id === pickedId)) || H.runs[H.runs.length - 1] || null;
-                draw.run(cv, t, { kmh: kmhNow, phase: M.phase, live: M.live(), shown, best, hz: hzNow, sats: satsNow, demo: dm,
+                draw.run(cv, t, { limit: limit(), kmh: kmhNow, phase: M.phase, live: M.live(), shown, best, hz: hzNow, sats: satsNow, demo: dm,
                     note: src === null ? 'No speed yet' : null });
             } else {
-                const m = { runs, best, scroll, pickedId };
+                const m = { runs, best, scroll, pickedId, limit: limit() };
                 draw.history(cv, t, m, act);
                 maxScroll = m.maxScroll || 0;
             }

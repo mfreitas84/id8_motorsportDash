@@ -248,11 +248,24 @@ const sec = (ms) => (typeof ms === 'number' ? (ms / 1000).toFixed(2) : '');
  * run_<id>.csv (its trace: time, speed, distance, altitude).
  */
 const SUM_COLS = ['date', 'driver', 'source', 'gps_hz', 'gps_sats_min', 'standing', 'rollout'].concat(
-    ...RANGES.map((r) => [rangeKey(r) + '_s', rangeKey(r) + '_m', rangeKey(r) + '_slope_pct']),
-    ['peak_kmh', 'run_s', 'run_m', 'height_m', 'slope_pct', 'trace_file']);
+    ...RANGES.map((r) => [rangeKey(r) + '_s', rangeKey(r) + '_m', rangeKey(r) + '_slope_pct', rangeKey(r) + '_valid']),
+    ['peak_kmh', 'run_s', 'run_m', 'height_m', 'slope_pct', 'valid', 'slope_limit_pct', 'trace_file']);
+
+/**
+ * Valid = not steeper downhill than the limit (owner, 0.1.1: Settings "Valid run: slope at least", default -1 %).
+ * x = a range ({ slope }) or a run ({ slope }); a slope of null (no altitude) can't be checked and counts as valid.
+ * Checked when shown, so a new limit applies to the whole history.
+ */
+const DEFAULT_SLOPE_LIMIT = -1;
+function validOf(x, limit) {
+    const l = typeof limit === 'number' && isFinite(limit) ? limit : DEFAULT_SLOPE_LIMIT;
+    return !!x && (typeof x.slope !== 'number' || x.slope >= l - 1e-9);
+}
 
 class History {
-    constructor(dir, log) {
+    /** opts.limit: () => the slope limit (%) for "valid" (bests, runs.csv). */
+    constructor(dir, log, opts) {
+        this.limit = (opts && opts.limit) || (() => DEFAULT_SLOPE_LIMIT);
         this.file = dir ? path.join(dir, 'perf.json') : null;
         this.csvDir = dir ? path.join(dir, 'runs') : null;
         this.log = log || { info() {}, warn() {} };
@@ -280,10 +293,10 @@ class History {
         this.log.info('perf: history cleared');
     }
 
-    /** The best (lowest) time of each range: { '0-100': run, ... } */
-    best() {
-        const b = {};
-        this.runs.forEach((r) => RANGES.forEach((g) => { const k = rangeKey(g), x = r.ranges[k]; if (x && (!b[k] || x.ms < b[k].ranges[k].ms)) b[k] = r; }));
+    /** The best (lowest) VALID time of each range: { '0-100': run, ... } (invalid ranges never count). */
+    best(limit) {
+        const b = {}, l = limit === undefined ? this.limit() : limit;
+        this.runs.forEach((r) => RANGES.forEach((g) => { const k = rangeKey(g), x = r.ranges[k]; if (x && validOf(x, l) && (!b[k] || x.ms < b[k].ranges[k].ms)) b[k] = r; }));
         return b;
     }
 
@@ -303,11 +316,15 @@ class History {
         } catch (e) { this.log.warn('perf: trace CSV (' + e.message + ')'); }
     }
 
+    /** runs.csv again (after a run, a clear, or a new slope limit: its valid columns follow the limit). */
+    rewrite() { this._writeSummary(); }
+
     _writeSummary() {
         if (!this.csvDir) return;
+        const l = this.limit();
         const rows = [SUM_COLS.join(',')].concat(this.runs.map((r) => [r.date, r.driver, r.src, r.hz, r.sats, r.standing ? 1 : 0, r.rollout ? 1 : 0].concat(
-            ...RANGES.map((g) => { const x = r.ranges[rangeKey(g)]; return x ? [sec(x.ms), x.m, x.slope] : ['', '', '']; }),
-            [r.peak, sec(r.runMs), r.distM, r.heightM, r.slope, 'run_' + r.id + '.csv']).map(csvCell).join(',')));
+            ...RANGES.map((g) => { const x = r.ranges[rangeKey(g)]; return x ? [sec(x.ms), x.m, x.slope, validOf(x, l) ? 1 : 0] : ['', '', '', '']; }),
+            [r.peak, sec(r.runMs), r.distM, r.heightM, r.slope, validOf(r, l) ? 1 : 0, l, 'run_' + r.id + '.csv']).map(csvCell).join(',')));
         try {
             this._mk();
             const f = path.join(this.csvDir, 'runs.csv');
@@ -329,4 +346,4 @@ function gga(s) {
     return { sats: m[2] === '' ? null : +m[2], alt: m[3] === '' ? null : +m[3] };
 }
 
-module.exports = { carKmh, gga, PerfMeter, History, analyse, crossUp, altAt, RANGES, rangeKey, SUM_COLS };
+module.exports = { carKmh, gga, PerfMeter, History, analyse, crossUp, altAt, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

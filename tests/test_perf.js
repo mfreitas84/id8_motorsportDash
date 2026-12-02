@@ -157,6 +157,30 @@ test('history: kept across restarts until cleared, best per range, CSVs with the
     assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'runs')), []);
 });
 
+test('valid run by slope (default -1 %): a steeper downhill is invalid and never a best; no altitude = valid', () => {
+    const { validOf } = require(path.join(APP, 'perf'));
+    assert.ok(validOf({ slope: -1 }, -1) && validOf({ slope: 0.5 }, -1) && !validOf({ slope: -1.1 }, -1));
+    assert.ok(validOf({ slope: null }, -1));                                   // can't be checked: counts
+    assert.ok(validOf({ slope: -0.6 }) && !validOf({ slope: -1.5 }));          // default limit -1
+    const dir = tmp();
+    let lim = -1;
+    const h = new History(dir, quiet, { limit: () => lim });
+    const fast = drive(new PerfMeter(), { a: 10, vmax: 150, t0: 2 }).find((e) => e.type === 'run').run;
+    const slow = drive(new PerfMeter(), { a: 9, vmax: 150, t0: 2 }).find((e) => e.type === 'run').run;
+    slow.id += 'b';
+    fast.slope = -2; fast.ranges['0-100'].slope = -2;                         // downhill
+    slow.slope = 0.3; slow.ranges['0-100'].slope = 0.3;
+    h.add(fast, 'Driver 1'); h.add(slow, 'Driver 2');
+    assert.strictEqual(h.best()['0-100'].driver, 'Driver 2');                  // the quicker one is invalid
+    let csv = fs.readFileSync(path.join(dir, 'runs', 'runs.csv'), 'utf8').trim().split('\n').map((l) => l.split(','));
+    const vi = SUM_COLS.indexOf('valid'), ri = SUM_COLS.indexOf('0-100_valid'), li = SUM_COLS.indexOf('slope_limit_pct');
+    assert.deepStrictEqual([csv[1][vi], csv[1][ri], csv[2][vi], csv[1][li]], ['0', '0', '1', '-1']);
+    lim = -3; h.rewrite();                                                      // a looser limit applies to the whole history
+    assert.strictEqual(h.best()['0-100'].driver, 'Driver 1');
+    csv = fs.readFileSync(path.join(dir, 'runs', 'runs.csv'), 'utf8').trim().split('\n').map((l) => l.split(','));
+    assert.deepStrictEqual([csv[1][vi], csv[1][li]], ['1', '-3']);
+});
+
 test('sources: road speed scale, NMEA GGA altitude / satellites', () => {
     assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 6400 }), 100);
     assert.strictEqual(carKmh({ speedVehicleCentreOfGravity: 65535 }), null);
