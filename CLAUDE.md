@@ -382,6 +382,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   from "module" to "loaded" = the Mega (16U2, cdc_acm) enumerated on that socket and the kernel loaded cdc_acm by itself.
   Owner saw on the card with the Mega in: USB GPS = yes, USB serial = cdc_acm (= /dev/ttyACM0 there). **Confirmed: a
   native-USB u-blox GPS (cdc_acm) works on this unit.** Next: root helper (Store tool) -> 10-25 Hz fixes to Track Dash.
+  **Plan (owner, 2026-12-02): build the GPS on an Arduino Uno R4** (GPS module on its serial pins -> R4 USB, cdc_acm ->
+  /dev/ttyACM0). Owner tested the R4 in the car: accepted (cdc_acm). Any UART GPS module then works (u-blox M8 / M9N /
+  M10, Adafruit Ultimate GPS breakout); the R4 sketch sets the rate (10-25 Hz), baud and messages. Mind 5 V pins vs
+  3.3 V GPS RX.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
