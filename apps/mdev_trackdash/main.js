@@ -334,7 +334,7 @@ mgu.run({
             const lapEvents = [];
             if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
             else if (ll) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));
-            timer.note(gpsHz, gpsSats);
+            timer.note(gpsHz, gpsSats, d.speed);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with

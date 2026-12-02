@@ -519,11 +519,11 @@ function laps(cv, t, v, act) {
     const S = v.session, listW = Math.round(W * 0.6);
     const L = G.panel(cv, t, sp.x0, top, listW, bottom - top, 'Lap session');
     const multi = S.tracks.length > 1;
-    // columns: run, lap, time, diff, driver (and the track when the session has more than one)
-    const cx = { run: L.x + 24, lap: L.x + 104, time: L.x + 330, diff: L.x + 470, driver: L.x + 500, track: L.x + L.w * 0.72 };
+    // columns: run, lap, time, diff, top speed, driver (and the track when the session has more than one)
+    const cx = { run: L.x + 24, lap: L.x + 104, time: L.x + 330, diff: L.x + 470, top: L.x + 600, driver: L.x + 640, track: L.x + L.w * 0.78 };
     const hy = L.y + 74;
     const head = (s, x, align) => cv.text(s, x, hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: align || 'left' });
-    head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('DRIVER', cx.driver);
+    head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('TOP KM/H', cx.top, 'right'); head('DRIVER', cx.driver);
     if (multi) head('TRACK', cx.track);
     const ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - y0) / ROW));
     const list = S.laps;
@@ -544,6 +544,7 @@ function laps(cv, t, v, act) {
         cv.text(lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
         if (l.best) cv.text('BEST', cx.diff, mid, 18, GREEN, { font: 'bold', align: 'right', spacing: 1.5 });
         else cv.text(deltaText(l.diff), cx.diff, mid, 24, l.diff > 0 ? t.dim : GREEN, { font: 'num', align: 'right' });
+        cv.text(typeof l.vmax === 'number' ? String(l.vmax) : '--', cx.top, mid, 24, typeof l.vmax === 'number' ? t.text : t.dim, { font: 'num', align: 'right' });
         cv.text(cut(l.driver || '-', 22, (multi ? cx.track : L.x + L.w - 30) - cx.driver - 16), cx.driver, mid, 22, t.text, { literal: true });
         if (multi) cv.text(cut(l.name, 20, L.x + L.w - 40 - cx.track), cx.track, mid, 20, t.dim, { literal: true });
     });

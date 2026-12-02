@@ -21,7 +21,7 @@ const outDir = path.resolve(process.argv[2] || path.join(root, 'preview', 'laps'
 fs.mkdirSync(outDir, { recursive: true });
 const t = (themes.theme || themes.default.theme)('m_tricolour');
 
-const mk = (run, lap, ms, extra) => Object.assign({ track: 'estoril', name: 'Estoril', run, lap, ms, date: '2026-12-02T10:0' + lap + ':00Z', src: 'usb', approx: false, driver: 'Driver ' + (run > 2 ? 2 : 1) }, extra);
+const mk = (run, lap, ms, extra) => Object.assign({ track: 'estoril', name: 'Estoril', run, lap, ms, vmax: 238 + ((run * 7 + lap * 5) % 9), date: '2026-12-02T10:0' + lap + ':00Z', src: 'usb', approx: false, driver: 'Driver ' + (run > 2 ? 2 : 1) }, extra);
 const raw = [mk(1, 1, 104520), mk(1, 2, 102310), mk(1, 3, 101870), mk(2, 1, 103120), mk(2, 2, 101420), mk(3, 1, 102980, { approx: true, src: 'car' }), mk(3, 2, 101990)];
 const best = Math.min(...raw.filter((l) => !l.approx).map((l) => l.ms));
 const session = {

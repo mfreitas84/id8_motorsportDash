@@ -128,13 +128,15 @@ test('each lap keeps its GPS rate and lowest satellites (CSV gps_hz, gps_sats_mi
     lt.setTrack(TRACK);
     let i = 0;
     const orig = lt.feed.bind(lt);
-    lt.feed = (ts, la, lo, src) => { const e = orig(ts, la, lo, src); lt.note(i % 2 ? 10 : 9, i === 200 ? 6 : 11); i++; return e; };
+    lt.feed = (ts, la, lo, src) => { const e = orig(ts, la, lo, src); lt.note(i % 2 ? 10 : 9, i === 200 ? 6 : 11, i === 150 ? 241.6 : 180); i++; return e; };
     const lap = drive(lt, 1e12, 1.2, 'usb').find((e) => e.type === 'lap');
     assert.ok(Math.abs(lap.gps_hz - 9.5) < 0.11, 'hz ' + lap.gps_hz);
     assert.strictEqual(lap.gps_sats_min, 6);
+    assert.strictEqual(lap.vmax, 242);
     const csv = fs.readFileSync(path.join(dir, 'laps', lt.sessionView().csv), 'utf8').trim().split('\n');
     const head = csv[0].split(','), row = csv[1].split(',');
     assert.strictEqual(row[head.indexOf('gps_sats_min')], '6');
+    assert.strictEqual(row[head.indexOf('top_speed_kmh')], '242');
     assert.ok(/^9\.[45]$/.test(row[head.indexOf('gps_hz')]));
 });
 

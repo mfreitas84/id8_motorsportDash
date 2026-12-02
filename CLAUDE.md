@@ -428,6 +428,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `gps_hz` (mean over the lap) / `gps_sats_min`, gps10 CSV `hz`; position columns (and the Track Analyser format) use
   the USB GPS while it has a fix.
   Dash map box: the GPS in use's fix rate top right, small grey ("10 Hz" / "1 Hz"; was in the title).
+  Laps page: TOP KM/H per lap (the car's road speed, max over the lap; lap CSV `top_speed_kmh`).
   Settings **Splash screen at start** (`splashS`, s: 0 = off, default 4; splash.js reads it at the first frame).
   Not yet on the car: helper install, real laps.
 
