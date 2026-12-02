@@ -427,6 +427,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `gps_src` / `gps_hz` / `gps_sats` (car sats from its own NMEA GGA, gnss_probe, needs Settings "GPS test" on), lap CSV
   `gps_hz` (mean over the lap) / `gps_sats_min`, gps10 CSV `hz`; position columns (and the Track Analyser format) use
   the USB GPS while it has a fix.
+  Settings **Splash screen at start** (`splashS`, s: 0 = off, default 4; splash.js reads it at the first frame).
   Not yet on the car: helper install, real laps.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)

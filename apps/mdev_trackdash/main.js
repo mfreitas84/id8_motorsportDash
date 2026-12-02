@@ -125,7 +125,8 @@ mgu.run({
         vin.start();
         const usb = new UsbBridge(log, { folder: () => vin.folder() });
         const alerts = new Alerts((k) => S.get(k));
-        const splash = new Splash();
+        // Settings "Splash screen" (s, 0 = off; owner, 0.1.39), read at the first frame
+        const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; });
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
         const agent = new Agent(ctx, {
             usb,
@@ -375,7 +376,7 @@ mgu.run({
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
-            if (splash.active(now)) {                      // the logo, 4 s at the app's start (all loaded by then)
+            if (splash.active(now)) {                      // the logo at the app's start (Settings, 4 s default; all loaded by then)
                 holdRect = null;                           // (a touch skips the splash, never holds the map)
                 const sp = draw.span(cv);
                 splash.draw(cv, t, ctx.spec && ctx.spec.version, { x0: sp.x0 - 16, x1: sp.x1 + 16, top: 0, bottom: 520 });

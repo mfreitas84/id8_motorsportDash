@@ -16,12 +16,17 @@ const brand = require('./brand');
 const SHOW_MS = 4000;
 
 class Splash {
+    /** ms: how long (a number, or a function read at the first frame: Settings "Splash screen", s x 1000); 0 = off. */
     constructor(ms) { this.ms = ms === undefined ? SHOW_MS : ms; this.until = null; this.done = false; }
 
-    /** True while the splash shows. Call every frame with now: the first frame after the start starts the 4 s. */
+    /** True while the splash shows. Call every frame with now: the first frame after the start starts the time. */
     active(now) {
         if (this.done) return false;
-        if (this.until === null) this.until = now + this.ms;
+        if (this.until === null) {
+            const ms = Number(typeof this.ms === 'function' ? this.ms() : this.ms);
+            if (!(ms > 0)) { this.done = true; return false; }               // 0 (or unset / bad) = no splash
+            this.until = now + ms;
+        }
         if (now >= this.until) { this.done = true; return false; }
         return true;
     }

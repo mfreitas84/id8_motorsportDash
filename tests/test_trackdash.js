@@ -408,6 +408,22 @@ test('tyres: pressure raw / 10 = bar, temperature raw - 40 = degC (checked on th
 });
 
 // ---- splash (splash.js) -------------------------------------------------------------------------------
+test('splash: Settings time, 0 = off', () => {
+    const { Splash } = require(path.join(APP, 'splash'));
+    let sec = 0;
+    const off = new Splash(() => sec * 1000);
+    assert.strictEqual(off.active(1000), false);
+    assert.strictEqual(off.active(1100), false);                       // stays off (read once)
+    sec = 2;
+    const two = new Splash(() => sec * 1000);
+    assert.strictEqual(two.active(0), true);
+    assert.strictEqual(two.active(1999), true);
+    assert.strictEqual(two.active(2000), false);
+    const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const st = spec.settings.find((x) => x.key === 'splashS');
+    assert.ok(st && st.default === 4 && st.steps.indexOf(0) === 0);
+});
+
 test('splash: 4 s from the first frame of an entry; a tap skips it', () => {
     const { Splash } = require(path.join(APP, 'splash'));
     const sp = new Splash();
