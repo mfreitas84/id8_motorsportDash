@@ -397,7 +397,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   input voltage range (5 V?), UART logic level: ask gnss.store / check the board's schematic before powering.
   **Revised plan (owner, 2026-12-02):** step 1 = the 2016 Freematics ONE+ puck (Gurui H-8123-U8 = u-blox 8, TTL 115200,
   passive BD182 patch; red / black power, two data wires to identify) on the R4 now (sketch 0.1.1 sets u-blox 6/7/8 by
-  legacy CFG-PRT / RATE / MSG; 0.1.2 declares struct KV above the functions, else the Arduino IDE stops with "KV does not name a type"). Step 2 = **UM980 board (gnss.store ELT0220-S, SMA, Unicore UM980: L1/L2/L5, single 1.5 m /
+  legacy CFG-PRT / RATE / MSG; 0.1.2 declares struct KV above the functions, else the Arduino IDE stops with "KV does not name a type"; 0.1.3: LED matrix shows "GPS", blinking while the GPS is silent, full bottom row with a fix). Step 2 = **UM980 board (gnss.store ELT0220-S, SMA, Unicore UM980: L1/L2/L5, single 1.5 m /
   RTK 0.8 cm + 1 ppm with RTCM corrections, up to 50 Hz*, 3.3 V LVTTL UARTs)** + the ANN-MB2 multiband antenna (then
   worth it); skips the MAX-M10S. The sketch needs a Unicore setup path (its own ASCII commands, not UBX) before then;
   RTK (NTRIP corrections over the R4 WiFi) is a later option.

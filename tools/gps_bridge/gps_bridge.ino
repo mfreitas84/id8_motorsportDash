@@ -16,6 +16,8 @@
  *     state: OK (lines arriving) / NOGPS (nothing from the GPS)
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
  *   - built-in LED: on while GPS lines arrive, off when the GPS is silent
+ *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while GPS lines arrive, blinking when the GPS is silent; a full
+ *     bottom line once the GPS has a position fix (GGA fix quality > 0)
  *
  * Wiring (check the GPS board's labels):
  *   GPS VCC -> 5V or 3V3 (as the board says)        GPS GND -> GND
@@ -28,8 +30,9 @@
  */
 
 #include <Arduino.h>
+#include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.2"
+#define BRIDGE_VERSION "0.1.3"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 115200UL      // what the GPS is switched to
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
@@ -50,6 +53,10 @@ static uint8_t rateHz = RATE_HZ;
 static unsigned long lastByteMs = 0, lastStatusMs = 0;
 static unsigned int linesThisSecond = 0, linesLastSecond = 0;
 static char usbLine[48];
+static char gpsLine[100];          // the GPS line being received (to read GGA's fix quality)
+static uint8_t gpsLen = 0;
+static bool hasFix = false;
+static unsigned long fixMs = 0;    // last GGA with a fix
 static uint8_t usbLen = 0;
 
 // ---- UBX frames ------------------------------------------------------------------------------------------
@@ -152,6 +159,38 @@ static void configureGps() {
   setRate(rateHz);
 }
 
+// ---- LED matrix: "GPS" (3 x 5 letters, rows 1-5), fix bar on row 7 -------------------------------------
+static ArduinoLEDMatrix matrix;
+static const char *const LETTERS[5] = {   // G (cols 0-2), P (4-6), S (8-10)
+  ".##.##...##",
+  "#...#.#.#..",
+  "#.#.##...#.",
+  "#.#.#.....#",
+  ".##.#...##.",
+};
+static int lastShown = -1;
+static void showMatrix(bool on, bool fix) {
+  int key = (on ? 1 : 0) | (fix ? 2 : 0);
+  if (key == lastShown) return;          // redraw only on a change
+  lastShown = key;
+  uint8_t f[8][12] = { { 0 } };
+  if (on) for (uint8_t r = 0; r < 5; r++) for (uint8_t c = 0; c < 11; c++) f[r + 1][c] = LETTERS[r][c] == '#';
+  if (fix) for (uint8_t c = 0; c < 12; c++) f[7][c] = 1;
+  matrix.renderBitmap(f, 8, 12);
+}
+
+// a whole GPS line: $..GGA field 6 = fix quality (0 = none)
+static void gpsLineDone() {
+  gpsLine[gpsLen] = 0;
+  if (gpsLen > 6 && gpsLine[0] == '$' && strncmp(gpsLine + 3, "GGA", 3) == 0) {
+    const char *q = gpsLine;
+    for (uint8_t k = 0; k < 6 && q; k++) { q = strchr(q, ','); if (q) q++; }
+    if (q && *q >= '1' && *q <= '9') { hasFix = true; fixMs = millis(); }
+    else hasFix = false;
+  }
+  gpsLen = 0;
+}
+
 // ---- USB commands ---------------------------------------------------------------------------------------
 static void usbCommand(const char *line) {
   // $PMDEV,RATE,<n>   (checksum optional)
@@ -160,6 +199,8 @@ static void usbCommand(const char *line) {
 
 void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
+  matrix.begin();
+  showMatrix(true, false);
   Serial.begin(USB_BAUD);
   configureGps();
   lastStatusMs = millis();
@@ -173,7 +214,8 @@ void loop() {
     int c = Serial1.read();
     Serial.write((uint8_t)c);
     lastByteMs = now;
-    if (c == '\n') linesThisSecond++;
+    if (c == '\n') { linesThisSecond++; gpsLineDone(); }
+    else if (c != '\r' && gpsLen < sizeof(gpsLine) - 1) gpsLine[gpsLen++] = (char)c;
   }
 
   // USB -> commands
@@ -192,5 +234,8 @@ void loop() {
     // GPS silent for 5 s (unplugged, or not found at start): look for it again
     if (!lastByteMs || now - lastByteMs > 5000) { static unsigned long lastScan = 0; if (now - lastScan > 10000) { lastScan = now; configureGps(); } }
   }
-  digitalWrite(LED_BUILTIN, (lastByteMs && now - lastByteMs < 2000) ? HIGH : LOW);
+  bool live = lastByteMs && now - lastByteMs < 2000;
+  digitalWrite(LED_BUILTIN, live ? HIGH : LOW);
+  if (hasFix && now - fixMs > 3000) hasFix = false;                     // no GGA with a fix for 3 s
+  showMatrix(live || (now / 500) % 2 == 0, live && hasFix);             // silent GPS: "GPS" blinks
 }
