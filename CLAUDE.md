@@ -416,7 +416,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   direction = first crossing; a fix right on the gate counts once. **Session** (owner): all laps of all runs (run = one
   visit to a track) in `data/laps.json` until Clear session; track bests kept for good; CSV per session
   `data/laps/laps_<id>.csv` (driver per lap) -> Save USB `<VIN>_logs/Track Dash/laps/`, App Manager kind "Laps".
-  UI: Dash map gets a LAP / PREVIOUS strip (owner: "simple current lap time and previous"); **Laps page** (2nd tab):
+  UI: Dash map gets a LAP / BEST strip (owner: current lap + the best to compare with: the session best on that track,
+  else "BEST EVER" before its first lap; was PREVIOUS); **Laps page** (2nd tab):
   laps newest first, best green "BEST", others +diff, driver (track column when several), right = session / ever best
   per track + Clear session (pressed twice); **lap popup 4 s** after each lap / stage finish (green = session best, blue
   else, "NEW TRACK BEST"; tap closes). Demo: a demo circuit with a start / finish (`demo.track()`), timed in memory.

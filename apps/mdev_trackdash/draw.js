@@ -89,17 +89,18 @@ function drawMap(cv, t, r, m) {
     if (msg[1]) cv.text(msg[1], area.x + area.w / 2, area.y + area.h / 2 + 40, 22, t.dim, { align: 'center' });
 }
 
-/** Dash, under the map: the running lap (big) and the previous one. lap = laps.js view(). */
+/** Dash, under the map: the running lap (big) and the best to compare with (owner, 0.1.39: not the previous one). lap = laps.js view(). */
 const LAP_STRIP_H = 74;
 function lapStrip(cv, t, r, lap) {
     cv.roundRect(r.x, r.y, r.w, r.h, 10, G.withAlpha('#ffffff', 0.06));
     const stage = lap.kind === 'stage', half = r.w * 0.55;
-    const curLabel = stage ? 'RUN' : 'LAP', prevLabel = stage ? 'LAST RUN' : 'PREVIOUS';
+    // best: this session's on this track; before the session's first lap, the track's best ever
+    const curLabel = stage ? 'RUN' : 'LAP', prevLabel = lap.bestEver ? 'BEST EVER' : 'BEST';
     cv.text(curLabel, r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
     if (lap.running) cv.text(lapText(lap.curMs, 1), r.x + 16, r.y + r.h - 10, 44, t.text, { font: 'num' });
     else cv.text(stage && lap.done ? 'Finished' : stage ? 'Cross the start' : 'Cross the line', r.x + 16, r.y + r.h - 16, 26, t.dim, { font: 'bold' });
     cv.text(prevLabel, r.x + half, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
-    cv.text(lap.lastMs !== null ? lapText(lap.lastMs) : '--', r.x + half, r.y + r.h - 10, 44, lap.lastMs !== null ? t.text : t.dim, { font: 'num' });
+    cv.text(lap.bestMs !== null ? lapText(lap.bestMs) : '--', r.x + half, r.y + r.h - 10, 44, lap.bestMs !== null ? GREEN : t.dim, { font: 'num' });
 }
 
 /**

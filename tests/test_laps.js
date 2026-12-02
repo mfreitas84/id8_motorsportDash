@@ -74,6 +74,12 @@ test('circuit: laps timed to a few ms, session best, track best, CSV with the dr
     assert.ok(csv[1].indexOf('Driver 1') > 0 && csv[1].indexOf('Test ring') > 0);
     const view = lt.view(1e12 + 3.1 * LAP_S * 1000);
     assert.ok(view.running && view.lastMs > 0 && !view.approx);
+    assert.strictEqual(view.bestMs, v.tracks[0].sessionBest);                 // the Dash compares with the session best
+    assert.strictEqual(view.bestEver, false);
+    lt.clearSession();
+    const v2 = lt.view(0);
+    assert.strictEqual(v2.bestMs, lt.bestOf('test_ring').ms);                  // no lap this session yet: the best ever
+    assert.strictEqual(v2.bestEver, true);
 });
 
 test('the session survives a restart; Clear session keeps the track best', () => {

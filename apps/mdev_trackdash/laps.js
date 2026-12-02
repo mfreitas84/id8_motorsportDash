@@ -32,7 +32,7 @@
  *   const lt = new LapTimer(dataDir, log, { driver: () => 'Driver 1' });
  *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
  *   lt.feed(ts, lat, lon, 'usb');      // every fix
- *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, ... } or null
+ *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, ... } or null
  *   lt.sessionView()                    // Laps page
  *   lt.clearSession()
  */
@@ -278,7 +278,15 @@ class LapTimer {
             kind: this.kind, running, curMs: running && typeof ts === 'number' ? Math.max(0, ts - this.lapStart) : null,
             lastMs: this.last ? this.last.ms : null, lastApprox: this.last ? this.last.approx : false,
             approx: running && this.lapSrc !== 'usb', done: this.done,
+            // the Dash compares with the best (owner, 0.1.39): this session's on this track, else the track's best ever
+            ...this._bestFor(),
         };
+    }
+
+    _bestFor() {
+        const id = this.track.id, sb = this._sessionBests()[id], ever = this.data.best[id];
+        if (sb) return { bestMs: sb.ms, bestEver: false };
+        return { bestMs: ever ? ever.ms : null, bestEver: !!ever };
     }
 
     /**

@@ -267,7 +267,7 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
 
 **Lap timing and USB GPS** (v0.1.39):
 - Laps are timed on a saved circuit (its start / finish) or stage (start and finish gates). The Dash shows the running
-  lap and the previous one; every finished lap pops up for 4 s (green = session best). The **Laps** page lists every lap
+  lap and the best to compare with (this session's on the track; before its first lap the best ever); every finished lap pops up for 4 s (green = session best). The **Laps** page lists every lap
   of the session (all runs, best highlighted, the others' difference to it, the driver), each track's session best and
   best ever (kept after **Clear session**). The session is a CSV per session in the app's `data/laps/`.
 - **Hands-free:** open the app at the track; it finds the track by GPS (also while another screen is shown), the first
