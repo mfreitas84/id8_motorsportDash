@@ -370,6 +370,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   lockdown, /proc/config.gz, and the vermagic a module built for this kernel must carry (read from one of its modules).
   Report only, no tiles. Order of preference: kernel already has the driver > usbfs helper > Wi-Fi GPS (ESP32 + GNSS on
   the hotspot) > building / insmod-ing our own module (exact kernel build needed; a bad one can crash the unit).
+  **Result (owner's report 2026-12-02):** kernel 4.14.300-apl; cdc_acm, ftdi_sio, pl2303 = modules (there); **cp210x
+  and ch341 MISSING** (so the Adafruit 4279 / CP2102 / CH340 boards get no kernel driver); usbfs present (2 buses);
+  module loading not disabled, sig_enforce / lockdown unreadable, no /proc/config.gz, vermagic "4.14.300-apl SMP preempt
+  mod_unload". The ESP32 test board never enumerated (only the SanDisk stick on 1-1): likely a charge-only cable or
+  port. GPS choice: a u-blox GPS with native USB (cdc_acm -> /dev/ttyACM0) works with the kernel as is; a CP210x one
+  needs a usbfs root helper. Also from that report: SatellitePositioning.basicPearlChain latitude / longitude are
+  milliarcseconds, signed (139480030 / 3 600 000 = the dash's fix); the RawGnss_Internal / [2] instances,
+  PositioningCAN and GPSData DeadReckoning_internal sent nothing.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
