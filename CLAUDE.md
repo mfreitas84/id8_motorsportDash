@@ -378,6 +378,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   needs a usbfs root helper. Also from that report: SatellitePositioning.basicPearlChain latitude / longitude are
   milliarcseconds, signed (139480030 / 3 600 000 = the dash's fix); the RawGnss_Internal / [2] instances,
   PositioningCAN and GPSData DeadReckoning_internal sent nothing.
+  **Arduino Mega test (owner, report 2026-12-02 00:29, saved after swapping the Mega back for the stick):** cdc_acm went
+  from "module" to "loaded" = the Mega (16U2, cdc_acm) enumerated on that socket and the kernel loaded cdc_acm by itself.
+  Not yet seen: /dev/ttyACM0 itself (the Mega was out when the report was made).
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
