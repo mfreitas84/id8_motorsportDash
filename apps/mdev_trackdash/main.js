@@ -358,9 +358,17 @@ mgu.run({
 
         // ---- Settings > Diagnostics: a read-only report to the USB stick (diag.js) -------------------
         let diagMsg = '';
+        const usbProbe = new (require('./usb_probe').UsbProbe)();      // read-only: what USB devices / serial drivers this unit has
+        // GPS test in one tile: how many sources send, the fastest rate (the full list is in the report)
+        const gnssTile = () => {
+            if (!gnssOn()) return 'off';
+            const r = gnss.summary().filter((x) => /\/s new/.test(x[1]));
+            return r.length ? r.length + ' x ' + r[0][1].replace(' new', '').split(',')[0] : 'none yet';
+        };
         const diagText = () => diag.report({ app: ctx.spec && ctx.spec.id, version: ctx.spec && ctx.spec.version,
             sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null,
-            sections: [{ title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() }] });
+            sections: [{ title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() },
+                { title: 'USB devices (usb_probe.js: can a USB GPS work here?)', lines: usbProbe.report() }] });
         const diagRow = () => {
             if (!ctx.settingsRow) return;
             let cardSheet;
@@ -393,12 +401,12 @@ mgu.run({
                 open: () => { diagMsg = ''; return cardSheet({
                     title: 'Diagnostics',
                     heading: 'Read-only report for the developer',
-                    subtitle: 'catalog GPS names, raw car values, versions, USB state; or the whole catalog',
+                    subtitle: 'catalog GPS names, raw car values, versions, USB devices; or the whole catalog',
                     color: '#1c69d4',
                     rows: () => { const u = usb.status(); return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]
-                        .concat(gnssOn() ? gnss.summary() : [['GPS test', 'off in Settings']]); },
-                    note: () => diagMsg || (diag.catalogPath() ? 'Report: <VIN>_logs/Track Dash/diag/. Catalog: <VIN>_logs/someip-interfaces.json. Runs nothing, changes nothing.'
-                        : 'Report: <VIN>_logs/Track Dash/diag/. Signal catalog not readable: update "mdev USB helper" in the Store.'),
+                        .concat(usbProbe.tiles()).concat([['GPS test', gnssTile()]]); },
+                    note: () => diagMsg || (usbProbe.line() + ' ' + (diag.catalogPath() ? 'Report: <VIN>_logs/Track Dash/diag/. Runs nothing, changes nothing.'
+                        : 'Report: <VIN>_logs/Track Dash/diag/. Signal catalog not readable: update "mdev USB helper" in the Store.')),
                     actions: [{ label: 'Save to USB', primary: true, run: toUsb }, { label: 'Catalog to USB', run: catToUsb }, { label: 'To log', run: toLog }],
                 }); },
             });

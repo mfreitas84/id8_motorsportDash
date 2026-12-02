@@ -355,6 +355,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   between them. Polled sources (basicPearlChain, PositioningCAN, DeadReckoning_internal) still unknown: the Diagnostics
   report lists them; the Diagnostics sheet now also says how many sources stayed silent / failed.
 
+- 0.1.37 (2026-12-02): **USB GPS check** in Settings > Diagnostics (`usb_probe.js`; owner looks at an external 10 Hz GPS,
+  e.g. Adafruit 4279 = CP210x USB serial). Read-only, no root: /sys/bus/usb/devices (vid:pid, maker, name, bound
+  driver; hubs skipped), /dev/ttyUSB* / ttyACM* (and whether this app could open one), /sys/bus/usb/drivers and
+  /lib/modules/<kernel>/modules.builtin / modules.dep for cdc_acm, cp210x, ch341, ftdi_sio, pl2303. Card tiles: USB GPS
+  yes / maybe / no / ?, USB serial (driver of what is plugged in), GPS test in ONE tile ("4 x 1.0/s"; the card's tiles
+  are narrow); the sentence in the note line; full list in the report ("USB devices"). Test with any USB serial board
+  (an ESP32 dev board: CP2102 or CH340), no firmware needed. A port found = a root helper (like mdev-usb) will read it
+  (apps cannot open /dev/tty*).
+
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
   apps. Decisions: **Stop = go idle, NEVER a process kill** (an unexpected exit makes CorruptAppsHandler wipe the

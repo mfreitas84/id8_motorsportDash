@@ -926,6 +926,47 @@ later.push(['engine reads: no link (PC) -> state "no link", no throw', async () 
     });
 }
 
+test('USB probe (0.1.37): devices, drivers, serial port from a fake /sys, verdict', () => {
+    const os = require('os'), fs = require('fs'), path = require('path');
+    const { UsbProbe } = require('../apps/mdev_trackdash/usb_probe');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'usbp-'));
+    const mk = (f, v) => { fs.mkdirSync(path.dirname(root + f), { recursive: true }); fs.writeFileSync(root + f, v); };
+    const k = '/lib/modules/' + os.release();
+    mk(k + '/modules.builtin', 'kernel/drivers/usb/class/cdc-acm.ko\n');
+    mk(k + '/modules.dep', 'kernel/drivers/usb/serial/ftdi_sio.ko: kernel/drivers/usb/serial/usbserial.ko\n');
+    fs.mkdirSync(root + '/sys/bus/usb/drivers/usb-storage', { recursive: true });
+    fs.mkdirSync(root + '/sys/bus/usb/devices', { recursive: true });
+    fs.mkdirSync(root + '/dev', { recursive: true });
+    // nothing plugged in yet
+    let p = new UsbProbe(root);
+    let r = p.scan();
+    assert.deepStrictEqual(r.drivers.map((d) => d.state), ['built in', 'missing', 'missing', 'module', 'missing']);
+    assert.strictEqual(p.verdict(r).v, 'maybe');
+    assert.ok(p.rows().some((x) => x[1] === 'none plugged in'));
+    // a GPS on cdc_acm (hub + stick around it)
+    const dev = '/sys/bus/usb/devices';
+    mk(dev + '/usb1/idVendor', '1d6b');
+    mk(dev + '/1-1/bDeviceClass', '09'); mk(dev + '/1-1/idVendor', '05e3');
+    mk(dev + '/1-1.1/idVendor', '1546'); mk(dev + '/1-1.1/idProduct', '01a9'); mk(dev + '/1-1.1/manufacturer', 'u-blox AG'); mk(dev + '/1-1.1/product', 'u-blox GNSS receiver');
+    fs.mkdirSync(root + dev + '/1-1.1:1.0', { recursive: true });
+    fs.mkdirSync(root + '/sys/bus/usb/drivers/cdc_acm', { recursive: true });
+    fs.symlinkSync('../../../../sys/bus/usb/drivers/cdc_acm', root + dev + '/1-1.1:1.0/driver');
+    fs.writeFileSync(root + '/dev/ttyACM0', '');
+    fs.chmodSync(root + '/dev/ttyACM0', 0o600);
+    p = new UsbProbe(root); r = p.scan();
+    assert.strictEqual(r.devices.length, 1, 'hub and root hub not listed');
+    assert.deepStrictEqual(r.devices[0].drivers, ['cdc_acm']);
+    assert.strictEqual(r.drivers[0].state, 'loaded');
+    assert.strictEqual(p.verdict(r).v, 'yes');
+    assert.ok(p.report().some((l) => l.includes('/dev/ttyACM0')));
+    assert.ok(p.rows().some((x) => x[0] === 'USB 1546:01a9' && x[1].includes('cdc_acm')));
+    assert.deepStrictEqual(p.tiles(), [['USB GPS', 'yes'], ['USB serial', 'cdc_acm']]);
+    assert.ok(p.line().includes('u-blox GNSS receiver -> cdc_acm'));
+    // nothing readable (PC / no /sys): no throw, unknown
+    p = new UsbProbe(path.join(root, 'nope')); assert.strictEqual(p.verdict().v, 'unknown');
+    fs.rmSync(root, { recursive: true, force: true });
+});
+
 (async () => {
     for (const [name, fn] of later) { await fn(); passed++; console.log('ok   ' + name); }
     console.log('\n' + passed + ' tests passed');
