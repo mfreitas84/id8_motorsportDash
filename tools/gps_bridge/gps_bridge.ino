@@ -29,7 +29,7 @@
 
 #include <Arduino.h>
 
-#define BRIDGE_VERSION "0.1.4"
+#define BRIDGE_VERSION "0.1.5"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 115200UL      // what the GPS is switched to
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
@@ -77,6 +77,15 @@ static void valset(const KV *kv, uint8_t n) {
   ubxSend(0x06, 0x8A, p, len);
 }
 
+// (re)open the GPS port at a baud. Serial1.end() on a port that was never begun crashes the UNO R4 (Renesas core:
+// bus fault in the interrupt controller, seen on the owner's board with 0.1.4), so end() only after a begin().
+static bool gpsOpen = false;
+static void gpsPort(unsigned long baud) {
+  if (gpsOpen) Serial1.end();
+  Serial1.begin(baud);
+  gpsOpen = true;
+}
+
 // ---- NMEA helpers --------------------------------------------------------------------------------------
 static void sendStatus(unsigned long now) {
   char body[96];
@@ -92,8 +101,7 @@ static void sendStatus(unsigned long now) {
 
 // does the GPS answer at this baud? (a '$' line within 1.5 s)
 static bool hears(unsigned long baud) {
-  Serial1.end();
-  Serial1.begin(baud);
+  gpsPort(baud);
   unsigned long t0 = millis();
   uint8_t good = 0;
   while (millis() - t0 < 1500) {
@@ -135,13 +143,13 @@ static void configureGps() {
   const unsigned long tries[] = { 38400UL, 9600UL, 115200UL, 230400UL };
   gpsBaud = 0;
   for (uint8_t i = 0; i < 4 && !gpsBaud; i++) if (hears(tries[i])) gpsBaud = tries[i];
-  if (!gpsBaud) { Serial1.end(); Serial1.begin(GPS_BAUD); return; }      // none yet: keep listening at 115200
+  if (!gpsBaud) { gpsPort(GPS_BAUD); return; }      // none yet: keep listening at 115200
   if (gpsBaud != GPS_BAUD) {
     KV b[] = { { KEY_UART1_BAUD, GPS_BAUD, 4 } };
     valset(b, 1);
     legacyBaud(GPS_BAUD);
     delay(100);
-    Serial1.end(); Serial1.begin(GPS_BAUD);
+    gpsPort(GPS_BAUD);
     gpsBaud = GPS_BAUD;
   }
   // only the two sentences a position needs: GGA (fix, satellites, height) and RMC (time, speed, course)
