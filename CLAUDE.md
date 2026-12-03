@@ -460,6 +460,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   between whole GPS lines (a GPS stopped mid-line for 200 ms gets the line ended first). Not yet flashed.
   **gps_bridge 0.1.7** (owner): the LED matrix is back as in 0.1.3 ("GPS" steady while GPS lines arrive, blinking when
   silent, full bottom row with a fix); the 0.1.3 upload trouble was the Serial1.end() crash, fixed in 0.1.5.
+  **gps_bridge 0.1.8** (owner: "why search for other speeds when we know which one"): in the car L and TX went dark
+  (owner), = the GPS was silent and the 4-speed search (1.5 s each, blocking, every 10 s) stopped all USB output. Now
+  ONE fixed speed `GPS_BAUD` 115200 (the puck's own; set 38400 for an M9N / M10), no search, no baud change, never
+  blocks (status every second while silent). The setup (rate + GGA / RMC) is re-sent when the GPS speaks after >= 0.5 s
+  of silence, at most every 2 s (a GPS that restarted runs at its factory 1 Hz). Likely root cause of the silence in
+  the car: power from the car's USB socket (owner to measure the R4's 5V pin / try a powered hub).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

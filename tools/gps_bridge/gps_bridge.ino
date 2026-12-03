@@ -5,11 +5,13 @@
  *
  * Checked on the car (2026-12-02): the head unit loads cdc_acm for the R4 and makes /dev/ttyACM0.
  *
- * What it does (u-blox M9 / M10 by CFG-VALSET; older u-blox 6 / 7 / 8 by the legacy CFG-PRT / RATE / MSG; any other
- *   NMEA GPS just passes through at its own rate and baud 9600 / 38400 / 115200 / 230400)
- *   - finds the GPS's baud (38400 = M9N / M10 factory default, else 9600 / 115200 / 230400)
- *   - sets the GPS, in its RAM only (nothing permanent: a power cycle gives the factory setup back, and this sketch
- *     sets it again at every start):  UART1 115200 baud, RATE_HZ position fixes a second, NMEA GGA + RMC only
+ * What it does (u-blox M9 / M10 by CFG-VALSET; older u-blox 6 / 7 / 8 by the legacy CFG-RATE / MSG; any other
+ *   NMEA GPS just passes through at its own rate)
+ *   - talks to the GPS at ONE fixed speed, GPS_BAUD (0.1.8, owner: no more searching; the Freematics puck's own
+ *     speed is 115200). Another GPS: set GPS_BAUD to its factory speed (u-blox M9N / M10: 38400)
+ *   - sets the GPS, in its RAM only (nothing permanent): RATE_HZ position fixes a second, NMEA GGA + RMC only; sent
+ *     at start and again whenever the GPS speaks after a pause (a GPS that restarted, e.g. a power dip, is back at
+ *     its factory 1 Hz with every sentence on). Never blocks: the status line keeps going out while the GPS is silent
  *   - passes every GPS line to USB unchanged
  *   - once a second adds its own status line (a proprietary NMEA sentence with a checksum, ignored by NMEA readers):
  *       $PMDEV,<version>,<state>,<baud>,<rate Hz>,<lines last s>,<ms since last GPS byte>*CS
@@ -32,13 +34,12 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.7"
+#define BRIDGE_VERSION "0.1.8"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
-#define GPS_BAUD 115200UL      // what the GPS is switched to
+#define GPS_BAUD 115200UL      // the GPS's own speed, fixed (Freematics puck: 115200; u-blox M9N / M10 factory: 38400)
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
 
 // u-blox configuration keys (u-blox M9 / M10 interface description, UBX-CFG-VALSET)
-static const uint32_t KEY_UART1_BAUD = 0x40520001UL;  // U4
 static const uint32_t KEY_RATE_MEAS  = 0x30210001UL;  // U2, ms between fixes
 static const uint32_t KEY_GGA = 0x209100bbUL, KEY_RMC = 0x209100acUL;           // U1, per fix
 static const uint32_t KEY_GSV = 0x209100c5UL, KEY_GSA = 0x209100c0UL;
@@ -48,7 +49,7 @@ static const uint32_t KEY_GLL = 0x209100caUL, KEY_VTG = 0x209100b1UL;
 // valset(const KV *, ...)'s prototype needs KV known there ("'KV' does not name a type" otherwise)
 struct KV { uint32_t key; uint32_t value; uint8_t size; };
 
-static unsigned long gpsBaud = 0;
+static unsigned long setupMs = 0;     // when the setup was last sent to the GPS
 static uint8_t rateHz = RATE_HZ;
 static unsigned long lastByteMs = 0, lastStatusMs = 0;
 static bool midLine = false;   // a GPS line is half passed to USB: the status waits for its end (0.1.6)
@@ -99,26 +100,12 @@ static void sendStatus(unsigned long now) {
   char body[96];
   const char *state = (lastByteMs && now - lastByteMs < 2000) ? "OK" : "NOGPS";
   unsigned long age = lastByteMs ? now - lastByteMs : 0;
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu", BRIDGE_VERSION, state, gpsBaud, rateHz, linesLastSecond, age);
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu", BRIDGE_VERSION, state, GPS_BAUD, rateHz, linesLastSecond, age);
   uint8_t cs = 0;
   for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
   char out[110];
   snprintf(out, sizeof(out), "$%s*%02X\r\n", body, cs);
   Serial.print(out);
-}
-
-// does the GPS answer at this baud? (a '$' line within 1.5 s)
-static bool hears(unsigned long baud) {
-  gpsPort(baud);
-  unsigned long t0 = millis();
-  uint8_t good = 0;
-  while (millis() - t0 < 1500) {
-    if (Serial1.available()) {
-      int c = Serial1.read();
-      if (c == '$' || c == 0xB5) { if (++good >= 2) return true; }
-    }
-  }
-  return false;
 }
 
 // ---- older u-blox (6 / 7 / 8, e.g. a 2017 Freematics puck): legacy UBX-CFG messages; M9 / M10 ignore them, and the
@@ -131,13 +118,6 @@ static void legacyMsg(uint8_t nmeaId, uint8_t rate) {
   uint8_t p[3] = { 0xF0, nmeaId, rate };                                       // NMEA class F0, on the current port
   ubxSend(0x06, 0x01, p, 3);                                                   // CFG-MSG
 }
-static void legacyBaud(unsigned long baud) {
-  uint8_t p[20] = { 1, 0, 0, 0,  0xD0, 0x08, 0, 0,                             // UART1, 8N1
-                    (uint8_t)(baud & 0xFF), (uint8_t)((baud >> 8) & 0xFF), (uint8_t)((baud >> 16) & 0xFF), (uint8_t)(baud >> 24),
-                    0x07, 0, 0x03, 0,  0, 0, 0, 0 };                           // in: UBX+NMEA+RTCM, out: UBX+NMEA
-  ubxSend(0x06, 0x00, p, 20);                                                  // CFG-PRT
-}
-
 static void setRate(uint8_t hz) {
   if (hz < 1) hz = 1;
   if (hz > 25) hz = 25;
@@ -147,19 +127,9 @@ static void setRate(uint8_t hz) {
   legacyRate((uint16_t)(1000 / hz));
 }
 
+// rate + sentences, in the GPS's RAM. Only UBX frames out at the fixed speed: nothing waits for an answer
 static void configureGps() {
-  const unsigned long tries[] = { 38400UL, 9600UL, 115200UL, 230400UL };
-  gpsBaud = 0;
-  for (uint8_t i = 0; i < 4 && !gpsBaud; i++) if (hears(tries[i])) gpsBaud = tries[i];
-  if (!gpsBaud) { gpsPort(GPS_BAUD); return; }      // none yet: keep listening at 115200
-  if (gpsBaud != GPS_BAUD) {
-    KV b[] = { { KEY_UART1_BAUD, GPS_BAUD, 4 } };
-    valset(b, 1);
-    legacyBaud(GPS_BAUD);
-    delay(100);
-    gpsPort(GPS_BAUD);
-    gpsBaud = GPS_BAUD;
-  }
+  setupMs = millis();
   // only the two sentences a position needs: GGA (fix, satellites, height) and RMC (time, speed, course)
   KV m[] = { { KEY_GGA, 1, 1 }, { KEY_RMC, 1, 1 }, { KEY_GSV, 0, 1 }, { KEY_GSA, 0, 1 }, { KEY_GLL, 0, 1 }, { KEY_VTG, 0, 1 } };
   valset(m, 6);
@@ -211,6 +181,7 @@ void setup() {
   matrix.begin();
   showMatrix(true, false);
   Serial.begin(USB_BAUD);
+  gpsPort(GPS_BAUD);
   configureGps();
   lastStatusMs = millis();
 }
@@ -221,6 +192,9 @@ void loop() {
   // GPS -> USB, unchanged; count whole lines
   while (Serial1.available()) {
     int c = Serial1.read();
+    // the GPS speaks after a pause of 0.5 s or more (it started, restarted, or still runs at its factory 1 Hz):
+    // send the setup again, at most every 2 s. Between 10 Hz fixes the pause is ~0.1 s.
+    if ((!lastByteMs || now - lastByteMs >= 500) && now - setupMs >= 2000) configureGps();
     Serial.write((uint8_t)c);
     lastByteMs = now;
     midLine = (c != '\n');
@@ -245,8 +219,6 @@ void loop() {
     lastStatusMs = now;
     linesLastSecond = linesThisSecond; linesThisSecond = 0;
     sendStatus(now);
-    // GPS silent for 5 s (unplugged, or not found at start): look for it again
-    if (!lastByteMs || now - lastByteMs > 5000) { static unsigned long lastScan = 0; if (now - lastScan > 10000) { lastScan = now; configureGps(); } }
   }
   bool live = lastByteMs && now - lastByteMs < 2000;
   digitalWrite(LED_BUILTIN, live ? HIGH : LOW);

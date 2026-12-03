@@ -23,7 +23,9 @@ Check on a PC with the Serial Monitor at 115200: one `$PMDEV,...,NOGPS,...` line
 Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear shelf).
 
 ## What the sketch does
-- Finds the GPS's baud (38400 factory default, else 9600 / 115200 / 230400), switches it to 115200.
+- Talks to the GPS at one fixed speed, `GPS_BAUD` (115200 = the Freematics puck's own speed; for a u-blox M9N / M10
+  set it to 38400, their factory speed). No searching (0.1.8), so it never stops sending to USB.
+- Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and NMEA GGA + RMC only. **RAM only**: nothing is stored in the GPS;
   the sketch sets it again at every start.
 - Passes every GPS line to USB unchanged, plus a status line each second:
