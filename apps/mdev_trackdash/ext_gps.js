@@ -20,6 +20,7 @@
  *   g.state(now)  'nohelper' | 'noport' | 'nodata' | 'nofix' | 'ok'
  *   g.last        the newest fix (or null);   g.rate(now)  fixes a second, over the last 2 s
  *   g.stats       { lines, bad, fixes, nofix, bytes }
+ *   g.feeding(now)    a port and bytes in the last 3 s;   g.gpsSilent(now)  the bridge says NOGPS
  */
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +30,8 @@ const READ_MAX = 65536;          // at most this much per poll (the file is empt
 const STATUS_MS = 1000;          // status file read at most once a second
 const HELPER_STALE_S = 10;       // helper status older than this: helper not running
 const FIX_STALE_MS = 1500;       // no fix for this long: state is no longer 'ok'
-const KN = 1.852;                // knots -> km/h
+const KN = 1.852;
+const BAD_KEEP = 5;              // damaged lines kept for the report                // knots -> km/h
 
 /** NMEA checksum: XOR of the characters between '$' and '*'. */
 function checksumOk(line) {
@@ -93,6 +95,8 @@ class ExtGps {
         this.bridge = null;
         this.times = [];                // arrival times of the fixes of the last 2 s
         this.stats = { lines: 0, bad: 0, fixes: 0, nofix: 0, bytes: 0 };
+        this.lastBytes = 0;              // when new bytes last arrived (any, damaged too)
+        this.badSample = [];             // the newest damaged lines (escaped, cut), for the Diagnostics report
     }
 
     _readStatus(now) {
@@ -126,7 +130,9 @@ class ExtGps {
     /** Read what arrived; returns the new fixes, oldest first. */
     poll(now) {
         this._readStatus(now);
-        const text = this.partial + this._readNew();
+        const fresh = this._readNew();
+        if (fresh) this.lastBytes = now;
+        const text = this.partial + fresh;
         const parts = text.split('\n');
         this.partial = parts.pop();
         if (this.partial.length > 512) this.partial = '';                     // no newline for that long: junk
@@ -135,7 +141,14 @@ class ExtGps {
             raw = raw.replace(/\r$/, '');
             if (!raw) continue;
             // a damaged start ("␀GNRMC", "$FNRMC...") fails here; only a line that is whole from its '$' counts
-            if (!checksumOk(raw)) { this.stats.bad++; continue; }
+            if (!checksumOk(raw)) {
+                this.stats.bad++;
+                // positions (ddmm.mmm / dddmm.mmm) masked: the report never holds where the car is
+                const shown = raw.replace(/\b\d{4,5}\.\d+/g, 'POS');
+                this.badSample.push(JSON.stringify(shown.length > 100 ? shown.slice(0, 100) + '...' : shown));
+                if (this.badSample.length > BAD_KEEP) this.badSample.shift();
+                continue;
+            }
             this.stats.lines++; this.lastLine = now;
             const p = parse(raw);
             if (!p) continue;
@@ -192,6 +205,12 @@ class ExtGps {
         return 'nodata';
     }
 
+    /** A port is there and bytes arrive (whole lines or not): something is talking. */
+    feeding(now) { return !!(this.status && this.status.port && this.lastBytes && now - this.lastBytes < 3000); }
+
+    /** The gps_bridge Arduino says (in its newest status line, under 3 s old) that its GPS module sends nothing. */
+    gpsSilent(now) { const b = this.bridge; return !!(b && b.state === 'NOGPS' && now - b.at < 3000); }
+
     /** Short text for a Diagnostics tile / the map title. */
     short(now) {
         const st = this.state(now);
@@ -207,6 +226,7 @@ class ExtGps {
             : 'no status in ' + this.dir + ' (install "mdev USB GPS helper" from the Store)'));
         L.push('bridge: ' + (b ? 'gps_bridge ' + b.version + ' ' + b.state + ', GPS ' + b.baud + ' baud, ' + b.rate + ' Hz set, ' + b.lps + ' lines/s, ' + Math.round((now - b.at) / 1000) + ' s ago' : 'no $PMDEV line (another GPS, or none)'));
         L.push('lines ' + this.stats.lines + ' good, ' + this.stats.bad + ' damaged (checksum), fixes ' + this.stats.fixes + ', no-fix epochs ' + this.stats.nofix + ', rate ' + this.rate(now).toFixed(1) + '/s');
+        if (this.badSample.length) L.push('damaged lines, newest last: ' + this.badSample.join('  '));
         if (this.last) L.push('last fix: q ' + this.last.q + ', ' + this.last.sats + ' satellites, hdop ' + this.last.hdop + ', ' + (this.last.kmh === null ? '-' : this.last.kmh.toFixed(1)) + ' km/h');
         return L;
     }

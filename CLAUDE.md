@@ -450,6 +450,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   wrote "N files copied to /media/<stick>/<VIN>_logs", and the agent / toasts repeated the dst). usb.js (same file in
   every app) now cuts any `<VIN>_logs` in its log lines and in the dst it hands back to `...<last 6>_logs` (`hideVin`,
   test_agent.js). The stick folder keeps the full VIN.
+  **USB GPS flicker** (same logs; owner: Performance detection intermittent): the mdev-gps helper read /dev/ttyACM0 fine,
+  but the R4 bridge said NOGPS (nothing from the GPS module on its pins), ~1880 of ~2180 lines failed the checksum, and
+  the port dropped a few times; Perf locked whenever no good line came for 3 s. Now: `ext_gps.js` (shared) keeps
+  `lastBytes`, `feeding(now)` (port + any bytes in 3 s), `gpsSilent(now)` (bridge status NOGPS, < 3 s old) and the 5
+  newest damaged lines (positions masked as POS) in the Diagnostics report. **Perf 0.1.5**: detected = NMEA or bytes
+  arriving and the bridge not saying NOGPS; once detected it locks only after 10 s without (`LOSE_MS`); new popup reason
+  `nogps` ("The Arduino gets nothing from the GPS module"). **gps_bridge 0.1.6**: the `$PMDEV` status goes out only
+  between whole GPS lines (a GPS stopped mid-line for 200 ms gets the line ended first). Not yet flashed.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

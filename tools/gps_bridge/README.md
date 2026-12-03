@@ -28,6 +28,7 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
   the sketch sets it again at every start.
 - Passes every GPS line to USB unchanged, plus a status line each second:
   `$PMDEV,<version>,<OK|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last GPS byte>*CS`.
+  From 0.1.6 it goes out only between whole GPS lines, never inside one.
 - USB command `$PMDEV,RATE,<1..25>` changes the fix rate.
 - Built-in LED on while GPS lines arrive.
 

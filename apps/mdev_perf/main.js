@@ -44,7 +44,11 @@ const WHY = {
     nohelper: ['The USB GPS helper is not running.', 'Install "mdev USB GPS helper" from the Store, then plug in the GPS.'],
     noport: ['No USB GPS is plugged in.', 'Plug the GPS into a USB socket of the car.'],
     nodata: ['The USB GPS sends nothing.', 'Check its cable, or unplug it and plug it in again.'],
+    nogps: ['The Arduino gets nothing from the GPS module.', 'Check the GPS wiring and power to the Arduino.'],
 };
+// Once detected, a short gap (damaged lines, a USB reconnect, the bridge looking for its GPS) does not lock:
+// only this long without the GPS does (owner's 3 Dec logs: it flickered between detected and not).
+const LOSE_MS = 10000;
 
 mgu.run({
     async start(ctx) {
@@ -65,6 +69,7 @@ mgu.run({
         let page = 0, scroll = 0, maxScroll = 0, pickedId = null, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
+        let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
         const agent = new Agent(ctx, {
             usb, logs: [{ cat: 'runs', label: 'Runs', dir: runsDir, match: /\.csv$/ }],
@@ -133,9 +138,13 @@ mgu.run({
             if (locked && now - lastPoll < LOCKED_POLL_MS) return;
             lastPoll = now;
             const fixes = ext.poll(now);
-            const st = ext.state(now);
+            const silent = ext.gpsSilent(now), st = silent && ext.state(now) !== 'ok' ? 'nogps' : ext.state(now);
             if (st !== gpsState) { dbg.event('USB GPS ' + st); gpsState = st; }
-            const lock = !detected(st);
+            // seen = it sends NMEA, or at least bytes, and the bridge does not say its GPS is silent
+            const seen = !silent && (detected(st) || ext.feeding(now));
+            if (seen) { hadGps = true; lostAt = null; } else if (hadGps && lostAt === null) lostAt = now;
+            const lock = !seen && (!hadGps || now - lostAt >= LOSE_MS);
+            if (lock) hadGps = false;
             if (lock !== locked) {
                 locked = lock;
                 if (lock) { popupClosed = false; kmhNow = null; hzNow = null; satsNow = null; log.info('perf: locked (USB GPS ' + st + ')'); }

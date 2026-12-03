@@ -29,7 +29,7 @@
 
 #include <Arduino.h>
 
-#define BRIDGE_VERSION "0.1.5"
+#define BRIDGE_VERSION "0.1.6"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 115200UL      // what the GPS is switched to
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
@@ -48,6 +48,7 @@ struct KV { uint32_t key; uint32_t value; uint8_t size; };
 static unsigned long gpsBaud = 0;
 static uint8_t rateHz = RATE_HZ;
 static unsigned long lastByteMs = 0, lastStatusMs = 0;
+static bool midLine = false;   // a GPS line is half passed to USB: the status waits for its end (0.1.6)
 static unsigned int linesThisSecond = 0, linesLastSecond = 0;
 static char usbLine[48];
 static uint8_t usbLen = 0;
@@ -181,6 +182,7 @@ void loop() {
     int c = Serial1.read();
     Serial.write((uint8_t)c);
     lastByteMs = now;
+    midLine = (c != '\n');
     if (c == '\n') linesThisSecond++;
   }
 
@@ -193,7 +195,11 @@ void loop() {
     else usbLen = 0;
   }
 
-  if (now - lastStatusMs >= 1000) {
+  // the status line goes out only between whole GPS lines (0.1.6: before, it could land inside one and spoil both).
+  // A GPS that stopped mid-line for 200 ms gets its line ended first.
+  bool waitLine = midLine && now - lastByteMs < 200;
+  if (now - lastStatusMs >= 1000 && !waitLine) {
+    if (midLine) { Serial.print("\r\n"); midLine = false; }
     lastStatusMs = now;
     linesLastSecond = linesThisSecond; linesThisSecond = 0;
     sendStatus(now);
