@@ -138,6 +138,8 @@ class Debug {
     clear() {
         const n = this.usage().files;
         this.queue = [];                 // lines still to write would bring a deleted file back
+        // a write already under way would too: its file is deleted again when it ends (_drain)
+        if (this.writing && this.writingFile) (this.gone || (this.gone = new Set())).add(this.writingFile);
         try { fs.readdirSync(this.dir).filter((f) => f.endsWith('.log')).forEach((f) => { try { fs.unlinkSync(path.join(this.dir, f)); } catch (e) { /* gone */ } }); } catch (e) { /* none */ }
         this.file = null;
         if (this.on) { this._open(); this._write('DEBUG', 'logs deleted (' + n + ' file(s)), new file'); }
@@ -202,8 +204,13 @@ class Debug {
     _drain() {
         if (this.writing || !this.queue || !this.queue.length) return;
         const job = this.queue.shift();
-        this.writing = true;
-        fs.appendFile(job.f, job.s, () => { this.writing = false; this._drain(); });
+        this.writing = true; this.writingFile = job.f;
+        fs.appendFile(job.f, job.s, () => {
+            this.writing = false; this.writingFile = null;
+            // (not when the fresh file has the same name: it started within the same second)
+            if (this.gone && this.gone.delete(job.f) && job.f !== this.file) { try { fs.unlinkSync(job.f); } catch (e) { /* gone */ } }
+            this._drain();
+        });
     }
 
     _writeSync(tag, msg) {

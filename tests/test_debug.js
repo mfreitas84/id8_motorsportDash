@@ -148,6 +148,7 @@ test('Delete debug logs: files gone, Debug keeps logging into a fresh file', asy
     assert.ok(!/ EVENT one/.test(fs.readFileSync(path.join(dir, 'debug', left[0]), 'utf8')), 'old lines gone');
     dbg.apply('normal');
     dbg.clear();
+    await sleep(100);                                       // (a write under way when deleting: its file goes once it ends)
     assert.strictEqual(debugFiles(dir).length, 0, 'Normal: nothing left');
 });
 
