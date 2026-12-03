@@ -282,7 +282,7 @@ mgu.run({
 
         // ---- the 10 Hz sample: values -> position -> track / trail -> log -------------------------
         let lastFixT = 0, d = inputs.v;
-        let gpsHzNow = null, gpsSatsNow = null;                          // the GPS in use: fixes / s, satellites (Dash map corner)
+        let gpsHzNow = null, gpsSatsNow = null, carNoFix = false;                          // the GPS in use: fixes / s, satellites (Dash map corner)
         const carFixTimes = [];                                          // new car GPS fixes over the last 5 s (its rate)
         setInterval(() => {
             if (agent.stopped) return;                                    // App Manager: Stop (idle; nothing polled)
@@ -307,8 +307,12 @@ mgu.run({
             const useExt = !dm && extOn() && ext.state(now) === 'ok';
             if (useExt !== extUsed) { extUsed = useExt; log.info(useExt ? 'gps: USB GPS in use' : 'gps: car GPS in use'); }
             if (useExt) extFixes.forEach((f) => pos.fix(f.lat, f.lon, f.t, f.course));
-            const carFix = d.fixT && d.fixT !== lastFixT;
-            if (carFix) { lastFixT = d.fixT; carFixTimes.push(now); }
+            // the car's position counts only while its own GNSS has a fix (0.1.42, owner): without one GPSPositionCAN
+            // repeats the LAST position every second. Unknown (GPS test off) = taken as before.
+            carNoFix = !dm && gnss.carFix(now) === false;
+            const carFix = d.fixT && d.fixT !== lastFixT && !carNoFix;
+            if (d.fixT) lastFixT = d.fixT;
+            if (carFix) carFixTimes.push(now);
             while (carFixTimes.length && now - carFixTimes[0] > 5000) carFixTimes.shift();
             // the GPS in use: its fix rate (Hz) and satellites, for the logs and each lap (owner, 0.1.39)
             const gpsHz = dm ? 10 : useExt ? ext.rate(now) : carFixTimes.length / 5;
@@ -334,7 +338,7 @@ mgu.run({
             timer.setTrack(lapsAllowed ? track : null);
             const lapEvents = [];
             if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
-            else if (ll) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));
+            else if (ll && !carNoFix) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));   // no fix: timing waits for it
             timer.note(gpsHz, gpsSats, d.speed);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
@@ -347,7 +351,7 @@ mgu.run({
             gnss.run(wanted && !dm && gnssOn());
             stats.feed(d, now);
             if (logger.on) {
-                const fixLL = pos.fixLatLon(), b = brake(d, dm);
+                const fixLL = !useExt && carNoFix ? null : pos.fixLatLon(), b = brake(d, dm);   // no fix: no GPS position logged
                 const row = {
                     t_iso: new Date(now).toISOString(), t_ms: now,
                     lat: ll && ll[0], lon: ll && ll[1], gps_lat: fixLL && fixLL[0], gps_lon: fixLL && fixLL[1],
@@ -400,7 +404,7 @@ mgu.run({
                     tyreBy: S.get('tyreBy'), tyreColdT: S.get('tyreColdT'), tyreHotT: S.get('tyreHotT'), tyreColdP: S.get('tyreColdP'), tyreHotP: S.get('tyreHotP') },
                 tyres: dm ? { p: d.tyreP, t: d.tyreT, target: d.tyreTarget, raw: false } : inputs.tyres(now), act,
                 pos: pos.latLon(), heading: pos.heading(), fixAge: pos.fixAge(now),
-                gpsState: dm || extUsed ? 'ok' : src.gps, track, trail, store: store(), selId, make,
+                gpsState: dm || extUsed ? 'ok' : carNoFix ? 'nofix' : src.gps, gpsNoFix: !dm && !extUsed && carNoFix, track, trail, store: store(), selId, make,
                 mapTitle: track ? track.name : 'Track', gpsHz: gpsHzNow, gpsSats: gpsSatsNow,
                 brakePct: b.pct, brakeNote: b.note,
                 // not calibrated yet: the bars show the raw number instead of a wrong % / angle

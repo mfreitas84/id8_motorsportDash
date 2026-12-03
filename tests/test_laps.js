@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_trackdash');
 const { ExtGps, checksumOk, coord, utcMs, parse } = require(path.join(APP, 'ext_gps'));
 const { LapTimer, crossing, lapText, deltaText } = require(path.join(APP, 'laps'));
-const { nmeaSats } = require(path.join(APP, 'gnss_probe'));
+const { nmeaSats, nmeaFix } = require(path.join(APP, 'gnss_probe'));
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
@@ -192,6 +192,12 @@ test('NMEA: checksum, coordinates, UTC time', () => {
     // the car's own GNSS NMEA (gnss_probe): satellites from GGA
     assert.strictEqual(nmeaSats(gga('101500.00', 40, -20)), 9);
     assert.strictEqual(nmeaSats(rmc('101500.00', 40, -20, '0', '')), null);
+    // 0.1.42: has the car's receiver a fix? (with none, GPSPositionCAN repeats its last position)
+    assert.strictEqual(nmeaFix(gga('101500.00', 40, -20)), true);
+    const garage = '$GPGSV,1,1,0,*65\r\n$GNGGA,003437.67,,,,,0,,,,,,,,*54\r\n$GNRMC,,V,,,,,,,,,,N*4D\r\n';   // owner's car, no fix
+    assert.strictEqual(nmeaFix(garage), false);
+    assert.strictEqual(nmeaFix('$GNRMC,101500.00,A,4000.0,N,02000.0,W,0,0,021226,,,A*00'), true);
+    assert.strictEqual(nmeaFix('$GNVER,SWV*00'), null);
 });
 
 test('ExtGps: helper status, RMC + GGA merged, damaged lines dropped, rate, no coordinates in the report', () => {

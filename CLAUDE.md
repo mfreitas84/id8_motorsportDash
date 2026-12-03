@@ -435,6 +435,17 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.40 (2026-12-02): the Dash map box's top right shows the satellites beside the GPS rate ("10 Hz  12 sat";
   owner). Car GPS satellites come from its NMEA (Settings "GPS test" on); none known = Hz only.
 
+- 0.1.42 (2026-12-03): **car GPS fix check** (owner said yes). Owner's garage logs (3 Dec): the car's receiver had NO_FIX
+  ("EMPFANG_NICHT_AUSREICHEND", empty GGA / RMC V) but GPSData.GPSPositionCAN kept giving its LAST position every second,
+  unchanged, and statusQualityPositionGPSCAN reads 32 with or without a fix (useless). Track Dash took it as a new fix
+  each second (map "1 Hz", Track Analyser 0x400 / 0x401 frames marked fix 3). Now `gnss_probe.nmeaFix()` (GGA quality,
+  else RMC A / V) -> `gnss.carFix(now)` true / false / null (unknown, e.g. GPS test off = as before). With false: no
+  pos.fix (the dot dead-reckons), not counted in the Hz, no GPS position in either log, no car lap timing feed, map
+  corner "no fix" (amber), map text "No GPS fix" when there is no position. Test: test_laps.js (the garage NMEA).
+  The diag reports sent with it were the 2 Dec ones again (0.1.38); none from 0.1.39+ yet (has "USB GPS feed").
+  `menus.js` / `names.js` now shared with Performance (Warnings row only where the app has al* settings; the "who is
+  driving" label takes the bracket of the app's driverName label).
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,
@@ -452,7 +463,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   demo runs never go in the history. No TASU, read only.
 - History `data/perf.json`; CSVs `data/runs/runs.csv` + `run_<id>.csv` -> Save USB `<VIN>_logs/Performance/runs/`,
   App Manager kind "Runs" (Manager 0.1.5: kind chips 40 px / 46 apart; Apps page one row, a column per app).
-- Shared files: agent / usb / debug / vin (test_agent), ext_gps / splash / brand / logo (test_perf).
+- Shared files: agent / usb / debug / vin (test_agent), ext_gps / splash / names / menus / brand / logo (test_perf).
 - 0.1.1 (2026-12-02): **valid / invalid run by slope** (owner): Settings > Runs "Valid run: slope at least" (%, default
   -1, steps -0.5 .. -5). A range (its own slope) or a run (whole slope) steeper downhill than that is INVALID: red, never a
   best; no altitude = slope unknown = counts as valid ("SLOPE NOT CHECKED"). Checked when drawn, so a new limit applies to
@@ -468,6 +479,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.3 (2026-12-02; Track Dash 0.1.41): **splash** as Track Dash (owner): `splash.js` is now the same file in both apps
   (test_perf), `new Splash(ms, name)` with the name under the logo ('TRACK DASH' / 'PERFORMANCE'); same setting
   `splashS` (Splash screen at start, s, 0 = off, default 4; test checks it matches). The no-GPS popup comes after it.
+- 0.1.4 (2026-12-03): **driver names as Track Dash** (owner): Settings > Driver at the top (menus.js + names.js, same files
+  as Track Dash's): who drives (`driverName`, was `driver`) + Driver 1-3 names with the on-screen keyboard (keys off over
+  3 km/h); the name goes with each run. **Tricolour only on the first box** of the Run page (`draw.plain`, as Track Dash).
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

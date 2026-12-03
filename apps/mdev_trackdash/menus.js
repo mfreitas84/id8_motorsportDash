@@ -38,10 +38,14 @@ function titled(kit, sh, title) {
 
 /**
  * Add the rows. ctx: the app's ctx; S: ctx.settings; moving(): true while the car moves (keys off then);
- * kitSheet: the kit's sheet.js (default: the package's ./kit/sheet).
+ * kitSheet: the kit's sheet.js (default: the package's ./kit/sheet). The "who is driving" row says what the name is
+ * for in the words of the app's own "driverName" label: "(shown on the Dash)", "(saved with each run)".
+ * The Warnings row only in an app with warning settings (al...): the same file in Track Dash and Performance.
  * Returns false where the kit draws no Settings sheet (nothing added).
  */
 function install(ctx, S, moving, kitSheet) {
+    const it = S.item && S.item('driverName'), why = it && /\([^)]*\)\s*$/.exec(it.label || '');
+    const who = 'Who is driving' + (why ? ' ' + why[0].trim() : '');
     let kit = kitSheet;                         // (tests / PC previews pass kit/runtime/sheet.js)
     if (!kit) try { kit = require('./kit/sheet'); } catch (e) { return false; }
     if (!kit.listSheet) return false;
@@ -51,7 +55,7 @@ function install(ctx, S, moving, kitSheet) {
         value: () => names.nameOf(S, S.get('driverName')) || 'none shown',
         open: () => {
             names.labels(S);
-            return titled(kit, kit.listSheet(view(S, ['driverName'], { driverName: 'Who is driving (shown on the Dash)' }), 'Driver', {
+            return titled(kit, kit.listSheet(view(S, ['driverName'], { driverName: who }), 'Driver', {
                 extra: () => [1, 2, 3].map((n) => ({
                     label: 'Driver ' + n + ' name',
                     value: () => names.nameOf(S, 'Driver ' + n),
@@ -71,7 +75,8 @@ function install(ctx, S, moving, kitSheet) {
     };
 
     const before = ctx.kitFirstRows;
-    ctx.kitFirstRows = () => (typeof before === 'function' ? before() : []).concat([driverRow, warningsRow]);
+    const rows = warnKeys.length ? [driverRow, warningsRow] : [driverRow];
+    ctx.kitFirstRows = () => (typeof before === 'function' ? before() : []).concat(rows);
     return true;
 }
 

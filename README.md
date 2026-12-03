@@ -6,9 +6,9 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | What | State |
 |---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.41, to verify on the car |
+| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.42, to verify on the car |
 | [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.4, to verify on the car |
-| [`mdev_perf`](apps/mdev_perf) | Performance (USB GPS only): 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.3, to verify on the car |
+| [`mdev_perf`](apps/mdev_perf) | Performance (USB GPS only): 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.4, to verify on the car |
 | [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions, Performance runs too); the USB stick's car folders, delete by car or app | v0.1.5, in use on the car |
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
@@ -208,6 +208,7 @@ unit makes GPS distance match the distance the wheels travelled. The map shows w
 |---|---|
 | *No GPS on this unit* | The GPSData service is missing |
 | *Waiting for GPS* | No record or no fix yet |
+| *No GPS fix* | The car's own GPS reports no fix (roof, tunnel). Its last position keeps coming but is ignored: the dot moves by speed + yaw, the map corner says "no fix", no GPS position is logged and lap timing waits (0.1.42) |
 | *The car's GPS record has no position* | Neither GPS record has latitude / longitude (not the case on the G87 since 0.1.17: `GPSPositionCAN` has them) |
 | *GPS: learning its units* | Drive a few hundred metres |
 
@@ -311,7 +312,7 @@ Acceleration times, the way a GPS performance meter does it (own code).
   own fix times. Without it the app is locked: a popup says what is missing (helper not running / no GPS plugged in /
   GPS sends nothing); after Close (or any button) the pages stay grayed, "Waiting for the USB GPS", and nothing is
   timed. Once the GPS sends, the app unlocks by itself ("waiting for a fix" until it has one).
-  Settings: **Driver**, **Splash screen at start** (s, 0 = off, as Track Dash); group **Runs**: **Valid run: slope at least** (default -1 %), **Rollout 1 ft** (drag strip
+  Settings: **Driver** (who drives + Driver 1-3 names with the on-screen keyboard, as Track Dash), **Splash screen at start** (s, 0 = off, as Track Dash); group **Runs**: **Valid run: slope at least** (default -1 %), **Rollout 1 ft** (drag strip
   start, off by default).
 - **Valid / invalid:** a time driven downhill steeper than the slope limit is **INVALID** (red) and never a best; the
   graph says VALID / INVALID. Without altitude the slope can't be checked and the run counts. `runs.csv` has a valid

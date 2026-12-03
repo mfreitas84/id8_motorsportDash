@@ -26,7 +26,8 @@ const t = (themes.theme || themes.default.theme)('m_tricolour');
 const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Diagnostics', value: 'no USB stick', open: () => null }] : []);
 // the app's top rows (Track Dash: Driver, Warnings, menus.js) through the same hook the car uses
 const fakeCtx = {};
-if (appId === 'mdev_trackdash') require(path.join(root, 'apps', appId, 'menus')).install(fakeCtx, settings, () => false, K('sheet'));
+const hasMenus = fs.existsSync(path.join(root, 'apps', appId, 'menus.js'));     // Track Dash, Performance
+if (hasMenus) require(path.join(root, 'apps', appId, 'menus')).install(fakeCtx, settings, () => false, K('sheet'));
 const first = () => (fakeCtx.kitFirstRows ? fakeCtx.kitFirstRows() : []);
 // the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
 Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
@@ -51,8 +52,8 @@ groups.forEach((g, i) => {
   shot(s, 'settings-' + (3 + 2 * i) + '-' + slug + '.png');
   if (n > 5) { s.focus = n - 1; shot(s, 'settings-' + (4 + 2 * i) + '-' + slug + '-bottom.png'); }
 });
-// Track Dash: the Driver and Warnings menus (menus.js) and the keyboard (names.js)
-if (appId === 'mdev_trackdash') {
+// the Driver menu (menus.js) and the keyboard (names.js); Track Dash also the Warnings menu
+if (hasMenus) {
   const rows = first();
   vals.driver2Name = 'Alex';
   const drv = rows.find((r) => r.label === 'Driver').open();
@@ -61,8 +62,11 @@ if (appId === 'mdev_trackdash') {
   const kb = names.namesSheet({ S: settings, sheet: K('sheet'), moving: () => false, only: 1 });
   'Sam R'.split('').forEach((c) => kb.key(c === ' ' ? 'SPACE' : c.toUpperCase()));
   shot(kb, 'settings-menu-2-keyboard.png');
-  const wr = rows.find((r) => r.label === 'Warnings').open();
-  shot(wr, 'settings-menu-3-warnings.png');
-  wr.focus = 1; wr.choose(); shot(wr, 'settings-menu-4-warning-coolant.png');
+  const w = rows.find((r) => r.label === 'Warnings');
+  if (w) {
+    const wr = w.open();
+    shot(wr, 'settings-menu-3-warnings.png');
+    wr.focus = 1; wr.choose(); shot(wr, 'settings-menu-4-warning-coolant.png');
+  }
 }
 console.log('settings previews in ' + outDir);

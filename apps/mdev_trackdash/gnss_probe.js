@@ -82,6 +82,20 @@ function nmeaLatLon(s) {
     return [lat, lon];
 }
 
+/**
+ * Has the car's receiver a fix? From its NMEA: $..GGA quality (field 6) > 0 = yes, 0 = no; else $..RMC status A / V;
+ * else null (no such line). 0.1.42: with no fix the car's GPSData.GPSPositionCAN keeps giving its LAST position every
+ * second (owner's log, garage: NO_FIX / "reception insufficient", position unchanged, quality field 32 as with a fix).
+ */
+function nmeaFix(s) {
+    const t = String(s || '');
+    const g = /\$..GGA,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,(\d?),/.exec(t);
+    if (g && g[1] !== '') return g[1] !== '0';
+    if (g) return false;                                        // GGA with an empty quality: no fix
+    const r = /\$..RMC,[^,]*,([AV])/.exec(t);
+    return r ? r[1] === 'A' : null;
+}
+
 /** Satellites used, from the NMEA's $..GGA (field 7), else null. */
 function nmeaSats(s) {
     const m = /\$..GGA,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,(\d),(\d+),/.exec(String(s || ''));
@@ -119,7 +133,11 @@ class GnssProbe {
         this.csv = null;          // { fd, file }
         this.stats = { reads: 0, errors: 0 };
         this.carSats = null;      // { n, t }: satellites in the car's own GNSS fix (its NMEA's GGA), for the logs
+        this.carFixed = null;     // { ok, t }: has the car's own GNSS a fix (its NMEA), for the dash's fix check
     }
+
+    /** The car GNSS has a fix: true / false (its NMEA within 3 s), null = not known (Settings "GPS test" off, no NMEA). */
+    carFix(now) { return this.carFixed && now - this.carFixed.t < 3000 ? this.carFixed.ok : null; }
 
     /** The car GNSS's satellites (from its NMEA, within 3 s), else null. */
     sats(now) { return this.carSats && now - this.carSats.t < 3000 ? this.carSats.n : null; }
@@ -145,7 +163,10 @@ class GnssProbe {
 
     _got(key, v, via) {
         const e = this._entry(key), now = Date.now();
-        if (v && typeof v === 'object' && typeof v.nmeaString === 'string') { const n = nmeaSats(v.nmeaString); if (n !== null) this.carSats = { n, t: now }; }
+        if (v && typeof v === 'object' && typeof v.nmeaString === 'string') {
+            const n = nmeaSats(v.nmeaString); if (n !== null) this.carSats = { n, t: now };
+            const f = nmeaFix(v.nmeaString); if (f !== null) this.carFixed = { ok: f, t: now };
+        }
         const j = json(v);
         e.n++; e.via[via] = (e.via[via] || 0) + 1; e.t = now; if (!e.t0) e.t0 = now;
         if (j === e.lastJson) return;
@@ -248,4 +269,4 @@ class GnssProbe {
     stop() { this.run(false); this.stopCsv(); }
 }
 
-module.exports = { nmeaSats, GnssProbe, guess, latLonRaw, nmeaLatLon, WATCH };
+module.exports = { nmeaSats, nmeaFix, GnssProbe, guess, latLonRaw, nmeaLatLon, WATCH };

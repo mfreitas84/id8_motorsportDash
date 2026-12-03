@@ -24,7 +24,9 @@ const brand = require('./brand');
 const { PerfMeter, History, validOf, DEFAULT_SLOPE_LIMIT } = require('./perf');
 const { ExtGps } = require('./ext_gps');
 const { Demo } = require('./demo');
-const { Splash } = require('./splash');            // #UNDER2 logo at the app's start (same file as Track Dash's)
+const { Splash } = require('./splash');
+const names = require('./names');                   // driver names with the on-screen keyboard (as Track Dash)
+const menus = require('./menus');                   // Settings > Driver (top row; same file as Track Dash's)            // #UNDER2 logo at the app's start (same file as Track Dash's)
 const { Debug } = require('./debug');
 const { Agent } = require('./agent');
 const { UsbBridge } = require('./usb');
@@ -70,7 +72,7 @@ mgu.run({
             onResume: () => toast('Resumed'),
         });
 
-        const driver = () => S.get('driver') || '';
+        const driver = () => names.nameOf(S, S.get('driverName')) || '';
 
         const act = {
             closePopup: () => { popupClosed = true; dbg.event('no USB GPS popup closed'); },
@@ -186,6 +188,9 @@ mgu.run({
         dbg.startup({ dataDir: ctx.dataDir, runs: history.runs.length });
         dbg.stats(() => ({ gps: gpsState, locked, hz: hzNow, sats: satsNow, kmh: kmhNow, phase: meter.phase, runs: history.runs.length, ext: ext.stats, stopped: agent.stopped }));
         dbg.settingsRow();
+        // Settings: the "Driver" row at the top (who drives + Driver 1-3 names with the keyboard; keys off while moving)
+        names.labels(S);
+        menus.install(ctx, S, () => typeof kmhNow === 'number' && kmhNow > 3);
         log.info('perf: ready (' + history.runs.length + ' runs in the history)');
     },
 });

@@ -84,7 +84,8 @@ test('switching at runtime: Normal -> Debug -> Off -> Normal', () => {
     const dir = tmp(), ctx = fakeCtx(dir, 'normal'), dbg = new Debug(ctx);
     ctx.settings.set('logging', 'debug');
     assert.strictEqual(dbg.on, true);
-    assert.strictEqual(debugFiles(dir).length, 0);          // (the file appears with its first line)
+    assert.ok(debugFiles(dir).length <= 1);                 // (the file appears with its first line, written in the
+                                                            // background: it may already be there, or not yet)
     ctx.settings.set('logging', 'off');
     assert.strictEqual(dbg.on, false);
     assert.strictEqual(process.env.MGU_FILE_LOG, 'off');

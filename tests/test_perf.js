@@ -197,7 +197,7 @@ test('analyse: nothing timed below 100 km/h from rolling', () => {
 
 test('shared files are the same as in the other apps (GPS feed, logo)', () => {
     const same = (f, other) => assert.strictEqual(fs.readFileSync(path.join(APP, f), 'utf8'), fs.readFileSync(path.join(ROOT, 'apps', other, f), 'utf8'), f + ' differs from ' + other);
-    same('ext_gps.js', 'mdev_trackdash'); same('splash.js', 'mdev_trackdash');
+    same('ext_gps.js', 'mdev_trackdash'); same('splash.js', 'mdev_trackdash'); same('names.js', 'mdev_trackdash'); same('menus.js', 'mdev_trackdash');
     ['brand.js', 'logo.js', 'logo_mini.js'].forEach((f) => { same(f, 'mdev_manager'); same(f, 'mdev_trackdash'); });
     const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     assert.ok(spec.settings.some((x) => x.key === 'logging'));

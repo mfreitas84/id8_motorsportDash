@@ -36,6 +36,17 @@ function gpsLine(hz, sats) {
  *   shown (the run to show: last or picked in History), best (history.best()), hz, sats, demo, note,
  *   limit (the slope limit %, validOf) }
  */
+/**
+ * The kit's panel draws the M tricolour on every box; only each page's first keeps it (as Track Dash, owner):
+ * the others get a plain top line in its place.
+ */
+function plain(cv, t, x, y) {
+    x = Math.round(x); y = Math.round(y);
+    cv.fillRect(x, y, 81, 6, t.bg);
+    cv.fillRect(x, y, 81, 6, G.withAlpha('#b4bccc', 0.07));
+    cv.fillRect(x, y + 2, 82, 1.5, G.withAlpha('#ffffff', 0.9));
+}
+
 function run(cv, t, m) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16, H = bottom - top;
     const lw = 300, mw = 330, gx = sp.x0 + lw + mw + 2 * gap, gw = sp.x1 - gx;
@@ -53,6 +64,7 @@ function run(cv, t, m) {
 
     // middle: the five ranges of the run shown (best of the history underneath)
     const M = G.panel(cv, t, sp.x0 + lw + gap, top, mw, H, m.shown ? 'Run ' + timeOf(m.shown.date) : 'Results');
+    plain(cv, t, sp.x0 + lw + gap, top);
     const rh = (M.h - 56) / RANGES.length;
     RANGES.forEach((r, i) => {
         const k = rangeKey(r), y = M.y + 52 + i * rh, x = m.shown && m.shown.ranges[k];
@@ -69,6 +81,7 @@ function run(cv, t, m) {
 
     // right: speed over time, the run's figures
     const R = G.panel(cv, t, gx, top, gw, H, m.live ? 'Live' : 'Speed / time');
+    plain(cv, t, gx, top);
     const run = m.live ? null : m.shown;
     const figs = run ? [['RUN', secs(run.runMs) + ' s'], ['DISTANCE', (run.distM !== null ? Math.round(run.distM) : '--') + ' m'],
         ['HEIGHT', signed(run.heightM, 1, ' m')], ['SLOPE', signed(run.slope, 1, ' %')], ['PEAK', Math.round(run.peak) + ' km/h']] : [];

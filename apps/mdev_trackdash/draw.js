@@ -16,10 +16,12 @@ const GREEN = '#2ecc40', RED = '#ff3b30';
 const GPS_TEXT = {
     none: ['No GPS on this unit', 'the GPSData service is missing'],
     nodata: ['Waiting for GPS', 'no fix yet'],
+    nofix: ['No GPS fix', "the car's GPS sees no satellites (roof, tunnel)"],
     nofields: ["The car's GPS record has no position", 'heading and speed only: the map needs another source'],
     calibrating: ['GPS: learning its units', 'drive a few hundred metres'],
 };
 const MAX_TRAIL_SEG = 600;
+const AMBER_TXT = '#ffb020';              // the map corner's "no fix" (0.1.42)
 
 /* ---------------- the map ---------------- */
 
@@ -47,7 +49,8 @@ function drawMap(cv, t, r, m) {
     const box = G.panel(cv, t, r.x, r.y, r.w, r.h, m.mapTitle);
     // the GPS's fix rate and satellites, top right (owner, 0.1.39 / 0.1.40): the source in use, USB GPS or the car's
     // (the car's satellites come from its NMEA: Settings "GPS test" on)
-    if (typeof m.gpsHz === 'number') {
+    if (m.gpsNoFix) cv.text('no fix', box.x + box.w - 14, box.y + 30, 20, AMBER_TXT, { align: 'right', literal: true });
+    else if (typeof m.gpsHz === 'number') {
         const hz = m.gpsHz >= 2 ? Math.round(m.gpsHz) : Math.round(m.gpsHz * 10) / 10;
         cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
     }
