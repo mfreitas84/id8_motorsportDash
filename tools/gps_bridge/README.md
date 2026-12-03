@@ -29,11 +29,11 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and NMEA GGA + RMC only. **RAM only**: nothing is stored in the GPS;
   the sketch sets it again at every start.
-- Passes every GPS line to USB unchanged, plus a status line each second:
+- Adds a status line each second:
   `$PMDEV,<version>,<OK|SEARCH|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>*CS` (SEARCH = bytes but no
   correct lines: looking for the GPS speed).
-  From 0.1.6 it goes out only between whole GPS lines, never inside one.
-- LED matrix (R4 WiFi): "GPS" steady while GPS lines arrive, blinking when the GPS is silent; a full bottom row
+  It goes out only between whole GPS lines, never inside one.
+- LED matrix (R4 WiFi): "GPS" steady while correct GPS lines arrive, blinking otherwise; a full bottom row
   once the GPS has a position fix.
 - USB command `$PMDEV,RATE,<1..25>` changes the fix rate.
 - Built-in LED on while GPS lines arrive.
