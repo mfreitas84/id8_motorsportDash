@@ -44,7 +44,7 @@ const WHY = {
     nohelper: ['The USB GPS helper is not running.', 'Install "mdev USB GPS helper" from the Store, then plug in the GPS.'],
     noport: ['No USB GPS is plugged in.', 'Plug the GPS into a USB socket of the car.'],
     nodata: ['The USB GPS sends nothing.', 'Check its cable, or unplug it and plug it in again.'],
-    nogps: ['The Arduino gets nothing from the GPS module.', 'Check the GPS wiring and power to the Arduino.'],
+    nogps: ['The Arduino gets no usable data from the GPS module.', 'Check the GPS wiring and power; it looks for the GPS by itself.'],
 };
 // Once detected, a short gap (damaged lines, a USB reconnect, the bridge looking for its GPS) does not lock:
 // only this long without the GPS does (owner's 3 Dec logs: it flickered between detected and not).

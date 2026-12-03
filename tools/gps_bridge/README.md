@@ -23,13 +23,15 @@ Check on a PC with the Serial Monitor at 115200: one `$PMDEV,...,NOGPS,...` line
 Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear shelf).
 
 ## What the sketch does
-- Talks to the GPS at one fixed speed, `GPS_BAUD` (115200 = the Freematics puck's own speed; for a u-blox M9N / M10
-  set it to 38400, their factory speed). No searching (0.1.8), so it never stops sending to USB.
+- Listens at 115200; while no correct NMEA line arrives for 3 s it tries 9600, 38400, 230400, 57600 and 4800 in turn
+  (1.2 s each, without stopping), then switches the GPS to 115200 (0.1.9: the puck powers up at its own speed).
+- Passes only whole NMEA lines with a correct checksum to USB.
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and NMEA GGA + RMC only. **RAM only**: nothing is stored in the GPS;
   the sketch sets it again at every start.
 - Passes every GPS line to USB unchanged, plus a status line each second:
-  `$PMDEV,<version>,<OK|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last GPS byte>*CS`.
+  `$PMDEV,<version>,<OK|SEARCH|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>*CS` (SEARCH = bytes but no
+  correct lines: looking for the GPS speed).
   From 0.1.6 it goes out only between whole GPS lines, never inside one.
 - LED matrix (R4 WiFi): "GPS" steady while GPS lines arrive, blinking when the GPS is silent; a full bottom row
   once the GPS has a position fix.

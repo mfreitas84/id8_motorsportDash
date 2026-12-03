@@ -20,7 +20,7 @@
  *   g.state(now)  'nohelper' | 'noport' | 'nodata' | 'nofix' | 'ok'
  *   g.last        the newest fix (or null);   g.rate(now)  fixes a second, over the last 2 s
  *   g.stats       { lines, bad, fixes, nofix, bytes }
- *   g.feeding(now)    a port and bytes in the last 3 s;   g.gpsSilent(now)  the bridge says NOGPS
+ *   g.feeding(now)    a port and bytes in the last 3 s;   g.gpsSilent(now)  the bridge says NOGPS / SEARCH
  */
 const fs = require('fs');
 const path = require('path');
@@ -208,8 +208,9 @@ class ExtGps {
     /** A port is there and bytes arrive (whole lines or not): something is talking. */
     feeding(now) { return !!(this.status && this.status.port && this.lastBytes && now - this.lastBytes < 3000); }
 
-    /** The gps_bridge Arduino says (in its newest status line, under 3 s old) that its GPS module sends nothing. */
-    gpsSilent(now) { const b = this.bridge; return !!(b && b.state === 'NOGPS' && now - b.at < 3000); }
+    /** The gps_bridge Arduino says (in its newest status line, under 3 s old) that it gets no usable lines from its
+     *  GPS module: NOGPS (nothing) or SEARCH (bytes at the wrong speed; bridge 0.1.9 looks for the right one). */
+    gpsSilent(now) { const b = this.bridge; return !!(b && b.state !== 'OK' && now - b.at < 3000); }
 
     /** Short text for a Diagnostics tile / the map title. */
     short(now) {

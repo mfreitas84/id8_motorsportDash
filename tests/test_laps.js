@@ -234,6 +234,9 @@ test('ExtGps: helper status, RMC + GGA merged, damaged lines dropped, rate, no c
     g.poll(now + 150);
     assert.ok(/POS/.test(g.report(now + 150).join('\n')) && !/4000\./.test(g.report(now + 150).join('\n')), 'a damaged line keeps no position');
     assert.ok(g.gpsSilent(now + 150) && !g.gpsSilent(now + 4000), 'the bridge says its GPS is silent');
+    fs.appendFileSync(f, cs('PMDEV,0.1.9,SEARCH,9600,10,0,0') + '\r\n');
+    g.poll(now + 200);
+    assert.ok(g.gpsSilent(now + 200), 'bridge 0.1.9 looking for the GPS speed = no usable GPS');
     fs.writeFileSync(f, '');                                                     // the helper emptied it
     assert.deepStrictEqual(g.poll(now + 200), []);
     fs.appendFileSync(f, rmc('101501.00', 40, -20, '1.0', '45.0') + '\n' + gga('101501.00', 40, -20) + '\n');

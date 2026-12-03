@@ -470,6 +470,17 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   R4 brownout / reset. The car's battery was low (car parked, engine off: its energy management may cut USB power);
   owner charges it and re-tests. GPS stays on the R4's 3.3V pin (the puck's 5 V tolerance is unknown: don't move it to
   5V until its markings say so).
+  **0.1.8 was wrong about the puck's speed.** Owner's logs (3 Dec 17:13-17:17, Track Dash 0.1.43, battery charged, matrix
+  steady): bridge "0.1.8 OK, 0 lines/s", 0 fixes, the damaged lines were 0x00 / 0xF8 / 0xFE / 0xE0 / 0xC0 bytes = a GPS
+  at a LOWER speed read at 115200. The puck powers up at its own speed (likely 9600); 0.1.5's search had switched it to
+  115200 and the PC kept it powered, so it looked like 115200. Also the port was gone 17:14:01-17:15:21 (first REC LOG:
+  unplugged or a reset), present for the second.
+  **gps_bridge 0.1.9:** reads whole lines and passes only checksum-correct NMEA to USB (garbage, half lines and UBX
+  answers stay out; the status goes between lines); no good line for 3 s = tries 115200, 9600, 38400, 230400, 57600,
+  4800, 1.2 s each, never blocking; found at another speed = switched to 115200 (VALSET + CFG-PRT) and set up. Status
+  state OK / SEARCH (bytes, no good lines) / NOGPS; baud field = the port's speed now; LED / matrix follow GOOD lines.
+  Track Dash 0.1.44 / Perf 0.1.6: `ext_gps.gpsSilent` = bridge state not OK (SEARCH too); Perf's nogps text "no usable
+  data". Simulated on a PC (GPS at 9600: found in ~1.3 s, 20 good lines/s after); not yet on the R4.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

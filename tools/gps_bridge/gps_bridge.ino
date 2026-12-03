@@ -5,21 +5,25 @@
  *
  * Checked on the car (2026-12-02): the head unit loads cdc_acm for the R4 and makes /dev/ttyACM0.
  *
- * What it does (u-blox M9 / M10 by CFG-VALSET; older u-blox 6 / 7 / 8 by the legacy CFG-RATE / MSG; any other
+ * What it does (u-blox M9 / M10 by CFG-VALSET; older u-blox 6 / 7 / 8 by the legacy CFG-PRT / RATE / MSG; any other
  *   NMEA GPS just passes through at its own rate)
- *   - talks to the GPS at ONE fixed speed, GPS_BAUD (0.1.8, owner: no more searching; the Freematics puck's own
- *     speed is 115200). Another GPS: set GPS_BAUD to its factory speed (u-blox M9N / M10: 38400)
+ *   - listens at GPS_BAUD (115200). While no whole, checksum-correct NMEA line arrives for 3 s it tries the other
+ *     speeds in turn, 1.2 s each, WITHOUT stopping (0.1.9: the owner's car logs with 0.1.8 showed the puck back at
+ *     its power-on speed after a power dip, read as garbage at 115200). Found at another speed: the GPS is switched to
+ *     GPS_BAUD and the port follows.
  *   - sets the GPS, in its RAM only (nothing permanent): RATE_HZ position fixes a second, NMEA GGA + RMC only; sent
- *     at start and again whenever the GPS speaks after a pause (a GPS that restarted, e.g. a power dip, is back at
- *     its factory 1 Hz with every sentence on). Never blocks: the status line keeps going out while the GPS is silent
- *   - passes every GPS line to USB unchanged
+ *     when it is found and again whenever its lines come back after a pause (a GPS that restarted runs at its
+ *     factory 1 Hz with every sentence on)
+ *   - passes only WHOLE lines with a correct checksum to USB (garbage, half lines and the GPS's binary UBX answers
+ *     stay out); its own status line goes between them
  *   - once a second adds its own status line (a proprietary NMEA sentence with a checksum, ignored by NMEA readers):
- *       $PMDEV,<version>,<state>,<baud>,<rate Hz>,<lines last s>,<ms since last GPS byte>*CS
- *     state: OK (lines arriving) / NOGPS (nothing from the GPS)
+ *       $PMDEV,<version>,<state>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>*CS
+ *     state: OK (good lines arriving) / SEARCH (bytes, but no good lines: looking for the GPS's speed) /
+ *            NOGPS (nothing at all from the GPS)
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
- *   - built-in LED: on while GPS lines arrive, off when the GPS is silent
- *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while GPS lines arrive, blinking when the GPS is silent; a full
- *     bottom line once the GPS has a position fix (GGA fix quality > 0)
+ *   - built-in LED: on while good GPS lines arrive
+ *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while good lines arrive, blinking otherwise; a full bottom line once
+ *     the GPS has a position fix (GGA fix quality > 0)
  *
  * Wiring (check the GPS board's labels):
  *   GPS VCC -> 5V or 3V3 (as the board says)        GPS GND -> GND
@@ -34,12 +38,19 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.8"
+#define BRIDGE_VERSION "0.1.9"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
-#define GPS_BAUD 115200UL      // the GPS's own speed, fixed (Freematics puck: 115200; u-blox M9N / M10 factory: 38400)
+#define GPS_BAUD 115200UL      // the speed the GPS is run at (it is switched to it once found at another)
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
+#define LOST_MS 3000           // no good line for this long: look for the GPS's speed
+#define TRY_MS 1200            // time given to each speed while looking
+
+// the speeds tried, GPS_BAUD first (9600 = most u-blox 6 / 7 / 8 at power-on; 38400 = M9N / M10)
+static const unsigned long BAUDS[] = { GPS_BAUD, 9600UL, 38400UL, 230400UL, 57600UL, 4800UL };
+static const uint8_t NBAUDS = sizeof(BAUDS) / sizeof(BAUDS[0]);
 
 // u-blox configuration keys (u-blox M9 / M10 interface description, UBX-CFG-VALSET)
+static const uint32_t KEY_UART1_BAUD = 0x40520001UL;  // U4
 static const uint32_t KEY_RATE_MEAS  = 0x30210001UL;  // U2, ms between fixes
 static const uint32_t KEY_GGA = 0x209100bbUL, KEY_RMC = 0x209100acUL;           // U1, per fix
 static const uint32_t KEY_GSV = 0x209100c5UL, KEY_GSA = 0x209100c0UL;
@@ -49,17 +60,20 @@ static const uint32_t KEY_GLL = 0x209100caUL, KEY_VTG = 0x209100b1UL;
 // valset(const KV *, ...)'s prototype needs KV known there ("'KV' does not name a type" otherwise)
 struct KV { uint32_t key; uint32_t value; uint8_t size; };
 
-static unsigned long setupMs = 0;     // when the setup was last sent to the GPS
+static unsigned long portBaud = 0;     // the speed Serial1 listens at now
+static uint8_t tryIdx = 0;             // while looking: which of BAUDS
+static unsigned long tryMs = 0;        // ... since when
+static unsigned long setupMs = 0;      // when the setup was last sent to the GPS
 static uint8_t rateHz = RATE_HZ;
-static unsigned long lastByteMs = 0, lastStatusMs = 0;
-static bool midLine = false;   // a GPS line is half passed to USB: the status waits for its end (0.1.6)
+static unsigned long lastByteMs = 0, lastGoodMs = 0, lastStatusMs = 0;
 static unsigned int linesThisSecond = 0, linesLastSecond = 0;
 static char usbLine[48];
-static char gpsLine[100];          // the GPS line being received (to read GGA's fix quality)
-static uint8_t gpsLen = 0;
-static bool hasFix = false;
-static unsigned long fixMs = 0;    // last GGA with a fix
 static uint8_t usbLen = 0;
+static char gpsLine[128];              // the GPS line being received (NMEA lines are at most 82 characters)
+static uint8_t gpsLen = 0;
+static bool gpsOverflow = false;
+static bool hasFix = false;
+static unsigned long fixMs = 0;        // last GGA with a fix
 
 // ---- UBX frames ------------------------------------------------------------------------------------------
 static void ubxSend(uint8_t cls, uint8_t id, const uint8_t *payload, uint16_t len) {
@@ -86,29 +100,18 @@ static void valset(const KV *kv, uint8_t n) {
   ubxSend(0x06, 0x8A, p, len);
 }
 
-// (re)open the GPS port at a baud. Serial1.end() on a port that was never begun crashes the UNO R4 (Renesas core:
+// (re)open the GPS port at a speed. Serial1.end() on a port that was never begun crashes the UNO R4 (Renesas core:
 // bus fault in the interrupt controller, seen on the owner's board with 0.1.4), so end() only after a begin().
 static bool gpsOpen = false;
 static void gpsPort(unsigned long baud) {
   if (gpsOpen) Serial1.end();
   Serial1.begin(baud);
   gpsOpen = true;
+  portBaud = baud;
+  gpsLen = 0; gpsOverflow = false;
 }
 
-// ---- NMEA helpers --------------------------------------------------------------------------------------
-static void sendStatus(unsigned long now) {
-  char body[96];
-  const char *state = (lastByteMs && now - lastByteMs < 2000) ? "OK" : "NOGPS";
-  unsigned long age = lastByteMs ? now - lastByteMs : 0;
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu", BRIDGE_VERSION, state, GPS_BAUD, rateHz, linesLastSecond, age);
-  uint8_t cs = 0;
-  for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
-  char out[110];
-  snprintf(out, sizeof(out), "$%s*%02X\r\n", body, cs);
-  Serial.print(out);
-}
-
-// ---- older u-blox (6 / 7 / 8, e.g. a 2017 Freematics puck): legacy UBX-CFG messages; M9 / M10 ignore them, and the
+// ---- older u-blox (6 / 7 / 8, e.g. the Freematics puck): legacy UBX-CFG messages; M9 / M10 ignore them, and the
 //      older ones ignore VALSET, so both are sent
 static void legacyRate(uint16_t ms) {
   uint8_t p[6] = { (uint8_t)(ms & 0xFF), (uint8_t)(ms >> 8), 1, 0, 1, 0 };   // measRate, navRate 1, timeRef UTC
@@ -118,6 +121,13 @@ static void legacyMsg(uint8_t nmeaId, uint8_t rate) {
   uint8_t p[3] = { 0xF0, nmeaId, rate };                                       // NMEA class F0, on the current port
   ubxSend(0x06, 0x01, p, 3);                                                   // CFG-MSG
 }
+static void legacyBaud(unsigned long baud) {
+  uint8_t p[20] = { 1, 0, 0, 0,  0xD0, 0x08, 0, 0,                             // UART1, 8N1
+                    (uint8_t)(baud & 0xFF), (uint8_t)((baud >> 8) & 0xFF), (uint8_t)((baud >> 16) & 0xFF), (uint8_t)(baud >> 24),
+                    0x07, 0, 0x03, 0,  0, 0, 0, 0 };                           // in: UBX+NMEA+RTCM, out: UBX+NMEA
+  ubxSend(0x06, 0x00, p, 20);                                                  // CFG-PRT
+}
+
 static void setRate(uint8_t hz) {
   if (hz < 1) hz = 1;
   if (hz > 25) hz = 25;
@@ -127,7 +137,7 @@ static void setRate(uint8_t hz) {
   legacyRate((uint16_t)(1000 / hz));
 }
 
-// rate + sentences, in the GPS's RAM. Only UBX frames out at the fixed speed: nothing waits for an answer
+// rate + sentences, in the GPS's RAM (UBX frames only; nothing waits for an answer)
 static void configureGps() {
   setupMs = millis();
   // only the two sentences a position needs: GGA (fix, satellites, height) and RMC (time, speed, course)
@@ -136,6 +146,69 @@ static void configureGps() {
   legacyMsg(0x00, 1); legacyMsg(0x04, 1);                                     // GGA, RMC on
   legacyMsg(0x01, 0); legacyMsg(0x02, 0); legacyMsg(0x03, 0); legacyMsg(0x05, 0);   // GLL, GSA, GSV, VTG off
   setRate(rateHz);
+}
+
+// the GPS answers at a speed that is not GPS_BAUD: switch it (both ways of saying it), then follow it
+static void switchToGpsBaud() {
+  KV b[] = { { KEY_UART1_BAUD, GPS_BAUD, 4 } };
+  valset(b, 1);
+  legacyBaud(GPS_BAUD);
+  delay(100);                       // the GPS changes speed after its answer has gone out
+  gpsPort(GPS_BAUD);
+}
+
+// ---- NMEA ------------------------------------------------------------------------------------------------
+static int hexVal(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  return -1;
+}
+// "$....*HH": whole, and its checksum right (XOR of everything between '$' and '*')
+static bool nmeaOk(const char *s, uint8_t n) {
+  if (n < 6 || s[0] != '$') return false;
+  uint8_t cs = 0;
+  for (uint8_t i = 1; i < n; i++) {
+    if (s[i] == '*') {
+      if (i + 3 != n) return false;                // exactly two hex digits after '*', then the line ends
+      int h = hexVal(s[i + 1]), l = hexVal(s[i + 2]);
+      return h >= 0 && l >= 0 && (uint8_t)(h * 16 + l) == cs;
+    }
+    if ((uint8_t)s[i] < 0x20 || (uint8_t)s[i] > 0x7E) return false;
+    cs ^= (uint8_t)s[i];
+  }
+  return false;
+}
+
+static void sendLine(const char *s) { Serial.print(s); Serial.print("\r\n"); }
+
+static void sendStatus(unsigned long now) {
+  char body[96];
+  const char *state = (lastGoodMs && now - lastGoodMs < 2000) ? "OK" : (lastByteMs && now - lastByteMs < 2000) ? "SEARCH" : "NOGPS";
+  unsigned long age = lastGoodMs ? now - lastGoodMs : 0;
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age);
+  uint8_t cs = 0;
+  for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
+  char out[110];
+  snprintf(out, sizeof(out), "$%s*%02X", body, cs);
+  sendLine(out);
+}
+
+// a good GPS line: passed to USB; GGA field 6 = fix quality (0 = none)
+static void goodLine(unsigned long now) {
+  bool afterPause = !lastGoodMs || now - lastGoodMs >= 500;   // between 10 Hz fixes the pause is ~0.1 s
+  lastGoodMs = now;
+  linesThisSecond++;
+  sendLine(gpsLine);
+  if (strncmp(gpsLine + 3, "GGA", 3) == 0) {
+    const char *q = gpsLine;
+    for (uint8_t k = 0; k < 6 && q; k++) { q = strchr(q, ','); if (q) q++; }
+    if (q && *q >= '1' && *q <= '9') { hasFix = true; fixMs = now; }
+    else hasFix = false;
+  }
+  if (portBaud != GPS_BAUD) { switchToGpsBaud(); configureGps(); return; }   // found at another speed
+  // lines back after a pause (start, restart, or still the factory 1 Hz): the setup again, at most every 2 s
+  if (afterPause && now - setupMs >= 2000) configureGps();
 }
 
 // ---- LED matrix: "GPS" (3 x 5 letters, rows 1-5), fix bar on row 7 -------------------------------------
@@ -158,18 +231,6 @@ static void showMatrix(bool on, bool fix) {
   matrix.renderBitmap(f, 8, 12);
 }
 
-// a whole GPS line: $..GGA field 6 = fix quality (0 = none)
-static void gpsLineDone() {
-  gpsLine[gpsLen] = 0;
-  if (gpsLen > 6 && gpsLine[0] == '$' && strncmp(gpsLine + 3, "GGA", 3) == 0) {
-    const char *q = gpsLine;
-    for (uint8_t k = 0; k < 6 && q; k++) { q = strchr(q, ','); if (q) q++; }
-    if (q && *q >= '1' && *q <= '9') { hasFix = true; fixMs = millis(); }
-    else hasFix = false;
-  }
-  gpsLen = 0;
-}
-
 // ---- USB commands ---------------------------------------------------------------------------------------
 static void usbCommand(const char *line) {
   // $PMDEV,RATE,<n>   (checksum optional)
@@ -182,6 +243,7 @@ void setup() {
   showMatrix(true, false);
   Serial.begin(USB_BAUD);
   gpsPort(GPS_BAUD);
+  tryIdx = 0; tryMs = millis();
   configureGps();
   lastStatusMs = millis();
 }
@@ -189,17 +251,16 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
-  // GPS -> USB, unchanged; count whole lines
+  // GPS -> whole lines; only good ones go on to USB
   while (Serial1.available()) {
     int c = Serial1.read();
-    // the GPS speaks after a pause of 0.5 s or more (it started, restarted, or still runs at its factory 1 Hz):
-    // send the setup again, at most every 2 s. Between 10 Hz fixes the pause is ~0.1 s.
-    if ((!lastByteMs || now - lastByteMs >= 500) && now - setupMs >= 2000) configureGps();
-    Serial.write((uint8_t)c);
     lastByteMs = now;
-    midLine = (c != '\n');
-    if (c == '\n') { linesThisSecond++; gpsLineDone(); }
-    else if (c != '\r' && gpsLen < sizeof(gpsLine) - 1) gpsLine[gpsLen++] = (char)c;
+    if (c == '$') { gpsLen = 0; gpsOverflow = false; }                       // a line starts (drops any junk before it)
+    if (c == '\n' || c == '\r') {
+      if (gpsLen && !gpsOverflow) { gpsLine[gpsLen] = 0; if (nmeaOk(gpsLine, gpsLen)) goodLine(now); }
+      gpsLen = 0; gpsOverflow = false;
+    } else if (gpsLen < sizeof(gpsLine) - 1) gpsLine[gpsLen++] = (char)c;
+    else gpsOverflow = true;
   }
 
   // USB -> commands
@@ -211,17 +272,23 @@ void loop() {
     else usbLen = 0;
   }
 
-  // the status line goes out only between whole GPS lines (0.1.6: before, it could land inside one and spoil both).
-  // A GPS that stopped mid-line for 200 ms gets its line ended first.
-  bool waitLine = midLine && now - lastByteMs < 200;
-  if (now - lastStatusMs >= 1000 && !waitLine) {
-    if (midLine) { Serial.print("\r\n"); midLine = false; }
+  // no good line for LOST_MS: the next speed, TRY_MS each (never blocks: the status keeps going out)
+  bool lost = !lastGoodMs || now - lastGoodMs > LOST_MS;
+  if (lost && now - tryMs >= TRY_MS) {
+    tryIdx = (tryIdx + 1) % NBAUDS;
+    tryMs = now;
+    gpsPort(BAUDS[tryIdx]);
+  }
+  if (!lost) { tryIdx = 0; tryMs = now; }
+
+  // the status line, once a second (whole lines only go out, so it never lands inside one)
+  if (now - lastStatusMs >= 1000) {
     lastStatusMs = now;
     linesLastSecond = linesThisSecond; linesThisSecond = 0;
     sendStatus(now);
   }
-  bool live = lastByteMs && now - lastByteMs < 2000;
+  bool live = lastGoodMs && now - lastGoodMs < 2000;
   digitalWrite(LED_BUILTIN, live ? HIGH : LOW);
   if (hasFix && now - fixMs > 3000) hasFix = false;                     // no GGA with a fix for 3 s
-  showMatrix(live || (now / 500) % 2 == 0, live && hasFix);             // silent GPS: "GPS" blinks
+  showMatrix(live || (now / 500) % 2 == 0, live && hasFix);             // no good lines: "GPS" blinks
 }
