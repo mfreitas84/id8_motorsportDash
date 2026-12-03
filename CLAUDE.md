@@ -446,6 +446,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `menus.js` / `names.js` now shared with Performance (Warnings row only where the app has al* settings; the "who is
   driving" label takes the bracket of the app's driverName label).
 
+- 0.1.43 (2026-12-03; Perf 0.1.5, Manager 0.1.6, Flap 0.1.5): **the VIN was in the app logs** (owner's 3 Dec logs: usb.js
+  wrote "N files copied to /media/<stick>/<VIN>_logs", and the agent / toasts repeated the dst). usb.js (same file in
+  every app) now cuts any `<VIN>_logs` in its log lines and in the dst it hands back to `...<last 6>_logs` (`hideVin`,
+  test_agent.js). The stick folder keeps the full VIN.
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

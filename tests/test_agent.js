@@ -209,6 +209,13 @@ test('vin: decode the answer of readInternalVIN in its likely shapes; refuse wha
     assert.strictEqual(decode({ internalVin: Array.from(Buffer.from('WBS0000000000000I')) }), null, 'I is never in a VIN');
 });
 
+test('usb: the VIN never goes in a log line or a returned dst (cut to its last 6)', () => {
+    const { hideVin } = require(path.join(ROOT, 'apps', 'mdev_trackdash', 'usb'));
+    assert.strictEqual(hideVin('usb: 2 of 2 files copied to /media/STICK/' + FAKE_VIN + '_logs'), 'usb: 2 of 2 files copied to /media/STICK/...000001_logs');
+    assert.strictEqual(hideVin('STICK/CAR_logs'), 'STICK/CAR_logs');
+    assert.ok(hideVin('x ' + FAKE_VIN + '_logs/Track Dash').indexOf(FAKE_VIN) < 0);
+});
+
 test('vin: the car first, then the fallback, then another app; kept for the next start; folder name', async () => {
     const shared = tmp(), data = tmp(), quietLog = quiet;
     const car = (ok) => ({ hasNative: () => true, proxy: async () => ({}), call: async () => (ok ? { length: 17, internalVin: Array.from(Buffer.from(FAKE_VIN)) } : { length: 0, internalVin: [] }) });

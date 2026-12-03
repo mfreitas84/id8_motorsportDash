@@ -96,7 +96,10 @@ function rmTree(p) {
 class UsbBridge {
     constructor(log, opts) {
         const o = opts || {};
-        this.log = log;
+        // the stick folder is <VIN>_logs: the VIN never goes in a log, so every line (and every dst handed back, which
+        // the apps show in toasts that are logged too) has it cut to its last 6 characters
+        this.log = { info: (m) => log.info(hideVin(m)), warn: (m) => (log.warn || log.info).call(log, hideVin(m)),
+            error: (m) => (log.error || log.info).call(log, hideVin(m)) };
         this.shm = o.shm || SHM;
         this.now = o.now || (() => Date.now());
         this.tick = o.tick || 1000;
@@ -279,9 +282,12 @@ class UsbBridge {
             const folder = this.folder();
             const dst = path.join(s.mount, folder);
             if (!fs.existsSync(dst)) fs.mkdirSync(dst);
-            return Promise.resolve(fn(dst)).then((r) => { done(); return Object.assign(r || {}, { dst: (s.label || 'USB') + '/' + folder }); });
+            return Promise.resolve(fn(dst)).then((r) => { done(); return Object.assign(r || {}, { dst: hideVin((s.label || 'USB') + '/' + folder) }); });
         }).catch((e) => { if (this.busy) done(); throw e; });
     }
 }
 
-module.exports = { UsbBridge, SHM, FOLDER, LOGS_DIR };
+/** A <VIN>_logs folder name in a text, cut to ...<last 6>_logs (a VIN: 17 letters / digits, no I O Q). */
+function hideVin(m) { return typeof m === 'string' ? m.replace(/\b[A-HJ-NPR-Z0-9]{11}([A-HJ-NPR-Z0-9]{6}_logs)/g, '...$1') : m; }
+
+module.exports = { UsbBridge, SHM, FOLDER, LOGS_DIR, hideVin };

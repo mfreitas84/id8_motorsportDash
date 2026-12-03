@@ -2,7 +2,7 @@
   "id": "mdev_flap",
   "title": "Exhaust Flap",
   "description": "Exhaust flap Open / Close / OEM through the DME's diagnostic flap job, held by re-sending the command",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "vendor": "mdev",
   "loggingId": "MD03",
   "iconGlyph": "gauge",
