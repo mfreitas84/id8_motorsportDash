@@ -458,6 +458,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   arriving and the bridge not saying NOGPS; once detected it locks only after 10 s without (`LOSE_MS`); new popup reason
   `nogps` ("The Arduino gets nothing from the GPS module"). **gps_bridge 0.1.6**: the `$PMDEV` status goes out only
   between whole GPS lines (a GPS stopped mid-line for 200 ms gets the line ended first). Not yet flashed.
+  **gps_bridge 0.1.7** (owner): the LED matrix is back as in 0.1.3 ("GPS" steady while GPS lines arrive, blinking when
+  silent, full bottom row with a fix); the 0.1.3 upload trouble was the Serial1.end() crash, fixed in 0.1.5.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
