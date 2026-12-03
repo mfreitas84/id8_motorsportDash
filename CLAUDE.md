@@ -466,6 +466,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   blocks (status every second while silent). The setup (rate + GGA / RMC) is re-sent when the GPS speaks after >= 0.5 s
   of silence, at most every 2 s (a GPS that restarted runs at its factory 1 Hz). Likely root cause of the silence in
   the car: power from the car's USB socket (owner to measure the R4's 5V pin / try a powered hub).
+  Owner's next car test (3 Dec, 0.1.8): "GPS" started blinking, then many matrix LEDs blinked at random = looks like an
+  R4 brownout / reset. The car's battery was low (car parked, engine off: its energy management may cut USB power);
+  owner charges it and re-tests. GPS stays on the R4's 3.3V pin (the puck's 5 V tolerance is unknown: don't move it to
+  5V until its markings say so).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
