@@ -29,6 +29,9 @@
  *     DRIVEN while the GPS is heard (else a plain input): a 5 V TX line driven while the GPS's supply comes up slowly
  *     (car USB, lighter charger, 12 V into VIN) can feed the GPS through its RX input so it never starts. No setup is
  *     sent until the GPS has been heard. Status adds a last field: TX driven 1 / 0.
+ *   - 0.1.12 (bench test, no voltmeter): the status line ends with A0 and A1 in mV, read once a second. Jumper the
+ *     GPS's 3.3 V supply to A0 and the GPS's TX wire to A1 (it idles at ~3300 when the GPS is alive, ~0 when it is not);
+ *     unconnected pins read noise. Reference = the board's 5 V rail.
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
  *   - built-in LED: on while good GPS lines arrive
  *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while good lines arrive, blinking otherwise; a full bottom line once
@@ -47,7 +50,7 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.11"
+#define BRIDGE_VERSION "0.1.12"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 230400UL      // the speed the GPS is run at (it is switched to it once found at another). 0.1.10:
                                // twice the USB side, so a second's extra sentences (GSV ~1 KB) never hold up a fix
@@ -241,9 +244,11 @@ static void sendStatus(unsigned long now) {
   const char *state = (lastGoodMs && now - lastGoodMs < 2000) ? "OK" : (lastByteMs && now - lastByteMs < 2000) ? "SEARCH" : "NOGPS";
   unsigned long age = lastGoodMs ? now - lastGoodMs : 0;
   // 0.1.10 adds, at the end (older readers ignore them): uptime s, speed searches, setups sent, extras dropped
-  // 0.1.11 adds: TX to the GPS driven (1) or not (0)
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,%u", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age,
-           now / 1000, nSearch, nSetup, nDropped, (gpsOpen && !txParked) ? 1 : 0);
+  // 0.1.11 adds: TX to the GPS driven (1) or not (0); 0.1.12: A0 and A1 in mV (a voltmeter without one: a jumper from
+  // the GPS's 3.3 V supply to A0, another from the GPS's TX wire to A1; 5 V reference = the board's own 5 V rail)
+  unsigned long a0 = (unsigned long)analogRead(A0) * 5000UL / 1023UL, a1 = (unsigned long)analogRead(A1) * 5000UL / 1023UL;
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,%u,%lu,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond,
+           age, now / 1000, nSearch, nSetup, nDropped, (gpsOpen && !txParked) ? 1 : 0, a0, a1);
   uint8_t cs = 0;
   for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
   char out[140];

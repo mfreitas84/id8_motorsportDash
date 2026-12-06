@@ -506,6 +506,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   start time, older than a lastGoodMs set during the loop -> unsigned wrap -> the GPS looked lost for an instant
   (0.1.10 could start a needless speed search). Simulated: timing unchanged, nothing sent before the GPS is heard.
   Not yet flashed; hardware alternative: 10 kOhm series resistor in TX -> GPS RX.
+  0.1.11 on the bench: same; and with the GPS working on USB, switching the 12 V supply on stops it AT ONCE (so not a
+  start-up ramp). **gps_bridge 0.1.12**: `$PMDEV` ends with A0 / A1 mV (owner has no voltmeter: jumper GPS 3.3 V -> A0,
+  GPS TX -> A1; TX idles ~3300 mV while the GPS lives).
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 

@@ -34,6 +34,9 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
   worked from a PC or a wall charger: a 5 V TX line driven while the GPS's supply rises slowly can feed the GPS through
   its RX input so it never starts. A 10 kOhm resistor in series in that wire (instead of the 1 kOhm) helps the same
   way in hardware. The status line's last field says whether TX is driven (1) or not (0).
+- **0.1.12 voltmeter:** the status line ends with A0 and A1 in mV (once a second). Jumper the GPS's 3.3 V supply to
+  A0 and the GPS's TX wire to A1: 3.3 V should read ~3300; the GPS TX idles at ~3300 while the GPS is alive, ~0 when
+  it is not. Unconnected pins read noise. Reference = the board's own 5 V.
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and the sentences: GGA + RMC every fix (position, time, speed: what lap
   timing uses); 0.1.10 adds GSA + GST about twice a second and GSV once a second (fix type, satellites per
