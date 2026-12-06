@@ -498,6 +498,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   extras at 10 and 25 Hz (mean 7.8, max 10 ms). `$PMDEV` gains uptime s, speed searches, setups, extras dropped (parsed
   by ext_gps, shown on the page + report). Helper file cap 256 KB -> 1 MB (emptied less often than before). The page
   takes the newest GSA / GSV / GST burst (`ext.recent` now 2.5 s). Not yet flashed. Perf 0.1.7 = the shared ext_gps only.
+- 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
+  placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
