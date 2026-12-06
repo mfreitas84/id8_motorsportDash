@@ -516,6 +516,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   the R4 (RA4M1, 5 V logic) stops reading its ~3.0 V highs once its rail is a full 5 V (input-high threshold is a
   fraction of VCC). Fits all: PC / chargers via USB (~4.6 V) work; car USB, lighter charger, 12 V VIN (~5 V) don't.
   Fix = level shifter GPS TX -> R4 RX (BSS138 module or 74AHCT125 at 5 V), not firmware.
+  **Confirmed (2026-12-06):** 1N4148 (cathode at GPS TX) + 10 k pin 0 -> 5V: USB + 12 V = OK, 28 lines/s, rail 5057.
+  The diode trick lifts the high to GPS TX + ~0.6 V (~4.1 V at pin 0), not 5 V; ~0.14 mA flows back into the GPS TX pin
+  (A1 reads ~3.53 V, inside u-blox's VCC + 0.5 V). Fine for now; BSS138 module = cleaner for the car.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 
