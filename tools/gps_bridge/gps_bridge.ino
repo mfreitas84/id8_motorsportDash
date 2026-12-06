@@ -25,6 +25,10 @@
  *              <setups sent>,<extras dropped>*CS
  *     state: OK (good lines arriving) / SEARCH (bytes, but no good lines: looking for the GPS's speed) /
  *            NOGPS (nothing at all from the GPS)
+ *   - 0.1.11: nothing touches the GPS lines for START_MS (2 s) after power-on, and pin 1 (TX -> GPS RX) is only
+ *     DRIVEN while the GPS is heard (else a plain input): a 5 V TX line driven while the GPS's supply comes up slowly
+ *     (car USB, lighter charger, 12 V into VIN) can feed the GPS through its RX input so it never starts. No setup is
+ *     sent until the GPS has been heard. Status adds a last field: TX driven 1 / 0.
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
  *   - built-in LED: on while good GPS lines arrive
  *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while good lines arrive, blinking otherwise; a full bottom line once
@@ -43,7 +47,7 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.10"
+#define BRIDGE_VERSION "0.1.11"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 230400UL      // the speed the GPS is run at (it is switched to it once found at another). 0.1.10:
                                // twice the USB side, so a second's extra sentences (GSV ~1 KB) never hold up a fix
@@ -51,6 +55,7 @@
 #define LOST_MS 3000           // no good line for this long: look for the GPS's speed
 #define TRY_MS 1200            // time given to each speed while looking
 #define GUARD_MS 12            // an extra sentence goes out only if it is done this long before the next fix is due
+#define START_MS 2000          // after power-on: this long before the R4 touches the GPS lines at all (0.1.11)
 #define QN 24                  // extra sentences waiting for a gap (more: the newest are dropped, never a fix line)
 
 // the speeds tried, GPS_BAUD first (9600 = most u-blox 6 / 7 / 8 at power-on; 38400 = M9N / M10)
@@ -94,7 +99,9 @@ static bool statusDue = false;
 static unsigned long nSearch = 0, nSetup = 0, nDropped = 0;
 
 // ---- UBX frames ------------------------------------------------------------------------------------------
+static void driveTx();
 static void ubxSend(uint8_t cls, uint8_t id, const uint8_t *payload, uint16_t len) {
+  driveTx();
   uint8_t ckA = 0, ckB = 0;
   uint8_t head[4] = { cls, id, (uint8_t)(len & 0xFF), (uint8_t)(len >> 8) };
   Serial1.write(0xB5); Serial1.write(0x62);
@@ -121,12 +128,31 @@ static void valset(const KV *kv, uint8_t n) {
 // (re)open the GPS port at a speed. Serial1.end() on a port that was never begun crashes the UNO R4 (Renesas core:
 // bus fault in the interrupt controller, seen on the owner's board with 0.1.4), so end() only after a begin().
 static bool gpsOpen = false;
+// 0.1.11 (owner: the GPS stayed silent when powered by the car's USB, a lighter charger or 12 V, fine on a PC or a wall
+// charger): pin 1 (R4 TX -> GPS RX) idles at 5 V; driven while the GPS's own supply is still coming up, it can feed the
+// GPS through its RX input so the chip never starts cleanly. So pin 1 is only DRIVEN while the GPS has been heard
+// (or for the moment a setup goes out); otherwise it is an input (not driven), and nothing touches the GPS lines for
+// START_MS after power-on.
+static bool txParked = false;
+static bool heard = false;             // a good line from the GPS since it was last lost
+static void parkTx() { pinMode(1, INPUT); txParked = true; }   // pin 1 back to a plain input: TX no longer driven
+
 static void gpsPort(unsigned long baud) {
   if (gpsOpen) Serial1.end();
   Serial1.begin(baud);
   gpsOpen = true;
   portBaud = baud;
   gpsLen = 0; gpsOverflow = false;
+  txParked = false;
+  if (!heard) parkTx();
+}
+
+// before sending to the GPS: TX driven again (begin() gives pin 1 back to the UART)
+static void driveTx() {
+  if (!txParked) return;
+  Serial1.end();
+  Serial1.begin(portBaud);
+  txParked = false;
 }
 
 // ---- older u-blox (6 / 7 / 8, e.g. the Freematics puck): legacy UBX-CFG messages; M9 / M10 ignore them, and the
@@ -215,8 +241,9 @@ static void sendStatus(unsigned long now) {
   const char *state = (lastGoodMs && now - lastGoodMs < 2000) ? "OK" : (lastByteMs && now - lastByteMs < 2000) ? "SEARCH" : "NOGPS";
   unsigned long age = lastGoodMs ? now - lastGoodMs : 0;
   // 0.1.10 adds, at the end (older readers ignore them): uptime s, speed searches, setups sent, extras dropped
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age,
-           now / 1000, nSearch, nSetup, nDropped);
+  // 0.1.11 adds: TX to the GPS driven (1) or not (0)
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,%u", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age,
+           now / 1000, nSearch, nSetup, nDropped, (gpsOpen && !txParked) ? 1 : 0);
   uint8_t cs = 0;
   for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
   char out[140];
@@ -257,6 +284,7 @@ static void sendWaiting(unsigned long now) {
 static void goodLine(unsigned long now) {
   bool afterPause = !lastGoodMs || now - lastGoodMs >= 500;   // between 10 Hz fixes the pause is ~0.1 s
   lastGoodMs = now;
+  heard = true;
   linesThisSecond++;
   bool rmc = strncmp(gpsLine + 3, "RMC", 3) == 0, gga = strncmp(gpsLine + 3, "GGA", 3) == 0;
   // an epoch starts with its RMC (u-blox sends RMC first), or with a GGA that has no RMC just before it
@@ -305,7 +333,11 @@ static void showMatrix(bool on, bool fix) {
 // ---- USB commands ---------------------------------------------------------------------------------------
 static void usbCommand(const char *line) {
   // $PMDEV,RATE,<n>   (checksum optional)
-  if (strncmp(line, "$PMDEV,RATE,", 12) == 0) setRate((uint8_t)atoi(line + 12));
+  if (strncmp(line, "$PMDEV,RATE,", 12) == 0) {
+    int hz = atoi(line + 12);
+    rateHz = (uint8_t)(hz < 1 ? 1 : hz > 25 ? 25 : hz);
+    if (heard) setRate(rateHz);                                               // else it goes with the setup
+  }
 }
 
 void setup() {
@@ -313,17 +345,19 @@ void setup() {
   matrix.begin();
   showMatrix(true, false);
   Serial.begin(USB_BAUD);
-  gpsPort(GPS_BAUD);
+  // the GPS port opens after START_MS (loop), TX not driven; no setup until the GPS has been heard (goodLine sends it:
+  // a setup at 230400 to a GPS still at its power-on speed did nothing anyway)
   tryIdx = 0; tryMs = millis();
-  configureGps();
   lastStatusMs = millis();
 }
 
 void loop() {
   unsigned long now = millis();
 
+  if (!gpsOpen && now >= START_MS) { gpsPort(GPS_BAUD); tryMs = now; }
+
   // GPS -> whole lines; only good ones go on to USB
-  while (Serial1.available()) {
+  while (gpsOpen && Serial1.available()) {
     int c = Serial1.read();
     lastByteMs = now;
     if (c == '$') { gpsLen = 0; gpsOverflow = false; }                       // a line starts (drops any junk before it)
@@ -343,9 +377,14 @@ void loop() {
     else usbLen = 0;
   }
 
+  // the time again: reading / sending lines above took a while, and lastGoodMs may be newer than the loop's start
+  // (0.1.11: with the old stamp now - lastGoodMs wrapped around and the GPS looked lost for an instant)
+  now = millis();
+
   // no good line for LOST_MS: the next speed, TRY_MS each (never blocks: the status keeps going out)
   bool lost = !lastGoodMs || now - lastGoodMs > LOST_MS;
-  if (lost && now - tryMs >= TRY_MS) {
+  if (lost && heard) { heard = false; parkTx(); }                      // GPS gone: stop driving its RX
+  if (gpsOpen && lost && now - tryMs >= TRY_MS) {
     if (tryIdx == 0) nSearch++;                                           // a new round of looking
     tryIdx = (tryIdx + 1) % NBAUDS;
     tryMs = now;

@@ -498,6 +498,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   extras at 10 and 25 Hz (mean 7.8, max 10 ms). `$PMDEV` gains uptime s, speed searches, setups, extras dropped (parsed
   by ext_gps, shown on the page + report). Helper file cap 256 KB -> 1 MB (emptied less often than before). The page
   takes the newest GSA / GSV / GST burst (`ext.recent` now 2.5 s). Not yet flashed. Perf 0.1.7 = the shared ext_gps only.
+- **gps_bridge 0.1.11** (2026-12-06, owner's bench: the GPS silent - `NOGPS`, no byte at any speed, uptime counting, setups
+  1 - on car USB, a lighter charger and 12 V into VIN; fine on a PC and any wall charger; suspected: R4 TX (5 V idle)
+  feeding the GPS through its RX while its supply ramps slowly, so it never starts): no touching the GPS lines for 2 s
+  after power-on, pin 1 a plain input (`pinMode(1, INPUT)`) unless the GPS is heard or a setup goes out (re-begin
+  drives it), no setup before the GPS is heard, `$PMDEV` last field = TX driven. Also fixed: `lost` used the loop's
+  start time, older than a lastGoodMs set during the loop -> unsigned wrap -> the GPS looked lost for an instant
+  (0.1.10 could start a needless speed search). Simulated: timing unchanged, nothing sent before the GPS is heard.
+  Not yet flashed; hardware alternative: 10 kOhm series resistor in TX -> GPS RX.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 

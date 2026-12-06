@@ -28,6 +28,12 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
   57600 and 4800 in turn (1.2 s each, without stopping), then switches the GPS to 230400 (0.1.9: the puck powers up at
   its own speed). 230400 is twice the USB side, so the extra sentences below never hold a fix up inside the GPS.
 - Passes only whole NMEA lines with a correct checksum to USB.
+- **0.1.11 power-up:** waits 2 s after power-on before it touches the GPS lines, and drives pin 1 (TX -> GPS RX) only
+  while the GPS is heard; otherwise pin 1 is a plain input. Why (owner's bench, 2026-12-06): the GPS stayed silent
+  (`NOGPS`, not a byte at any speed) when the R4 was powered by the car's USB, a lighter charger or 12 V into VIN, and
+  worked from a PC or a wall charger: a 5 V TX line driven while the GPS's supply rises slowly can feed the GPS through
+  its RX input so it never starts. A 10 kOhm resistor in series in that wire (instead of the 1 kOhm) helps the same
+  way in hardware. The status line's last field says whether TX is driven (1) or not (0).
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and the sentences: GGA + RMC every fix (position, time, speed: what lap
   timing uses); 0.1.10 adds GSA + GST about twice a second and GSV once a second (fix type, satellites per
