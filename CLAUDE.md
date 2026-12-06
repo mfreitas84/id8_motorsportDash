@@ -511,6 +511,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   GPS TX -> A1; TX idles ~3300 mV while the GPS lives).
   **0.1.13**: A2 = the 5 V rail through 10 k / 2.2 k (owner's parts), read on AR_INTERNAL (1.5 V) = absolute; A0 / A1 scaled by it.
   **0.1.14**: 0.1.13's A2 maths overflowed 32 bits (~1175 for 5 V): pin mV first, then the divider.
+  **Bench result (0.1.14, 2026-12-06):** PC USB: 5 V rail 4630 mV, GPS 3.3 V 3322, GPS TX idles ~3.0 V, OK. 12 V on:
+  rail 4630 -> ~5030 (VIN regulator), GPS 3.3 V and TX idle UNCHANGED, yet NOGPS (no byte). = the GPS keeps running;
+  the R4 (RA4M1, 5 V logic) stops reading its ~3.0 V highs once its rail is a full 5 V (input-high threshold is a
+  fraction of VCC). Fits all: PC / chargers via USB (~4.6 V) work; car USB, lighter charger, 12 V VIN (~5 V) don't.
+  Fix = level shifter GPS TX -> R4 RX (BSS138 module or 74AHCT125 at 5 V), not firmware.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 
