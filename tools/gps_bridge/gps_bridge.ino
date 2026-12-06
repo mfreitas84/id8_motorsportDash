@@ -32,8 +32,9 @@
  *   - 0.1.12 (bench test, no voltmeter): the status line ends with A0 and A1 in mV, read once a second. Jumper the
  *     GPS's 3.3 V supply to A0 and the GPS's TX wire to A1 (it idles at ~3300 when the GPS is alive, ~0 when it is not);
  *     unconnected pins read noise. Reference = the board's 5 V rail.
- *   - 0.1.13: A2 = the board's 5 V in mV, through a divider (5V -> 10 k -> A2 -> 3.3 k -> GND; R_TOP / R_BOTTOM),
+ *   - 0.1.13: A2 = the board's 5 V in mV, through a divider (5V -> 10 k -> A2 -> 2.2 k -> GND; R_TOP / R_BOTTOM),
  *     read against the built-in 1.5 V reference; A0 / A1 are then corrected by that measured 5 V.
+ *   - 0.1.14: divider default 10 k / 2.2 k; fixed A2 overflowing 32 bits (0.1.13 showed ~1175 for 5 V).
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
  *   - built-in LED: on while good GPS lines arrive
  *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while good lines arrive, blinking otherwise; a full bottom line once
@@ -52,7 +53,7 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.13"
+#define BRIDGE_VERSION "0.1.14"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 230400UL      // the speed the GPS is run at (it is switched to it once found at another). 0.1.10:
                                // twice the USB side, so a second's extra sentences (GSV ~1 KB) never hold up a fix
@@ -63,8 +64,8 @@
 #define START_MS 2000          // after power-on: this long before the R4 touches the GPS lines at all (0.1.11)
 // 0.1.13: the board's 5 V on A2 through a divider (5V -> R_TOP -> A2 -> R_BOTTOM -> GND), read against the built-in
 // 1.5 V reference so it is an absolute value (against the 5 V reference itself it would always read 5000)
-#define R_TOP 10000UL          // ohms (10 k + 3.3 k: 5 V -> 1.24 V on A2, measures up to ~6 V); 3 x 1 k + 1 k also works
-#define R_BOTTOM 3300UL
+#define R_TOP 10000UL          // ohms (10 k + 2.2 k: 5 V -> 0.90 V on A2, measures up to ~8.3 V); bottom <= 1/4 of the total
+#define R_BOTTOM 2200UL
 #define VREF_INT_MV 1500UL     // UNO R4: AR_INTERNAL = 1.5 V
 #define QN 24                  // extra sentences waiting for a gap (more: the newest are dropped, never a fix line)
 
@@ -257,7 +258,9 @@ static void sendStatus(unsigned long now) {
   // (reads outside 3.5-6 V): A0 / A1 scaled by 5000 as in 0.1.12.
   analogReference(AR_INTERNAL);
   analogRead(A2);                                                            // first read after a switch: settling
-  unsigned long a2 = (unsigned long)analogRead(A2) * VREF_INT_MV * (R_TOP + R_BOTTOM) / R_BOTTOM / 1023UL;
+  // pin mV first, then the divider: 32-bit unsigned long on the R4 (raw x 1500 x 12200 in one go would overflow)
+  unsigned long a2pin = (unsigned long)analogRead(A2) * VREF_INT_MV / 1023UL;
+  unsigned long a2 = a2pin * (R_TOP + R_BOTTOM) / R_BOTTOM;
   analogReference(AR_DEFAULT);
   analogRead(A0);
   unsigned long v5 = (a2 >= 3500 && a2 <= 6000) ? a2 : 5000UL;

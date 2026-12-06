@@ -509,7 +509,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   0.1.11 on the bench: same; and with the GPS working on USB, switching the 12 V supply on stops it AT ONCE (so not a
   start-up ramp). **gps_bridge 0.1.12**: `$PMDEV` ends with A0 / A1 mV (owner has no voltmeter: jumper GPS 3.3 V -> A0,
   GPS TX -> A1; TX idles ~3300 mV while the GPS lives).
-  **0.1.13**: A2 = the 5 V rail through 10 k / 3.3 k, read on AR_INTERNAL (1.5 V) = absolute; A0 / A1 scaled by it.
+  **0.1.13**: A2 = the 5 V rail through 10 k / 2.2 k (owner's parts), read on AR_INTERNAL (1.5 V) = absolute; A0 / A1 scaled by it.
+  **0.1.14**: 0.1.13's A2 maths overflowed 32 bits (~1175 for 5 V): pin mV first, then the divider.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 
