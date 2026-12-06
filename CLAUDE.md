@@ -482,6 +482,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Track Dash 0.1.44 / Perf 0.1.6: `ext_gps.gpsSilent` = bridge state not OK (SEARCH too); Perf's nogps text "no usable
   data". Simulated on a PC (GPS at 9600: found in ~1.3 s, 20 good lines/s after); not yet on the R4.
 
+- 0.1.45 (2026-12-06): **Settings > GPS diagnostics** (`gps_diag.js`, owner: car GPS and USB GPS side by side; Settings
+  preferred over a hidden 10 s hold). Live page, read only: Status, Fix (2D / 3D, GGA quality, RMC mode), satellites used
+  (per constellation, GSA) and in view (GSV, NMEA 4.10 signal groups counted once), signal C/N0 best / mean, P / H / V DOP,
+  accuracy 1 sigma (GST), fix rate + epochs/s, NMEA lines/s (+ damaged for USB), speed (+ VTG), heading, altitude (+ geoid),
+  lat / lon, GPS time, last fix age, sentences seen; bottom: metres apart, speed difference, how much later the car's NMEA
+  reaches the app, road speed. Car = its receiver's NMEA (`gnss.carNmea`, needs "GPS test" on; else GPSData position only);
+  USB = `ext.recent` (good lines of the last 2 s, new in ext_gps.js) + `ext.last`. The bridge sends only GGA + RMC, so
+  USB in-view / signal / PDOP stay "--". Preview: `node tools/preview_gps_diag.js`. Tests: tests/test_gps_diag.js.
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

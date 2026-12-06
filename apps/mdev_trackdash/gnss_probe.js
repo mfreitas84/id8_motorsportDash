@@ -134,6 +134,14 @@ class GnssProbe {
         this.stats = { reads: 0, errors: 0 };
         this.carSats = null;      // { n, t }: satellites in the car's own GNSS fix (its NMEA's GGA), for the logs
         this.carFixed = null;     // { ok, t }: has the car's own GNSS a fix (its NMEA), for the dash's fix check
+        this.carNmea = null;      // { s, t }: the car receiver's newest NMEA text (Settings > GPS diagnostics)
+        this.carNmeaTimes = [];   // when its NMEA arrived, last 5 s (epochs a second)
+    }
+
+    /** The car receiver's NMEA epochs a second (over 5 s). */
+    nmeaRate(now) {
+        while (this.carNmeaTimes.length && now - this.carNmeaTimes[0] > 5000) this.carNmeaTimes.shift();
+        return this.carNmeaTimes.length / 5;
     }
 
     /** The car GNSS has a fix: true / false (its NMEA within 3 s), null = not known (Settings "GPS test" off, no NMEA). */
@@ -166,6 +174,11 @@ class GnssProbe {
         if (v && typeof v === 'object' && typeof v.nmeaString === 'string') {
             const n = nmeaSats(v.nmeaString); if (n !== null) this.carSats = { n, t: now };
             const f = nmeaFix(v.nmeaString); if (f !== null) this.carFixed = { ok: f, t: now };
+            if (!this.carNmea || this.carNmea.s !== v.nmeaString || now - this.carNmea.t > 200) {      // one epoch, two events
+                this.carNmeaTimes.push(now);
+                while (this.carNmeaTimes.length && now - this.carNmeaTimes[0] > 5000) this.carNmeaTimes.shift();
+            }
+            this.carNmea = { s: v.nmeaString, t: now };
         }
         const j = json(v);
         e.n++; e.via[via] = (e.via[via] || 0) + 1; e.t = now; if (!e.t0) e.t0 = now;

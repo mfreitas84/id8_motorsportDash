@@ -539,6 +539,20 @@ mgu.run({
         names.labels(S);
         menus.install(ctx, S, () => !demoWas && inputs.v.speed > 3);
         diagRow();
+        // ---- Settings > GPS diagnostics: the car's GPS and the USB GPS side by side, live (gps_diag.js; owner 0.1.45) ----
+        if (ctx.settingsRow) {
+            const gpsDiag = require('./gps_diag');
+            const gpsSrc = () => {
+                const now = Date.now();
+                return { carNmea: gnss.carNmea, carNmeaHz: gnss.nmeaRate(now), carHz: carFixTimes.length / 5, carNoFix,
+                    carFix: d.fix && d.fixT ? { lat: d.fix[0], lon: d.fix[1], t: d.fixT } : null, ext, roadKmh: d.speed };
+            };
+            ctx.settingsRow({
+                label: 'GPS diagnostics',
+                value: () => { const now = Date.now(), c = gnss.carFix(now); return 'car ' + (c === null ? '?' : c ? 'fix' : 'no fix') + ', USB ' + ext.short(now); },
+                open: () => gpsDiag.sheet(() => gpsDiag.model(gpsSrc(), Date.now())),
+            });
+        }
         log.info('trackdash: ready');
     },
 });

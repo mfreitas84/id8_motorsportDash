@@ -21,6 +21,7 @@
  *   g.last        the newest fix (or null);   g.rate(now)  fixes a second, over the last 2 s
  *   g.stats       { lines, bad, fixes, nofix, bytes }
  *   g.feeding(now)    a port and bytes in the last 3 s;   g.gpsSilent(now)  the bridge says NOGPS / SEARCH
+ *   g.recent      the good lines of the last 2 s, { t, l } (Settings > GPS diagnostics reads GSA / GSV / GST from them)
  */
 const fs = require('fs');
 const path = require('path');
@@ -31,7 +32,8 @@ const STATUS_MS = 1000;          // status file read at most once a second
 const HELPER_STALE_S = 10;       // helper status older than this: helper not running
 const FIX_STALE_MS = 1500;       // no fix for this long: state is no longer 'ok'
 const KN = 1.852;
-const BAD_KEEP = 5;              // damaged lines kept for the report                // knots -> km/h
+const BAD_KEEP = 5;              // damaged lines kept for the report
+const RECENT_MS = 2000;          // good lines kept this long for the GPS diagnostics page
 
 /** NMEA checksum: XOR of the characters between '$' and '*'. */
 function checksumOk(line) {
@@ -97,6 +99,7 @@ class ExtGps {
         this.stats = { lines: 0, bad: 0, fixes: 0, nofix: 0, bytes: 0 };
         this.lastBytes = 0;              // when new bytes last arrived (any, damaged too)
         this.badSample = [];             // the newest damaged lines (escaped, cut), for the Diagnostics report
+        this.recent = [];                // { t, l }: the good NMEA lines of the last 2 s (GPS diagnostics page: GSA / GSV ...)
     }
 
     _readStatus(now) {
@@ -150,6 +153,8 @@ class ExtGps {
                 continue;
             }
             this.stats.lines++; this.lastLine = now;
+            this.recent.push({ t: now, l: raw });
+            while (this.recent.length > 400 || (this.recent.length && now - this.recent[0].t > RECENT_MS)) this.recent.shift();
             const p = parse(raw);
             if (!p) continue;
             if (p.type === 'pmdev') { this.bridge = Object.assign({ at: now }, p); continue; }
