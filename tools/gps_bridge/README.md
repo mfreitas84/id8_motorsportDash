@@ -75,4 +75,4 @@ Finding a 4-wire plug's pins without a pinout (no cutting: push jumper wires int
    Serial Monitor is the GPS TX. Trying the wrong one is harmless (both are inputs then).
 4. The other is the GPS RX: R4 pin 1 through the 1 kOhm + 2 kOhm divider (only needed for the rate setup).
 
-Hardware: `hat/` = rev A shield for the R4 (Molex to the GPS unit, 74AHCT125 level shifter, own 3.3 V).
+Hardware: `hat_v2/` = the GPS module on the hat (MAX-M10S or NEO-M9N, SMA antenna jack, board-house assembled); `hat/` = rev A shield for the R4 (Molex to the GPS unit, 74AHCT125 level shifter, own 3.3 V).

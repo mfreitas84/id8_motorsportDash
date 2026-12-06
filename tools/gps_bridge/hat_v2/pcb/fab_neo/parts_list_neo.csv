@@ -1,0 +1,31 @@
+Ref,Value,Maker part,LCSC,Footprint,Who solders,Notes
+BT1,0.22F 5.5V supercap,"Kamcap SE-5R5-D224VYV (or any 0.1-0.47 F 5.5 V coin supercap, 5 mm pitch)",,CP_Radial_D12.5mm_P5.00mm,you (through-hole),"optional, hand-solder: keeps orbits + time ~2 h for hot starts"
+C1,10uF 25V X5R,CL21A106KAYNNNE,C15850,C_0805_2012Metric,board house,capacitor 0805
+C2,10uF 25V X5R,CL21A106KAYNNNE,C15850,C_0805_2012Metric,board house,capacitor 0805
+C3,100nF 50V X7R,CC0603KRX7R9BB104,C14663,C_0603_1608Metric,board house,capacitor 0603
+C5,100nF 50V X7R,CC0603KRX7R9BB104,C14663,C_0603_1608Metric,board house,capacitor 0603
+C7,1uF 25V X5R,CL10A105KA8NNNC,C15849,C_0603_1608Metric,board house,capacitor 0603
+C9,10nF 50V X7R,CC0603KRX7R9BB103,C57112,C_0603_1608Metric,board house,capacitor 0603
+D1,green LED 0603,19-217/GHC-YR1S2/3T,C72043,LED_0603_1608Metric,board house,LED 0603
+D2,blue LED 0603,19-217/BHC-ZL1M2RY/3T,C72041,LED_0603_1608Metric,board house,LED 0603
+D3,1N5819W,1N5819W,C8598,D_SOD-123,board house,Schottky SOD-123
+J2,SMA edge jack,Amphenol 132289,,SMA_Amphenol_132289_EdgeMount,board house,"SMA female, edge mount, 1.6 mm board (or any 1.6 mm edge SMA)"
+JP2,solder jumper,-,-,SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm,-,no part: copper only
+L1,27nH 5% 0402,LQG15HS27NJ02D,,L_0402_1005Metric,board house,"RF inductor (Murata LQG15H, as u-blox lists)"
+R1,1k 1%,RC0603FR-071KL,C21190,R_0603_1608Metric,board house,resistor 0603
+R2,2k 1%,RC0603FR-072KL,C22975,R_0603_1608Metric,board house,resistor 0603
+R5,1k 1%,RC0603FR-071KL,C21190,R_0603_1608Metric,board house,resistor 0603
+R6,1k 1%,RC0603FR-071KL,C21190,R_0603_1608Metric,board house,resistor 0603
+R7,10k 1%,RC0603FR-0710KL,C25804,R_0603_1608Metric,board house,resistor 0603
+R8,2.2k 1%,RC0603FR-072K2L,C4190,R_0603_1608Metric,board house,resistor 0603
+R10,1k 1%,RC0603FR-071KL,C21190,R_0603_1608Metric,board house,resistor 0603
+R11,1k 1%,RC0603FR-071KL,C21190,R_0603_1608Metric,board house,resistor 0603
+R12,47R 1%,RC0603FR-0747RL,C23182,R_0603_1608Metric,board house,resistor 0603
+R13,10R 1%,RC0603FR-0710RL,C22859,R_0603_1608Metric,board house,resistor 0603
+TP1,test pad,-,-,TestPoint_Pad_1.0x1.0mm,-,no part: copper only
+TP2,test pad,-,-,TestPoint_Pad_1.0x1.0mm,-,no part: copper only
+TP3,test pad,-,-,TestPoint_Pad_1.0x1.0mm,-,no part: copper only
+U1,AMS1117-3.3,AMS1117-3.3,C6186,SOT-223-3_TabPin2,board house,"LDO 3.3 V 1 A, SOT-223"
+U2,SN74AHCT125DR,SN74AHCT125DR,,SOIC-14_3.9x8.7mm_P1.27mm,board house,"quad buffer, TTL inputs, SOIC-14 (AHCT or HCT, not AHC / HC)"
+U3,NEO-M9N-00B,NEO-M9N-00B,,ublox_NEO,board house,u-blox M9 GNSS module
+-,2 x 8-pin + 6-pin + 10-pin stacking headers,Arduino Uno R3 stacking header set,,through-hole,you (through-hole),or plain male headers if nothing stacks on top

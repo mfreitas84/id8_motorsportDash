@@ -1,0 +1,6 @@
+(version 1)
+# J2 is an edge-mount SMA: its pads end at the board edge on purpose
+(rule "SMA at the board edge"
+  (condition "A.intersectsCourtyard('J2')")
+  (constraint edge_clearance (min 0mm))
+  (severity ignore))

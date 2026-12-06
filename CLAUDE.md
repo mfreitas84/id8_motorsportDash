@@ -527,6 +527,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   KiCad 7 pcbnew Python (`build_pcb.py`), routed by OUR grid router (`route_pcb.py`: A*, 0.2 mm grid, margin 0.48 mm;
   running a downloaded Freerouting jar was refused here), `make_outputs.py` = DRC (0 errors, 0 unconnected), Gerber zip,
   1:1 PDF, previews. KiCad 7 kicad-cli has no `pcb drc`: use pcbnew.WriteDRCReport. Not yet ordered.
+  **Hat V2** (`tools/gps_bridge/hat_v2/`, owner: GPS module on the hat, passive antenna on an SMA; "make one for each",
+  board house solders it, passive + active option): variants `max` (MAX-M10S) and `neo` (NEO-M9N), one `parts.py`
+  (parts + nets) -> board, schematic, JLCPCB BOM / CPL. SMD top side; edge SMA at the left edge; 1.4 mm CPWG, 0.25 gap,
+  via fence; active-antenna bias-T 27 nH + 10 R from VCC_RF behind solder jumper JP2 (open); AMS1117-3.3; 74AHCT125
+  (TX -> D0, TIMEPULSE -> D2 + PPS LED); V_BCKP via 47 R + Schottky + optional 0.22 F supercap; A0-A2 checks kept.
+  Facts from the u-blox manuals: RF_IN DC-blocked + 50 ohm inside both; NEO V_USB must go to GND; MAX V_IO = VCC, pin
+  15 reserved open; defaults 9600 (MAX) / 38400 (NEO), both found by the sketch's speed search. DRC 0 errors / 0
+  unconnected both. LCSC numbers only for parts we are sure of; module / SMA / AHCT125 / 27 nH blank. Not yet ordered.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 

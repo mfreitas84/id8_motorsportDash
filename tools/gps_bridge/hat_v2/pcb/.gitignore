@@ -1,0 +1,4 @@
+*_unrouted.*
+*-backups/
+fp-info-cache
+*.kicad_prl
