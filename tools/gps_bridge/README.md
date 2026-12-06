@@ -37,6 +37,9 @@ Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear sh
 - **0.1.12 voltmeter:** the status line ends with A0 and A1 in mV (once a second). Jumper the GPS's 3.3 V supply to
   A0 and the GPS's TX wire to A1: 3.3 V should read ~3300; the GPS TX idles at ~3300 while the GPS is alive, ~0 when
   it is not. Unconnected pins read noise. Reference = the board's own 5 V.
+- **0.1.13:** A2 = the board's 5 V, through a divider: 5V pin -> 10 kOhm -> A2 -> 3.3 kOhm -> GND (or 3 x 1 k in series
+  on top, 1 k at the bottom; set `R_TOP` / `R_BOTTOM`). It is read against the R4's built-in 1.5 V reference, so it is
+  a real voltage, and A0 / A1 are corrected by it. Status line ends `...,<A0 mV>,<A1 mV>,<A2 = 5 V in mV>`.
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
 - Sets the fix rate (10 Hz default, `RATE_HZ`) and the sentences: GGA + RMC every fix (position, time, speed: what lap
   timing uses); 0.1.10 adds GSA + GST about twice a second and GSV once a second (fix type, satellites per

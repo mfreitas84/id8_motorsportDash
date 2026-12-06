@@ -32,6 +32,8 @@
  *   - 0.1.12 (bench test, no voltmeter): the status line ends with A0 and A1 in mV, read once a second. Jumper the
  *     GPS's 3.3 V supply to A0 and the GPS's TX wire to A1 (it idles at ~3300 when the GPS is alive, ~0 when it is not);
  *     unconnected pins read noise. Reference = the board's 5 V rail.
+ *   - 0.1.13: A2 = the board's 5 V in mV, through a divider (5V -> 10 k -> A2 -> 3.3 k -> GND; R_TOP / R_BOTTOM),
+ *     read against the built-in 1.5 V reference; A0 / A1 are then corrected by that measured 5 V.
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
  *   - built-in LED: on while good GPS lines arrive
  *   - LED matrix (R4 WiFi, 12 x 8): "GPS" steady while good lines arrive, blinking otherwise; a full bottom line once
@@ -50,7 +52,7 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.12"
+#define BRIDGE_VERSION "0.1.13"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
 #define GPS_BAUD 230400UL      // the speed the GPS is run at (it is switched to it once found at another). 0.1.10:
                                // twice the USB side, so a second's extra sentences (GSV ~1 KB) never hold up a fix
@@ -59,6 +61,11 @@
 #define TRY_MS 1200            // time given to each speed while looking
 #define GUARD_MS 12            // an extra sentence goes out only if it is done this long before the next fix is due
 #define START_MS 2000          // after power-on: this long before the R4 touches the GPS lines at all (0.1.11)
+// 0.1.13: the board's 5 V on A2 through a divider (5V -> R_TOP -> A2 -> R_BOTTOM -> GND), read against the built-in
+// 1.5 V reference so it is an absolute value (against the 5 V reference itself it would always read 5000)
+#define R_TOP 10000UL          // ohms (10 k + 3.3 k: 5 V -> 1.24 V on A2, measures up to ~6 V); 3 x 1 k + 1 k also works
+#define R_BOTTOM 3300UL
+#define VREF_INT_MV 1500UL     // UNO R4: AR_INTERNAL = 1.5 V
 #define QN 24                  // extra sentences waiting for a gap (more: the newest are dropped, never a fix line)
 
 // the speeds tried, GPS_BAUD first (9600 = most u-blox 6 / 7 / 8 at power-on; 38400 = M9N / M10)
@@ -246,9 +253,17 @@ static void sendStatus(unsigned long now) {
   // 0.1.10 adds, at the end (older readers ignore them): uptime s, speed searches, setups sent, extras dropped
   // 0.1.11 adds: TX to the GPS driven (1) or not (0); 0.1.12: A0 and A1 in mV (a voltmeter without one: a jumper from
   // the GPS's 3.3 V supply to A0, another from the GPS's TX wire to A1; 5 V reference = the board's own 5 V rail)
-  unsigned long a0 = (unsigned long)analogRead(A0) * 5000UL / 1023UL, a1 = (unsigned long)analogRead(A1) * 5000UL / 1023UL;
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,%u,%lu,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond,
-           age, now / 1000, nSearch, nSetup, nDropped, (gpsOpen && !txParked) ? 1 : 0, a0, a1);
+  // 0.1.13: A2 = the 5 V itself (divider, 1.5 V reference); A0 / A1 then scaled by that measured 5 V. A2 not wired
+  // (reads outside 3.5-6 V): A0 / A1 scaled by 5000 as in 0.1.12.
+  analogReference(AR_INTERNAL);
+  analogRead(A2);                                                            // first read after a switch: settling
+  unsigned long a2 = (unsigned long)analogRead(A2) * VREF_INT_MV * (R_TOP + R_BOTTOM) / R_BOTTOM / 1023UL;
+  analogReference(AR_DEFAULT);
+  analogRead(A0);
+  unsigned long v5 = (a2 >= 3500 && a2 <= 6000) ? a2 : 5000UL;
+  unsigned long a0 = (unsigned long)analogRead(A0) * v5 / 1023UL, a1 = (unsigned long)analogRead(A1) * v5 / 1023UL;
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,%u,%lu,%lu,%lu", BRIDGE_VERSION, state, portBaud, rateHz,
+           linesLastSecond, age, now / 1000, nSearch, nSetup, nDropped, (gpsOpen && !txParked) ? 1 : 0, a0, a1, a2);
   uint8_t cs = 0;
   for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
   char out[140];
