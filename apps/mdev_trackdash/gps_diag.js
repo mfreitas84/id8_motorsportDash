@@ -105,7 +105,8 @@ function summarize(lines) {
         o.tracked = v.length;
         if (v.length) { o.snrBest = Math.max.apply(null, v); o.snrMean = v.reduce((a, b) => a + b, 0) / v.length; }
     }
-    if (gst) { o.sigLat = num(gst[6]); o.sigLon = num(gst[7]); o.sigAlt = num(gst[8]); }
+    // GST without a fix carries placeholders (u-blox: 3 750 346 m): only a fix's own error estimate is shown
+    if (gst && o.valid) { o.sigLat = num(gst[6]); o.sigLon = num(gst[7]); o.sigAlt = num(gst[8]); }
     if (vtg) o.vtgKmh = num(vtg[7]);
     const ids = Object.keys(count);
     if (ids.length) o.sentences = ids.map((k) => k + (count[k] > 1 ? ' x' + count[k] : '')).join('  ');

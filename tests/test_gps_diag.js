@@ -93,4 +93,11 @@ ok('a short GSA line: its DOPs are never taken as satellites', () => {
   assert.deepStrictEqual(s.usedBy, { GLO: 2 });
 });
 
+ok('bridge 0.1.10 on the puck, no fix yet (owner, 2026-12-06): no accuracy shown from the GST placeholders', () => {
+  const s = gd.summarize(['$GNRMC,,V,,,,,,,,,,N*4D', '$GNGGA,,,,,,0,00,99.99,,,,,,*56', '$GNGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99*2E',
+    '$GNGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99*2E', '$GPGSV,1,1,00*79', '$GLGSV,1,1,01,,,,25*63', '$GNGST,,0.0000,,,,3750346,3750346,3750346*67']);
+  assert.strictEqual(s.valid, false); assert.strictEqual(s.fixType, 1); assert.strictEqual(s.sigLat, null);
+  assert.strictEqual(s.lines, 7); assert.strictEqual(s.utc, null);
+});
+
 console.log(n + ' tests passed');
