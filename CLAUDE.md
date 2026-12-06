@@ -522,6 +522,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Owner keeps the diode fix for the first track day. **GPS hat rev A** (`tools/gps_bridge/hat/`, owner's ask): Uno proto
   shield, Molex Micro-Fit 3.0 2x3 to the GPS unit (GND, 3V3, TX, RX, PPS, 5 V via JP1 default open), 74AHCT125 GPS TX ->
   D0 and PPS -> D2, LD1117V33 own 3.3 V, 1k/2k R4 TX -> GPS RX, A0 / A1 / A2 checks kept. `make_schematic.py` -> SVG.
+  **PCB rev A** (`tools/gps_bridge/hat/pcb/`, owner asked for a board to order): 2 layers, Uno shield outline (header /
+  hole positions from KiCad's Arduino_UNO_R3 footprint), J1 at the left edge between USB-C and barrel jack. Built with
+  KiCad 7 pcbnew Python (`build_pcb.py`), routed by OUR grid router (`route_pcb.py`: A*, 0.2 mm grid, margin 0.48 mm;
+  running a downloaded Freerouting jar was refused here), `make_outputs.py` = DRC (0 errors, 0 unconnected), Gerber zip,
+  1:1 PDF, previews. KiCad 7 kicad-cli has no `pcb drc`: use pcbnew.WriteDRCReport. Not yet ordered.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 

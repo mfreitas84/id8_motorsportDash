@@ -1,0 +1,5 @@
+gps_hat.dsn
+fab/gerber/
+*-backups/
+fp-info-cache
+gps_hat_unrouted.*

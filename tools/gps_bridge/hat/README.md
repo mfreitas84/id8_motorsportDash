@@ -10,7 +10,8 @@ latching Molex connector. It makes the bench fix permanent, done properly:
 - **Molex Micro-Fit 3.0, 2 x 3**: latching, rated for vibration, with a spare PPS line for later.
 - **The voltage check stays**: A0 = GPS supply, A1 = GPS TX level, A2 = the 5 V rail (10 k / 2.2 k).
 
-Schematic: `hat_schematic.svg` (made by `python3 make_schematic.py`). Firmware: `../gps_bridge.ino` 0.1.14, unchanged.
+Schematic: `hat_schematic.svg` (made by `python3 make_schematic.py`). PCB to order: `pcb/` (Gerber zip, KiCad project,
+previews). Firmware: `../gps_bridge.ino` 0.1.14, unchanged.
 
 ## Connector J1 (Micro-Fit 3.0, 2 x 3)
 
