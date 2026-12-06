@@ -74,3 +74,5 @@ Finding a 4-wire plug's pins without a pinout (no cutting: push jumper wires int
 3. Of the two left, connect one at a time to R4 pin 0 only (nothing on pin 1): the one that brings `$G...` lines in the
    Serial Monitor is the GPS TX. Trying the wrong one is harmless (both are inputs then).
 4. The other is the GPS RX: R4 pin 1 through the 1 kOhm + 2 kOhm divider (only needed for the rate setup).
+
+Hardware: `hat/` = rev A shield for the R4 (Molex to the GPS unit, 74AHCT125 level shifter, own 3.3 V).

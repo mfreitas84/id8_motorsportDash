@@ -519,6 +519,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   **Confirmed (2026-12-06):** 1N4148 (cathode at GPS TX) + 10 k pin 0 -> 5V: USB + 12 V = OK, 28 lines/s, rail 5057.
   The diode trick lifts the high to GPS TX + ~0.6 V (~4.1 V at pin 0), not 5 V; ~0.14 mA flows back into the GPS TX pin
   (A1 reads ~3.53 V, inside u-blox's VCC + 0.5 V). Fine for now; BSS138 module = cleaner for the car.
+  Owner keeps the diode fix for the first track day. **GPS hat rev A** (`tools/gps_bridge/hat/`, owner's ask): Uno proto
+  shield, Molex Micro-Fit 3.0 2x3 to the GPS unit (GND, 3V3, TX, RX, PPS, 5 V via JP1 default open), 74AHCT125 GPS TX ->
+  D0 and PPS -> D2, LD1117V33 own 3.3 V, 1k/2k R4 TX -> GPS RX, A0 / A1 / A2 checks kept. `make_schematic.py` -> SVG.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
 

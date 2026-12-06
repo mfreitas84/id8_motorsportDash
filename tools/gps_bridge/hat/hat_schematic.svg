@@ -1,0 +1,331 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="1000" viewBox="0 0 1620 1000" font-family="Helvetica, Arial, sans-serif">
+<rect width="1620" height="1000" fill="#ffffff"/>
+<text x="30" y="40" font-size="22" text-anchor="start" font-weight="bold" fill="#111">MDEV GPS HAT for Arduino Uno R4 WiFi  -  rev A (2026-12-06)</text>
+<text x="30" y="64" font-size="13" text-anchor="start" font-weight="normal" fill="#444">Pins with the same net name are connected. Through-hole parts, built on an Uno proto shield. Firmware: gps_bridge.ino 0.1.14, unchanged (D0 / D1; PPS on D2 for later).</text>
+<rect x="60" y="140" width="170" height="420" rx="6" fill="#f7f7f2" stroke="#111" stroke-width="2"/>
+<text x="145.0" y="114" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">A1  Arduino Uno R4 WiFi</text>
+<text x="145.0" y="131" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">shield headers (stacking)</text>
+<line x1="230" y1="170" x2="276" y2="170" stroke="#111" stroke-width="2"/>
+<path d="M276 170 l8 -11 h41 v22 h-41 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="289" y="175" font-size="13" text-anchor="start" font-weight="bold" fill="#c0392b">+5V</text>
+<text x="222" y="175" font-size="13" text-anchor="end" font-weight="normal" fill="#111">5V</text>
+<line x1="230" y1="210" x2="276" y2="210" stroke="#111" stroke-width="2"/>
+<path d="M276 210 l8 -11 h41 v22 h-41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="289" y="215" font-size="13" text-anchor="start" font-weight="bold" fill="#555">GND</text>
+<text x="222" y="215" font-size="13" text-anchor="end" font-weight="normal" fill="#111">GND</text>
+<text x="222" y="255" font-size="13" text-anchor="end" font-weight="normal" fill="#999">3.3V</text>
+<line x1="230" y1="250" x2="250" y2="250" stroke="#bbb" stroke-width="2"/>
+<text x="256" y="255" font-size="12" text-anchor="start" font-weight="normal" fill="#999">not used</text>
+<text x="222" y="295" font-size="13" text-anchor="end" font-weight="normal" fill="#999">VIN</text>
+<line x1="230" y1="290" x2="250" y2="290" stroke="#bbb" stroke-width="2"/>
+<text x="256" y="295" font-size="12" text-anchor="start" font-weight="normal" fill="#999">not used</text>
+<line x1="230" y1="330" x2="276" y2="330" stroke="#111" stroke-width="2"/>
+<path d="M276 330 l8 -11 h59 v22 h-59 z" fill="#fff" stroke="#1f6fb2" stroke-width="1.5"/>
+<text x="289" y="335" font-size="13" text-anchor="start" font-weight="bold" fill="#1f6fb2">D0_RX</text>
+<text x="222" y="335" font-size="13" text-anchor="end" font-weight="normal" fill="#111">D0 / RX</text>
+<line x1="230" y1="370" x2="276" y2="370" stroke="#111" stroke-width="2"/>
+<path d="M276 370 l8 -11 h59 v22 h-59 z" fill="#fff" stroke="#16a085" stroke-width="1.5"/>
+<text x="289" y="375" font-size="13" text-anchor="start" font-weight="bold" fill="#16a085">D1_TX</text>
+<text x="222" y="375" font-size="13" text-anchor="end" font-weight="normal" fill="#111">D1 / TX</text>
+<line x1="230" y1="410" x2="276" y2="410" stroke="#111" stroke-width="2"/>
+<path d="M276 410 l8 -11 h68 v22 h-68 z" fill="#fff" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="289" y="415" font-size="13" text-anchor="start" font-weight="bold" fill="#8e44ad">D2_PPS</text>
+<text x="222" y="415" font-size="13" text-anchor="end" font-weight="normal" fill="#111">D2</text>
+<line x1="230" y1="450" x2="276" y2="450" stroke="#111" stroke-width="2"/>
+<path d="M276 450 l8 -11 h32 v22 h-32 z" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="289" y="455" font-size="13" text-anchor="start" font-weight="bold" fill="#333">A0</text>
+<text x="222" y="455" font-size="13" text-anchor="end" font-weight="normal" fill="#111">A0</text>
+<line x1="230" y1="490" x2="276" y2="490" stroke="#111" stroke-width="2"/>
+<path d="M276 490 l8 -11 h32 v22 h-32 z" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="289" y="495" font-size="13" text-anchor="start" font-weight="bold" fill="#333">A1</text>
+<text x="222" y="495" font-size="13" text-anchor="end" font-weight="normal" fill="#111">A1</text>
+<line x1="230" y1="530" x2="276" y2="530" stroke="#111" stroke-width="2"/>
+<path d="M276 530 l8 -11 h32 v22 h-32 z" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="289" y="535" font-size="13" text-anchor="start" font-weight="bold" fill="#333">A2</text>
+<text x="222" y="535" font-size="13" text-anchor="end" font-weight="normal" fill="#111">A2</text>
+<rect x="470" y="140" width="150" height="90" rx="6" fill="#f7f7f2" stroke="#111" stroke-width="2"/>
+<text x="545.0" y="114" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">U1  LD1117V33</text>
+<text x="545.0" y="131" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">3.3 V LDO, 800 mA, TO-220</text>
+<line x1="470" y1="185" x2="410" y2="185" stroke="#111" stroke-width="2"/>
+<path d="M410 185 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="397" y="190" font-size="13" text-anchor="end" font-weight="bold" fill="#c0392b">+5V</text>
+<text x="478" y="190" font-size="13" text-anchor="start" font-weight="normal" fill="#111">IN</text>
+<line x1="620" y1="185" x2="680" y2="185" stroke="#111" stroke-width="2"/>
+<path d="M680 185 l8 -11 h77 v22 h-77 z" fill="#fff" stroke="#d35400" stroke-width="1.5"/>
+<text x="693" y="190" font-size="13" text-anchor="start" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<text x="612" y="190" font-size="13" text-anchor="end" font-weight="normal" fill="#111">OUT</text>
+<line x1="545" y1="230" x2="545" y2="250" stroke="#111" stroke-width="2"/>
+<line x1="545" y1="250" x2="545" y2="258" stroke="#111" stroke-width="2"/>
+<line x1="533" y1="258" x2="557" y2="258" stroke="#111" stroke-width="2"/>
+<line x1="538" y1="263" x2="552" y2="263" stroke="#111" stroke-width="2"/>
+<line x1="542" y1="268" x2="548" y2="268" stroke="#111" stroke-width="2"/>
+<text x="552" y="225" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GND</text>
+<line x1="430" y1="284" x2="430" y2="300" stroke="#111" stroke-width="2"/>
+<text x="430" y="278" font-size="11" text-anchor="middle" font-weight="bold" fill="#c0392b">+5V</text>
+<line x1="430" y1="300" x2="430" y2="318" stroke="#111" stroke-width="2"/>
+<line x1="416" y1="318" x2="444" y2="318" stroke="#111" stroke-width="3"/>
+<path d="M416 330 q14 -8 28 0" fill="none" stroke="#111" stroke-width="3"/>
+<text x="408" y="316" font-size="13" text-anchor="start" font-weight="normal" fill="#111">+</text>
+<line x1="430" y1="326" x2="430" y2="344" stroke="#111" stroke-width="2"/>
+<text x="448" y="320" font-size="12" text-anchor="start" font-weight="bold" fill="#111">C1</text>
+<text x="448" y="334" font-size="12" text-anchor="start" font-weight="normal" fill="#111">100uF</text>
+<line x1="430" y1="344" x2="430" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="418" y1="352" x2="442" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="423" y1="357" x2="437" y2="357" stroke="#111" stroke-width="2"/>
+<line x1="427" y1="362" x2="433" y2="362" stroke="#111" stroke-width="2"/>
+<line x1="515" y1="284" x2="515" y2="300" stroke="#111" stroke-width="2"/>
+<text x="515" y="278" font-size="11" text-anchor="middle" font-weight="bold" fill="#c0392b">+5V</text>
+<line x1="515" y1="300" x2="515" y2="318" stroke="#111" stroke-width="2"/>
+<line x1="501" y1="318" x2="529" y2="318" stroke="#111" stroke-width="3"/>
+<line x1="501" y1="326" x2="529" y2="326" stroke="#111" stroke-width="3"/>
+<line x1="515" y1="326" x2="515" y2="344" stroke="#111" stroke-width="2"/>
+<text x="533" y="320" font-size="12" text-anchor="start" font-weight="bold" fill="#111">C2</text>
+<text x="533" y="334" font-size="12" text-anchor="start" font-weight="normal" fill="#111">10uF</text>
+<line x1="515" y1="344" x2="515" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="503" y1="352" x2="527" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="508" y1="357" x2="522" y2="357" stroke="#111" stroke-width="2"/>
+<line x1="512" y1="362" x2="518" y2="362" stroke="#111" stroke-width="2"/>
+<line x1="600" y1="284" x2="600" y2="300" stroke="#111" stroke-width="2"/>
+<text x="600" y="278" font-size="11" text-anchor="middle" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<line x1="600" y1="300" x2="600" y2="318" stroke="#111" stroke-width="2"/>
+<line x1="586" y1="318" x2="614" y2="318" stroke="#111" stroke-width="3"/>
+<line x1="586" y1="326" x2="614" y2="326" stroke="#111" stroke-width="3"/>
+<line x1="600" y1="326" x2="600" y2="344" stroke="#111" stroke-width="2"/>
+<text x="618" y="320" font-size="12" text-anchor="start" font-weight="bold" fill="#111">C3</text>
+<text x="618" y="334" font-size="12" text-anchor="start" font-weight="normal" fill="#111">10uF</text>
+<line x1="600" y1="344" x2="600" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="588" y1="352" x2="612" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="593" y1="357" x2="607" y2="357" stroke="#111" stroke-width="2"/>
+<line x1="597" y1="362" x2="603" y2="362" stroke="#111" stroke-width="2"/>
+<line x1="685" y1="284" x2="685" y2="300" stroke="#111" stroke-width="2"/>
+<text x="685" y="278" font-size="11" text-anchor="middle" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<line x1="685" y1="300" x2="685" y2="318" stroke="#111" stroke-width="2"/>
+<line x1="671" y1="318" x2="699" y2="318" stroke="#111" stroke-width="3"/>
+<line x1="671" y1="326" x2="699" y2="326" stroke="#111" stroke-width="3"/>
+<line x1="685" y1="326" x2="685" y2="344" stroke="#111" stroke-width="2"/>
+<text x="703" y="320" font-size="12" text-anchor="start" font-weight="bold" fill="#111">C4</text>
+<text x="703" y="334" font-size="12" text-anchor="start" font-weight="normal" fill="#111">100nF</text>
+<line x1="685" y1="344" x2="685" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="673" y1="352" x2="697" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="678" y1="357" x2="692" y2="357" stroke="#111" stroke-width="2"/>
+<line x1="682" y1="362" x2="688" y2="362" stroke="#111" stroke-width="2"/>
+<text x="545" y="392" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">C1/C2 at U1 input, C3/C4 at U1 output</text>
+<text x="545" y="407" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">(LD1117 needs &gt;= 10uF on OUT to be stable)</text>
+<text x="760" y="278" font-size="11" text-anchor="middle" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<line x1="760" y1="284" x2="760" y2="300" stroke="#111" stroke-width="2"/>
+<rect x="753" y="300" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="773" y="317" font-size="12" text-anchor="start" font-weight="bold" fill="#111">R10</text>
+<text x="773" y="332" font-size="12" text-anchor="start" font-weight="normal" fill="#111">1k</text>
+<line x1="760" y1="340" x2="760" y2="352" stroke="#111" stroke-width="2"/>
+<path d="M750 352 h20 l-10 16 z" fill="#2ecc71" stroke="#111" stroke-width="2"/>
+<line x1="750" y1="368" x2="770" y2="368" stroke="#111" stroke-width="2"/>
+<line x1="760" y1="368" x2="760" y2="376" stroke="#111" stroke-width="2"/>
+<line x1="760" y1="376" x2="760" y2="384" stroke="#111" stroke-width="2"/>
+<line x1="748" y1="384" x2="772" y2="384" stroke="#111" stroke-width="2"/>
+<line x1="753" y1="389" x2="767" y2="389" stroke="#111" stroke-width="2"/>
+<line x1="757" y1="394" x2="763" y2="394" stroke="#111" stroke-width="2"/>
+<text x="776" y="364" font-size="12" text-anchor="start" font-weight="bold" fill="#111">D1 green</text>
+<text x="776" y="378" font-size="11" text-anchor="start" font-weight="normal" fill="#555">(GPS power)</text>
+<rect x="470" y="520" width="190" height="300" rx="6" fill="#f7f7f2" stroke="#111" stroke-width="2"/>
+<text x="565.0" y="494" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">U2  74AHCT125N</text>
+<text x="565.0" y="511" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">quad buffer, DIP-14, at 5 V (input high &gt;= 2.0 V)</text>
+<line x1="470" y1="550" x2="420" y2="550" stroke="#111" stroke-width="2"/>
+<path d="M420 550 l-8 -11 h-68 v22 h68 z" fill="#fff" stroke="#1f6fb2" stroke-width="1.5"/>
+<text x="407" y="555" font-size="13" text-anchor="end" font-weight="bold" fill="#1f6fb2">GPS_TX</text>
+<text x="478" y="555" font-size="13" text-anchor="start" font-weight="normal" fill="#111">1A</text>
+<text x="464" y="545" font-size="10" text-anchor="end" font-weight="normal" fill="#777">2</text>
+<line x1="470" y1="584" x2="420" y2="584" stroke="#111" stroke-width="2"/>
+<path d="M420 584 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="407" y="589" font-size="13" text-anchor="end" font-weight="bold" fill="#555">GND</text>
+<text x="478" y="589" font-size="13" text-anchor="start" font-weight="normal" fill="#111">1OE</text>
+<text x="464" y="579" font-size="10" text-anchor="end" font-weight="normal" fill="#777">1</text>
+<line x1="470" y1="618" x2="420" y2="618" stroke="#111" stroke-width="2"/>
+<path d="M420 618 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="407" y="623" font-size="13" text-anchor="end" font-weight="bold" fill="#8e44ad">PPS</text>
+<text x="478" y="623" font-size="13" text-anchor="start" font-weight="normal" fill="#111">2A</text>
+<text x="464" y="613" font-size="10" text-anchor="end" font-weight="normal" fill="#777">5</text>
+<line x1="470" y1="652" x2="420" y2="652" stroke="#111" stroke-width="2"/>
+<path d="M420 652 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="407" y="657" font-size="13" text-anchor="end" font-weight="bold" fill="#555">GND</text>
+<text x="478" y="657" font-size="13" text-anchor="start" font-weight="normal" fill="#111">2OE</text>
+<text x="464" y="647" font-size="10" text-anchor="end" font-weight="normal" fill="#777">4</text>
+<line x1="470" y1="686" x2="420" y2="686" stroke="#111" stroke-width="2"/>
+<path d="M420 686 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="407" y="691" font-size="13" text-anchor="end" font-weight="bold" fill="#555">GND</text>
+<text x="478" y="691" font-size="13" text-anchor="start" font-weight="normal" fill="#111">3A</text>
+<text x="464" y="681" font-size="10" text-anchor="end" font-weight="normal" fill="#777">9</text>
+<line x1="470" y1="720" x2="420" y2="720" stroke="#111" stroke-width="2"/>
+<path d="M420 720 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="407" y="725" font-size="13" text-anchor="end" font-weight="bold" fill="#c0392b">+5V</text>
+<text x="478" y="725" font-size="13" text-anchor="start" font-weight="normal" fill="#111">3OE</text>
+<text x="464" y="715" font-size="10" text-anchor="end" font-weight="normal" fill="#777">10</text>
+<line x1="470" y1="754" x2="420" y2="754" stroke="#111" stroke-width="2"/>
+<path d="M420 754 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="407" y="759" font-size="13" text-anchor="end" font-weight="bold" fill="#555">GND</text>
+<text x="478" y="759" font-size="13" text-anchor="start" font-weight="normal" fill="#111">4A</text>
+<text x="464" y="749" font-size="10" text-anchor="end" font-weight="normal" fill="#777">12</text>
+<line x1="470" y1="788" x2="420" y2="788" stroke="#111" stroke-width="2"/>
+<path d="M420 788 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="407" y="793" font-size="13" text-anchor="end" font-weight="bold" fill="#c0392b">+5V</text>
+<text x="478" y="793" font-size="13" text-anchor="start" font-weight="normal" fill="#111">4OE</text>
+<text x="464" y="783" font-size="10" text-anchor="end" font-weight="normal" fill="#777">13</text>
+<line x1="660" y1="560" x2="710" y2="560" stroke="#111" stroke-width="2"/>
+<path d="M710 560 l8 -11 h41 v22 h-41 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="723" y="565" font-size="13" text-anchor="start" font-weight="bold" fill="#c0392b">+5V</text>
+<text x="652" y="565" font-size="13" text-anchor="end" font-weight="normal" fill="#111">VCC</text>
+<text x="666" y="555" font-size="10" text-anchor="start" font-weight="normal" fill="#777">14</text>
+<line x1="660" y1="620" x2="710" y2="620" stroke="#111" stroke-width="2"/>
+<path d="M710 620 l8 -11 h59 v22 h-59 z" fill="#fff" stroke="#1f6fb2" stroke-width="1.5"/>
+<text x="723" y="625" font-size="13" text-anchor="start" font-weight="bold" fill="#1f6fb2">D0_RX</text>
+<text x="652" y="625" font-size="13" text-anchor="end" font-weight="normal" fill="#111">1Y</text>
+<text x="666" y="615" font-size="10" text-anchor="start" font-weight="normal" fill="#777">3</text>
+<line x1="660" y1="680" x2="710" y2="680" stroke="#111" stroke-width="2"/>
+<path d="M710 680 l8 -11 h68 v22 h-68 z" fill="#fff" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="723" y="685" font-size="13" text-anchor="start" font-weight="bold" fill="#8e44ad">D2_PPS</text>
+<text x="652" y="685" font-size="13" text-anchor="end" font-weight="normal" fill="#111">2Y</text>
+<text x="666" y="675" font-size="10" text-anchor="start" font-weight="normal" fill="#777">6</text>
+<line x1="660" y1="740" x2="710" y2="740" stroke="#111" stroke-width="2"/>
+<path d="M710 740 l8 -11 h41 v22 h-41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="723" y="745" font-size="13" text-anchor="start" font-weight="bold" fill="#555">GND</text>
+<text x="652" y="745" font-size="13" text-anchor="end" font-weight="normal" fill="#111">GND</text>
+<text x="666" y="735" font-size="10" text-anchor="start" font-weight="normal" fill="#777">7</text>
+<text x="565" y="810" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">3Y (8), 4Y (11): no connection</text>
+<text x="800" y="538" font-size="11" text-anchor="middle" font-weight="bold" fill="#c0392b">+5V</text>
+<line x1="800" y1="544" x2="800" y2="560" stroke="#111" stroke-width="2"/>
+<line x1="800" y1="560" x2="800" y2="578" stroke="#111" stroke-width="2"/>
+<line x1="786" y1="578" x2="814" y2="578" stroke="#111" stroke-width="3"/>
+<line x1="786" y1="586" x2="814" y2="586" stroke="#111" stroke-width="3"/>
+<line x1="800" y1="586" x2="800" y2="604" stroke="#111" stroke-width="2"/>
+<text x="818" y="580" font-size="12" text-anchor="start" font-weight="bold" fill="#111">C5</text>
+<text x="818" y="594" font-size="12" text-anchor="start" font-weight="normal" fill="#111">100nF</text>
+<line x1="800" y1="604" x2="800" y2="612" stroke="#111" stroke-width="2"/>
+<line x1="788" y1="612" x2="812" y2="612" stroke="#111" stroke-width="2"/>
+<line x1="793" y1="617" x2="807" y2="617" stroke="#111" stroke-width="2"/>
+<line x1="797" y1="622" x2="803" y2="622" stroke="#111" stroke-width="2"/>
+<text x="800" y="642" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">C5 right at</text>
+<text x="800" y="656" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">U2 pin 14 / 7</text>
+<text x="70" y="610" font-size="14" text-anchor="start" font-weight="bold" fill="#111">R4 TX -&gt; GPS RX (5 V -&gt; ~3.3 V divider)</text>
+<text x="70" y="645" font-size="13" text-anchor="start" font-weight="bold" fill="#16a085">D1_TX</text>
+<line x1="122" y1="640" x2="150" y2="640" stroke="#111" stroke-width="2"/>
+<rect x="150" y="633" width="40" height="14" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="170" y="628" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">R1 1k</text>
+<line x1="190" y1="640" x2="240" y2="640" stroke="#111" stroke-width="2"/>
+<circle cx="220" cy="640" r="4" fill="#111"/>
+<text x="246" y="645" font-size="13" text-anchor="start" font-weight="bold" fill="#16a085">GPS_RX</text>
+<line x1="220" y1="640" x2="220" y2="656" stroke="#111" stroke-width="2"/>
+<rect x="213" y="656" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="233" y="673" font-size="12" text-anchor="start" font-weight="bold" fill="#111">R2</text>
+<text x="233" y="688" font-size="12" text-anchor="start" font-weight="normal" fill="#111">2k</text>
+<line x1="220" y1="696" x2="220" y2="704" stroke="#111" stroke-width="2"/>
+<line x1="208" y1="704" x2="232" y2="704" stroke="#111" stroke-width="2"/>
+<line x1="213" y1="709" x2="227" y2="709" stroke="#111" stroke-width="2"/>
+<line x1="217" y1="714" x2="223" y2="714" stroke="#111" stroke-width="2"/>
+<text x="70" y="750" font-size="14" text-anchor="start" font-weight="bold" fill="#111">Pull resistors</text>
+<text x="70" y="766" font-size="11" text-anchor="start" font-weight="normal" fill="#555">(defined level with the GPS unplugged)</text>
+<text x="110" y="790" font-size="11" text-anchor="middle" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<line x1="110" y1="796" x2="110" y2="806" stroke="#111" stroke-width="2"/>
+<rect x="103" y="806" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="123" y="823" font-size="12" text-anchor="start" font-weight="bold" fill="#111">R3</text>
+<text x="123" y="838" font-size="12" text-anchor="start" font-weight="normal" fill="#111">100k</text>
+<line x1="110" y1="846" x2="110" y2="856" stroke="#111" stroke-width="2"/>
+<text x="110" y="872" font-size="11" text-anchor="middle" font-weight="bold" fill="#1f6fb2">GPS_TX</text>
+<text x="260" y="790" font-size="11" text-anchor="middle" font-weight="bold" fill="#8e44ad">PPS</text>
+<line x1="260" y1="796" x2="260" y2="806" stroke="#111" stroke-width="2"/>
+<rect x="253" y="806" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="273" y="823" font-size="12" text-anchor="start" font-weight="bold" fill="#111">R4</text>
+<text x="273" y="838" font-size="12" text-anchor="start" font-weight="normal" fill="#111">100k</text>
+<line x1="260" y1="846" x2="260" y2="856" stroke="#111" stroke-width="2"/>
+<line x1="260" y1="856" x2="260" y2="864" stroke="#111" stroke-width="2"/>
+<line x1="248" y1="864" x2="272" y2="864" stroke="#111" stroke-width="2"/>
+<line x1="253" y1="869" x2="267" y2="869" stroke="#111" stroke-width="2"/>
+<line x1="257" y1="874" x2="263" y2="874" stroke="#111" stroke-width="2"/>
+<text x="70" y="925" font-size="11" text-anchor="start" font-weight="normal" fill="#555">GPS TX idles high = no data; PPS idles low.</text>
+<text x="900" y="130" font-size="14" text-anchor="start" font-weight="bold" fill="#111">Voltage check (as now, read by gps_bridge.ino)</text>
+<text x="900" y="175" font-size="13" text-anchor="start" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<line x1="980" y1="170" x2="1000" y2="170" stroke="#111" stroke-width="2"/>
+<rect x="1000" y="163" width="40" height="14" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1020" y="158" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">R5 1k</text>
+<line x1="1040" y1="170" x2="1070" y2="170" stroke="#111" stroke-width="2"/>
+<text x="1076" y="175" font-size="13" text-anchor="start" font-weight="bold" fill="#111">A0   (GPS supply)</text>
+<text x="900" y="225" font-size="13" text-anchor="start" font-weight="bold" fill="#1f6fb2">GPS_TX</text>
+<line x1="980" y1="220" x2="1000" y2="220" stroke="#111" stroke-width="2"/>
+<rect x="1000" y="213" width="40" height="14" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1020" y="208" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">R6 1k</text>
+<line x1="1040" y1="220" x2="1070" y2="220" stroke="#111" stroke-width="2"/>
+<text x="1076" y="225" font-size="13" text-anchor="start" font-weight="bold" fill="#111">A1   (GPS TX level)</text>
+<text x="900" y="295" font-size="13" text-anchor="start" font-weight="bold" fill="#c0392b">+5V</text>
+<line x1="936" y1="290" x2="960" y2="290" stroke="#111" stroke-width="2"/>
+<rect x="960" y="283" width="40" height="14" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="980" y="278" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">R7 10k</text>
+<line x1="1000" y1="290" x2="1070" y2="290" stroke="#111" stroke-width="2"/>
+<circle cx="1040" cy="290" r="4" fill="#111"/>
+<text x="1076" y="295" font-size="13" text-anchor="start" font-weight="bold" fill="#111">A2   (5 V rail, 1.5 V reference)</text>
+<line x1="1040" y1="290" x2="1040" y2="304" stroke="#111" stroke-width="2"/>
+<rect x="1033" y="304" width="14" height="40" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1053" y="321" font-size="12" text-anchor="start" font-weight="bold" fill="#111">R8</text>
+<text x="1053" y="336" font-size="12" text-anchor="start" font-weight="normal" fill="#111">2.2k</text>
+<line x1="1040" y1="344" x2="1040" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="1028" y1="352" x2="1052" y2="352" stroke="#111" stroke-width="2"/>
+<line x1="1033" y1="357" x2="1047" y2="357" stroke="#111" stroke-width="2"/>
+<line x1="1037" y1="362" x2="1043" y2="362" stroke="#111" stroke-width="2"/>
+<text x="900" y="398" font-size="11" text-anchor="start" font-weight="normal" fill="#555">R5 / R6 only protect the pins; values match R_TOP / R_BOTTOM in the sketch.</text>
+<rect x="1400" y="440" width="120" height="250" rx="6" fill="#f7f7f2" stroke="#111" stroke-width="2"/>
+<text x="1460.0" y="414" font-size="15" text-anchor="middle" font-weight="bold" fill="#111">J1  Molex Micro-Fit 3.0</text>
+<text x="1460.0" y="431" font-size="12" text-anchor="middle" font-weight="normal" fill="#555">2 x 3, vertical header, to the GPS unit</text>
+<line x1="1400" y1="470" x2="1350" y2="470" stroke="#111" stroke-width="2"/>
+<path d="M1350 470 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1337" y="475" font-size="13" text-anchor="end" font-weight="bold" fill="#555">GND</text>
+<text x="1408" y="475" font-size="13" text-anchor="start" font-weight="normal" fill="#111">GND</text>
+<text x="1394" y="465" font-size="10" text-anchor="end" font-weight="normal" fill="#777">1</text>
+<line x1="1400" y1="508" x2="1350" y2="508" stroke="#111" stroke-width="2"/>
+<path d="M1350 508 l-8 -11 h-77 v22 h77 z" fill="#fff" stroke="#d35400" stroke-width="1.5"/>
+<text x="1337" y="513" font-size="13" text-anchor="end" font-weight="bold" fill="#d35400">3V3_GPS</text>
+<text x="1408" y="513" font-size="13" text-anchor="start" font-weight="normal" fill="#111">3V3</text>
+<text x="1394" y="503" font-size="10" text-anchor="end" font-weight="normal" fill="#777">2</text>
+<line x1="1400" y1="546" x2="1350" y2="546" stroke="#111" stroke-width="2"/>
+<path d="M1350 546 l-8 -11 h-68 v22 h68 z" fill="#fff" stroke="#1f6fb2" stroke-width="1.5"/>
+<text x="1337" y="551" font-size="13" text-anchor="end" font-weight="bold" fill="#1f6fb2">GPS_TX</text>
+<text x="1408" y="551" font-size="13" text-anchor="start" font-weight="normal" fill="#111">TX in</text>
+<text x="1394" y="541" font-size="10" text-anchor="end" font-weight="normal" fill="#777">3</text>
+<line x1="1400" y1="584" x2="1350" y2="584" stroke="#111" stroke-width="2"/>
+<path d="M1350 584 l-8 -11 h-68 v22 h68 z" fill="#fff" stroke="#16a085" stroke-width="1.5"/>
+<text x="1337" y="589" font-size="13" text-anchor="end" font-weight="bold" fill="#16a085">GPS_RX</text>
+<text x="1408" y="589" font-size="13" text-anchor="start" font-weight="normal" fill="#111">RX out</text>
+<text x="1394" y="579" font-size="10" text-anchor="end" font-weight="normal" fill="#777">4</text>
+<line x1="1400" y1="622" x2="1350" y2="622" stroke="#111" stroke-width="2"/>
+<path d="M1350 622 l-8 -11 h-41 v22 h41 z" fill="#fff" stroke="#8e44ad" stroke-width="1.5"/>
+<text x="1337" y="627" font-size="13" text-anchor="end" font-weight="bold" fill="#8e44ad">PPS</text>
+<text x="1408" y="627" font-size="13" text-anchor="start" font-weight="normal" fill="#111">PPS</text>
+<text x="1394" y="617" font-size="10" text-anchor="end" font-weight="normal" fill="#777">5</text>
+<line x1="1400" y1="660" x2="1350" y2="660" stroke="#111" stroke-width="2"/>
+<path d="M1350 660 l-8 -11 h-68 v22 h68 z" fill="#fff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="1337" y="665" font-size="13" text-anchor="end" font-weight="bold" fill="#c0392b">5V_ANT</text>
+<text x="1408" y="665" font-size="13" text-anchor="start" font-weight="normal" fill="#111">5V opt</text>
+<text x="1394" y="655" font-size="10" text-anchor="end" font-weight="normal" fill="#777">6</text>
+<text x="900" y="510" font-size="14" text-anchor="start" font-weight="bold" fill="#111">5 V for a 5 V GPS board / antenna (default OFF)</text>
+<text x="900" y="550" font-size="13" text-anchor="start" font-weight="bold" fill="#c0392b">+5V</text>
+<line x1="936" y1="545" x2="960" y2="545" stroke="#111" stroke-width="2"/>
+<rect x="960" y="535" width="44" height="20" fill="#fff" stroke="#111" stroke-width="2"/>
+<line x1="966" y1="545" x2="998" y2="545" stroke="#111" stroke-width="1"/>
+<text x="982" y="572" font-size="12" text-anchor="middle" font-weight="bold" fill="#111">F1</text>
+<text x="982" y="586" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">500mA PTC</text>
+<line x1="1004" y1="545" x2="1040" y2="545" stroke="#111" stroke-width="2"/>
+<circle cx="1046" cy="545" r="5" fill="#fff" stroke="#111" stroke-width="2"/>
+<circle cx="1070" cy="545" r="5" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1058" y="572" font-size="12" text-anchor="middle" font-weight="bold" fill="#111">JP1</text>
+<text x="1058" y="586" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">open</text>
+<line x1="1075" y1="545" x2="1100" y2="545" stroke="#111" stroke-width="2"/>
+<text x="1106" y="550" font-size="13" text-anchor="start" font-weight="bold" fill="#c0392b">5V_ANT</text>
+<text x="900" y="616" font-size="11" text-anchor="start" font-weight="normal" fill="#a00">Never close JP1 with the Freematics puck: it runs on 3.3 V.</text>
+<rect x="900" y="720" width="690" height="260" rx="6" fill="#fbfbfb" stroke="#bbb"/>
+<text x="914" y="746" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">Puck now (Freematics / u-blox 8):  red -&gt; 2 (3V3),  black -&gt; 1 (GND),</text>
+<text x="914" y="770" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">   its TX -&gt; 3,  its RX -&gt; 4.  5 and 6 empty.</text>
+<text x="914" y="794" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">UM980 later: 3V3 + GND + TX/RX the same; its PPS -&gt; 5. The antenna screws</text>
+<text x="914" y="818" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">   onto the UM980 board (SMA); the UM980 feeds the antenna bias itself.</text>
+<text x="914" y="842" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">Replaces the 1N4148 + 10k test fix: U2 drives D0 with a clean 5 V high</text>
+<text x="914" y="866" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">   and puts no current back into the GPS TX.</text>
+<text x="914" y="890" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">Mating cable: housing 43025-0600 + 6 x crimp 43030-0001 (Micro-Fit 3.0).</text>
+<text x="914" y="914" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">U2 in a DIP-14 socket. Keep C3/C4 and C5 close to U1 / U2.</text>
+<text x="914" y="938" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">Unused 74AHCT125 gates: inputs to GND, OE to +5V (outputs off).</text>
+<text x="914" y="962" font-size="12.5" text-anchor="start" font-weight="normal" fill="#222">Check before plugging the GPS: 3V3_GPS = 3.2-3.4 V, J1 pin 6 = 0 V.</text>
+</svg>
