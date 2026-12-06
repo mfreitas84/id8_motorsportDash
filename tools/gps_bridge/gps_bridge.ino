@@ -11,13 +11,18 @@
  *     speeds in turn, 1.2 s each, WITHOUT stopping (0.1.9: the owner's car logs with 0.1.8 showed the puck back at
  *     its power-on speed after a power dip, read as garbage at 115200). Found at another speed: the GPS is switched to
  *     GPS_BAUD and the port follows.
- *   - sets the GPS, in its RAM only (nothing permanent): RATE_HZ position fixes a second, NMEA GGA + RMC only; sent
+ *   - sets the GPS, in its RAM only (nothing permanent): RATE_HZ position fixes a second, NMEA GGA + RMC; sent
  *     when it is found and again whenever its lines come back after a pause (a GPS that restarted runs at its
  *     factory 1 Hz with every sentence on)
  *   - passes only WHOLE lines with a correct checksum to USB (garbage, half lines and the GPS's binary UBX answers
  *     stay out); its own status line goes between them
+ *   - 0.1.10: also GSA + GST (~2 a second) and GSV (once a second) for Track Dash's GPS diagnostics page. Timing comes
+ *     first: RMC / GGA go to USB the moment they arrive; the extras (and the status line) wait and go out only in the
+ *     gap before the next fix is due (GUARD_MS); a full queue drops extras, never a fix line. The GPS link runs at
+ *     230400 (twice the USB side) so the extras never hold a fix up inside the GPS either.
  *   - once a second adds its own status line (a proprietary NMEA sentence with a checksum, ignored by NMEA readers):
- *       $PMDEV,<version>,<state>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>*CS
+ *       $PMDEV,<version>,<state>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>,<uptime s>,<speed searches>,
+ *              <setups sent>,<extras dropped>*CS
  *     state: OK (good lines arriving) / SEARCH (bytes, but no good lines: looking for the GPS's speed) /
  *            NOGPS (nothing at all from the GPS)
  *   - takes one command from USB:  $PMDEV,RATE,<1..25>   (new fix rate, RAM only)
@@ -38,15 +43,18 @@
 #include <Arduino.h>
 #include "Arduino_LED_Matrix.h"   // part of the UNO R4 board package, nothing to install
 
-#define BRIDGE_VERSION "0.1.9"
+#define BRIDGE_VERSION "0.1.10"
 #define USB_BAUD 115200UL      // the R4 WiFi's USB goes through its ESP32-S3 bridge at this speed (~11 KB/s)
-#define GPS_BAUD 115200UL      // the speed the GPS is run at (it is switched to it once found at another)
+#define GPS_BAUD 230400UL      // the speed the GPS is run at (it is switched to it once found at another). 0.1.10:
+                               // twice the USB side, so a second's extra sentences (GSV ~1 KB) never hold up a fix
 #define RATE_HZ 10             // default fix rate (NEO-M9N: up to 25; M10: up to ~18 with fewer systems)
 #define LOST_MS 3000           // no good line for this long: look for the GPS's speed
 #define TRY_MS 1200            // time given to each speed while looking
+#define GUARD_MS 12            // an extra sentence goes out only if it is done this long before the next fix is due
+#define QN 24                  // extra sentences waiting for a gap (more: the newest are dropped, never a fix line)
 
 // the speeds tried, GPS_BAUD first (9600 = most u-blox 6 / 7 / 8 at power-on; 38400 = M9N / M10)
-static const unsigned long BAUDS[] = { GPS_BAUD, 9600UL, 38400UL, 230400UL, 57600UL, 4800UL };
+static const unsigned long BAUDS[] = { GPS_BAUD, 9600UL, 115200UL, 38400UL, 57600UL, 4800UL };
 static const uint8_t NBAUDS = sizeof(BAUDS) / sizeof(BAUDS[0]);
 
 // u-blox configuration keys (u-blox M9 / M10 interface description, UBX-CFG-VALSET)
@@ -55,6 +63,7 @@ static const uint32_t KEY_RATE_MEAS  = 0x30210001UL;  // U2, ms between fixes
 static const uint32_t KEY_GGA = 0x209100bbUL, KEY_RMC = 0x209100acUL;           // U1, per fix
 static const uint32_t KEY_GSV = 0x209100c5UL, KEY_GSA = 0x209100c0UL;
 static const uint32_t KEY_GLL = 0x209100caUL, KEY_VTG = 0x209100b1UL;
+static const uint32_t KEY_GST = 0x209100d4UL;
 
 // declared before any function: the Arduino IDE puts its own function prototypes above the first function, and
 // valset(const KV *, ...)'s prototype needs KV known there ("'KV' does not name a type" otherwise)
@@ -74,6 +83,15 @@ static uint8_t gpsLen = 0;
 static bool gpsOverflow = false;
 static bool hasFix = false;
 static unsigned long fixMs = 0;        // last GGA with a fix
+// 0.1.10: the fix lines (RMC, GGA) go to USB at once; the extra sentences (GSA, GSV, GST: diagnostics only) wait
+// here and go out only in the gap before the next fix is due, so they never delay a fix line
+static char q[QN][84];
+static uint8_t qHead = 0, qCount = 0;
+static unsigned long epochMs = 0;      // when the newest epoch's first fix line arrived
+static unsigned long rmcMs = 0, ggaMs = 0;
+static bool statusDue = false;
+// counters for the status line: uptime, speed searches, setups sent, extra sentences dropped (all since power-on)
+static unsigned long nSearch = 0, nSetup = 0, nDropped = 0;
 
 // ---- UBX frames ------------------------------------------------------------------------------------------
 static void ubxSend(uint8_t cls, uint8_t id, const uint8_t *payload, uint16_t len) {
@@ -128,6 +146,19 @@ static void legacyBaud(unsigned long baud) {
   ubxSend(0x06, 0x00, p, 20);                                                  // CFG-PRT
 }
 
+// the sentences, each "every n-th fix": GGA + RMC every fix (position, time, speed); GSA + GST about 2 a second and
+// GSV once a second (diagnostics: satellites, DOP, accuracy); GLL / VTG off (nothing new). Above 12 fixes a second
+// GSV (~1 KB) no longer fits in one fix's slot even at 230400 and would hold the next fix up inside the GPS: off then.
+static void setMsgs() {
+  uint8_t gsa = rateHz >= 2 ? rateHz / 2 : 1, gsv = rateHz <= 12 ? rateHz : 0;
+  KV m[] = { { KEY_GGA, 1, 1 }, { KEY_RMC, 1, 1 }, { KEY_GSA, gsa, 1 }, { KEY_GST, gsa, 1 }, { KEY_GSV, gsv, 1 },
+             { KEY_GLL, 0, 1 }, { KEY_VTG, 0, 1 } };
+  valset(m, 7);
+  legacyMsg(0x00, 1); legacyMsg(0x04, 1);                                     // GGA, RMC
+  legacyMsg(0x02, gsa); legacyMsg(0x07, gsa); legacyMsg(0x03, gsv);           // GSA, GST, GSV
+  legacyMsg(0x01, 0); legacyMsg(0x05, 0);                                     // GLL, VTG off
+}
+
 static void setRate(uint8_t hz) {
   if (hz < 1) hz = 1;
   if (hz > 25) hz = 25;
@@ -135,16 +166,13 @@ static void setRate(uint8_t hz) {
   KV kv[] = { { KEY_RATE_MEAS, (uint32_t)(1000 / hz), 2 } };
   valset(kv, 1);
   legacyRate((uint16_t)(1000 / hz));
+  setMsgs();                        // the extras' "every n-th fix" follows the rate
 }
 
 // rate + sentences, in the GPS's RAM (UBX frames only; nothing waits for an answer)
 static void configureGps() {
   setupMs = millis();
-  // only the two sentences a position needs: GGA (fix, satellites, height) and RMC (time, speed, course)
-  KV m[] = { { KEY_GGA, 1, 1 }, { KEY_RMC, 1, 1 }, { KEY_GSV, 0, 1 }, { KEY_GSA, 0, 1 }, { KEY_GLL, 0, 1 }, { KEY_VTG, 0, 1 } };
-  valset(m, 6);
-  legacyMsg(0x00, 1); legacyMsg(0x04, 1);                                     // GGA, RMC on
-  legacyMsg(0x01, 0); legacyMsg(0x02, 0); legacyMsg(0x03, 0); legacyMsg(0x05, 0);   // GLL, GSA, GSV, VTG off
+  nSetup++;
   setRate(rateHz);
 }
 
@@ -183,24 +211,67 @@ static bool nmeaOk(const char *s, uint8_t n) {
 static void sendLine(const char *s) { Serial.print(s); Serial.print("\r\n"); }
 
 static void sendStatus(unsigned long now) {
-  char body[96];
+  char body[128];
   const char *state = (lastGoodMs && now - lastGoodMs < 2000) ? "OK" : (lastByteMs && now - lastByteMs < 2000) ? "SEARCH" : "NOGPS";
   unsigned long age = lastGoodMs ? now - lastGoodMs : 0;
-  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age);
+  // 0.1.10 adds, at the end (older readers ignore them): uptime s, speed searches, setups sent, extras dropped
+  snprintf(body, sizeof(body), "PMDEV,%s,%s,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu", BRIDGE_VERSION, state, portBaud, rateHz, linesLastSecond, age,
+           now / 1000, nSearch, nSetup, nDropped);
   uint8_t cs = 0;
   for (const char *c = body; *c; c++) cs ^= (uint8_t)*c;
-  char out[110];
+  char out[140];
   snprintf(out, sizeof(out), "$%s*%02X", body, cs);
   sendLine(out);
 }
 
-// a good GPS line: passed to USB; GGA field 6 = fix quality (0 = none)
+// ms the USB side needs for n characters + CR LF (10 bits each)
+static unsigned long txMs(uint8_t n) { return ((unsigned long)(n + 2) * 10UL * 1000UL) / USB_BAUD + 1; }
+
+// may a line of n characters go out now without being on the wire when the next fix arrives?
+static bool gapFor(unsigned long now, uint8_t n) {
+  unsigned long period = 1000UL / rateHz;
+  if (!epochMs || now - epochMs > 2 * period + 50) return true;   // no fixes coming: nothing to protect
+  if (rmcMs && now - rmcMs < 30 && rmcMs > ggaMs) return false;    // this epoch's GGA is still coming after its RMC
+  unsigned long next = epochMs + period;
+  return now + txMs(n) + GUARD_MS <= next;
+}
+
+static void queueLine(const char *s, uint8_t n) {
+  if (qCount >= QN || n >= sizeof(q[0])) { nDropped++; return; }
+  uint8_t i = (qHead + qCount) % QN;
+  memcpy(q[i], s, n); q[i][n] = 0;
+  qCount++;
+}
+
+// the waiting extras (and the status line), while the gap lasts
+static void sendWaiting(unsigned long now) {
+  while (qCount && gapFor(now, (uint8_t)strlen(q[qHead]))) {
+    sendLine(q[qHead]);
+    qHead = (qHead + 1) % QN; qCount--;
+    now = millis();
+  }
+  if (statusDue && gapFor(now, 100)) { statusDue = false; sendStatus(now); }
+}
+
+// a good GPS line: fix lines (RMC, GGA) to USB at once, any other sentence waits for a gap; GGA field 6 = fix quality
 static void goodLine(unsigned long now) {
   bool afterPause = !lastGoodMs || now - lastGoodMs >= 500;   // between 10 Hz fixes the pause is ~0.1 s
   lastGoodMs = now;
   linesThisSecond++;
-  sendLine(gpsLine);
-  if (strncmp(gpsLine + 3, "GGA", 3) == 0) {
+  bool rmc = strncmp(gpsLine + 3, "RMC", 3) == 0, gga = strncmp(gpsLine + 3, "GGA", 3) == 0;
+  // an epoch starts with its RMC (u-blox sends RMC first), or with a GGA that has no RMC just before it
+  // A line is read a little late when the loop was busy sending, never early: so the epoch keeps the EARLIEST phase
+  // seen (the one expected from the last epoch, when this one was read later than that), and resets when far off.
+  bool start = rmc || (gga && (!rmcMs || now - rmcMs > 500UL / rateHz));
+  if (start) {
+    unsigned long period = 1000UL / rateHz, expect = epochMs + period;
+    long off = (long)(now - expect);
+    epochMs = (epochMs && off >= 0 && off < (long)(period / 4)) ? expect : now;
+  }
+  if (rmc) rmcMs = now;
+  if (rmc || gga) { sendLine(gpsLine); if (gga) ggaMs = millis(); }
+  else queueLine(gpsLine, gpsLen);
+  if (gga) {
     const char *q = gpsLine;
     for (uint8_t k = 0; k < 6 && q; k++) { q = strchr(q, ','); if (q) q++; }
     if (q && *q >= '1' && *q <= '9') { hasFix = true; fixMs = now; }
@@ -257,7 +328,7 @@ void loop() {
     lastByteMs = now;
     if (c == '$') { gpsLen = 0; gpsOverflow = false; }                       // a line starts (drops any junk before it)
     if (c == '\n' || c == '\r') {
-      if (gpsLen && !gpsOverflow) { gpsLine[gpsLen] = 0; if (nmeaOk(gpsLine, gpsLen)) goodLine(now); }
+      if (gpsLen && !gpsOverflow) { gpsLine[gpsLen] = 0; if (nmeaOk(gpsLine, gpsLen)) goodLine(millis()); }   // millis(): now goes stale while lines are sent
       gpsLen = 0; gpsOverflow = false;
     } else if (gpsLen < sizeof(gpsLine) - 1) gpsLine[gpsLen++] = (char)c;
     else gpsOverflow = true;
@@ -275,6 +346,7 @@ void loop() {
   // no good line for LOST_MS: the next speed, TRY_MS each (never blocks: the status keeps going out)
   bool lost = !lastGoodMs || now - lastGoodMs > LOST_MS;
   if (lost && now - tryMs >= TRY_MS) {
+    if (tryIdx == 0) nSearch++;                                           // a new round of looking
     tryIdx = (tryIdx + 1) % NBAUDS;
     tryMs = now;
     gpsPort(BAUDS[tryIdx]);
@@ -285,8 +357,9 @@ void loop() {
   if (now - lastStatusMs >= 1000) {
     lastStatusMs = now;
     linesLastSecond = linesThisSecond; linesThisSecond = 0;
-    sendStatus(now);
+    statusDue = true;                                                    // goes out in the next gap
   }
+  sendWaiting(millis());
   bool live = lastGoodMs && now - lastGoodMs < 2000;
   digitalWrite(LED_BUILTIN, live ? HIGH : LOW);
   if (hasFix && now - fixMs > 3000) hasFix = false;                     // no GGA with a fix for 3 s

@@ -36,6 +36,14 @@ for (let i = 0; i < 20; i++) {          // 2 s at 10 Hz
   usbLines.push(cs('GNRMC,' + tt + ',A,3845.0356,N,00923.6514,W,63.52,118.9,061226,,,A'));
   usbLines.push(cs('GNGGA,' + tt + ',3845.0356,N,00923.6514,W,1,12,0.84,96.1,M,51.2,M,,'));
 }
+// gps_bridge 0.1.10: GSA + GST twice a second, GSV once (u-blox 8: NMEA 4.0, no system id in GSA)
+const usbExtra = [
+  'GNGSA,A,3,02,05,12,15,18,25,,,,,,,1.48,0.84,1.22', 'GNGSA,A,3,67,68,78,77,,,,,,,,,1.48,0.84,1.22',
+  'GNGST,143512.90,0.9,,,,1.1,0.8,1.9',
+  'GPGSV,3,1,10,02,45,120,41,05,62,300,43,12,30,050,38,15,20,210,33', 'GPGSV,3,2,10,18,55,080,42,25,40,250,39,29,15,330,,10,05,180,',
+  'GPGSV,3,3,10,20,08,020,19,26,10,290,24', 'GLGSV,2,1,06,67,50,040,37,68,35,110,35,78,25,280,31,77,40,200,36',
+  'GLGSV,2,2,06,79,12,320,,85,02,150,',
+].map(cs);
 const now = 1e12;
 const ExtLike = (o) => { const hz = o.rate; delete o.rate; return Object.assign({ state: () => o.st, rate: () => hz, stats: { lines: 18342, bad: 12 }, status: { port: '/dev/ttyACM0' } }, o); };
 
@@ -47,12 +55,12 @@ function shot(src, name) {
 }
 shot({
   carNmea: { s: carFix, t: now - 400 }, carNmeaHz: 1, carHz: 1, carNoFix: false, roadKmh: 118.6,
-  ext: ExtLike({ st: 'ok', rate: 10, recent: usbLines.map((l, i) => ({ t: now - 1990 + i * 50, l })),
+  ext: ExtLike({ st: 'ok', rate: 10, recent: usbLines.map((l, i) => ({ t: now - 1990 + i * 50, l })).concat(usbExtra.map((l, i) => ({ t: now - 80 + i * 3, l }))),
     last: { t: now - 40, utc: Date.UTC(2026, 11, 6, 14, 35, 12, 900), lat: 38.750593, lon: -9.394190, kmh: 117.64, course: 118.9, q: 1, sats: 12, hdop: 0.84, alt: 96.1 },
-    bridge: { version: '0.1.9', state: 'OK', baud: 115200, rate: 10, lps: 20, at: now - 300 } }),
+    bridge: { version: '0.1.10', state: 'OK', baud: 230400, rate: 10, lps: 37, at: now - 300, uptimeS: 754, searches: 1, setups: 2, dropped: 0 } }),
 }, 'gps-diag-1-both.png');
 shot({
   carNmea: { s: ['GNGGA,143512.00,,,,,0,00,99.99,,,,,,', 'GNRMC,143512.00,V,,,,,,,061226,,,N,V', 'GNGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99,1',
     'GPGSV,1,1,03,02,45,120,18,05,62,300,,12,30,050,15,1'].map(cs).join('\r\n'), t: now - 600 }, carNmeaHz: 1, carHz: 0, carNoFix: true, roadKmh: 0,
-  ext: ExtLike({ st: 'nodata', rate: 0, recent: [], last: null, bridge: { version: '0.1.9', state: 'SEARCH', baud: 9600, rate: 10, lps: 0, at: now - 500 } }),
+  ext: ExtLike({ st: 'nodata', rate: 0, recent: [], last: null, bridge: { version: '0.1.10', state: 'SEARCH', baud: 9600, rate: 10, lps: 0, at: now - 500, uptimeS: 14, searches: 1, setups: 1, dropped: 0 } }),
 }, 'gps-diag-2-nofix.png');

@@ -5,7 +5,7 @@
  *   GPS -> Arduino (tools/gps_bridge) -> USB -> /dev/ttyACM0 -> mdev-gps helper (root: apps cannot open serial
  *   ports) -> /dev/shm/mdev-gps/nmea.txt -> here
  *
- * The helper appends everything the port sends to nmea.txt and empties it once it is over 256 KB; it writes
+ * The helper appends everything the port sends to nmea.txt and empties it once it is over 1 MB (helper 0.1.1; 256 KB before); it writes
  * /dev/shm/mdev-gps/status ({ t, port, reading, stty, bytes, baud }) every second. This module reads only the
  * new bytes each time poll() runs (10 Hz), checks every NMEA checksum (a damaged line is dropped and counted,
  * never used), and turns $..RMC + $..GGA of the same time into one fix:
@@ -13,7 +13,8 @@
  *   { t (ms, this clock, when read), utc (ms, the GPS's own time: the lap timer uses this), lat, lon,
  *     kmh, course (deg, null when slow), q (GGA quality, 1 = fix), sats, hdop, alt }
  *
- * The bridge's own status line ($PMDEV,<version>,<OK|NOGPS>,<baud>,<rate>,<lines/s>,<ms>) is kept as `bridge`.
+ * The bridge's own status line ($PMDEV,<version>,<OK|SEARCH|NOGPS>,<baud>,<rate>,<lines/s>,<ms>[,<uptime s>,<searches>,
+ * <setups>,<extras dropped>] - the last four from gps_bridge 0.1.10) is kept as `bridge`.
  *
  *   const g = new ExtGps({ dir });            // dir: default /dev/shm/mdev-gps
  *   const fixes = g.poll(Date.now());         // the fixes that arrived since the last call (oldest first)
@@ -21,19 +22,19 @@
  *   g.last        the newest fix (or null);   g.rate(now)  fixes a second, over the last 2 s
  *   g.stats       { lines, bad, fixes, nofix, bytes }
  *   g.feeding(now)    a port and bytes in the last 3 s;   g.gpsSilent(now)  the bridge says NOGPS / SEARCH
- *   g.recent      the good lines of the last 2 s, { t, l } (Settings > GPS diagnostics reads GSA / GSV / GST from them)
+ *   g.recent      the good lines of the last 2.5 s, { t, l } (Settings > GPS diagnostics reads GSA / GSV / GST from them)
  */
 const fs = require('fs');
 const path = require('path');
 
 const DIR = process.env.MDEV_GPS_DIR || '/dev/shm/mdev-gps';
-const READ_MAX = 65536;          // at most this much per poll (the file is emptied at 256 KB anyway)
+const READ_MAX = 65536;          // at most this much per poll (the file is emptied at 1 MB anyway)
 const STATUS_MS = 1000;          // status file read at most once a second
 const HELPER_STALE_S = 10;       // helper status older than this: helper not running
 const FIX_STALE_MS = 1500;       // no fix for this long: state is no longer 'ok'
 const KN = 1.852;
 const BAD_KEEP = 5;              // damaged lines kept for the report
-const RECENT_MS = 2000;          // good lines kept this long for the GPS diagnostics page
+const RECENT_MS = 2500;          // good lines kept this long for the GPS diagnostics page (GSV comes once a second)
 
 /** NMEA checksum: XOR of the characters between '$' and '*'. */
 function checksumOk(line) {
@@ -79,7 +80,10 @@ function parse(line) {
         return { type: 'gga', time: f[1], lat: coord(f[2], f[3]), lon: coord(f[4], f[5]), q: num(f[6]) || 0,
             sats: num(f[7]), hdop: num(f[8]), alt: num(f[9]) };
     }
-    if (id === 'PMDEV') return { type: 'pmdev', version: f[1], state: f[2], baud: num(f[3]), rate: num(f[4]), lps: num(f[5]), ageMs: num(f[6]) };
+    if (id === 'PMDEV') {
+        return { type: 'pmdev', version: f[1], state: f[2], baud: num(f[3]), rate: num(f[4]), lps: num(f[5]), ageMs: num(f[6]),
+            uptimeS: num(f[7]), searches: num(f[8]), setups: num(f[9]), dropped: num(f[10]) };      // (null before bridge 0.1.10)
+    }
     return null;
 }
 
@@ -230,7 +234,9 @@ class ExtGps {
         L.push('state: ' + this.state(now) + (this.last ? ', last fix ' + ((now - this.last.t) / 1000).toFixed(1) + ' s ago' : ''));
         L.push('helper (mdev-gps): ' + (s ? 'port ' + (s.port || 'none') + ', reading ' + s.reading + ', stty ' + s.stty + ', baud ' + s.baud + ', file ' + s.bytes + ' B, status ' + Math.round(now / 1000 - s.t) + ' s old'
             : 'no status in ' + this.dir + ' (install "mdev USB GPS helper" from the Store)'));
-        L.push('bridge: ' + (b ? 'gps_bridge ' + b.version + ' ' + b.state + ', GPS ' + b.baud + ' baud, ' + b.rate + ' Hz set, ' + b.lps + ' lines/s, ' + Math.round((now - b.at) / 1000) + ' s ago' : 'no $PMDEV line (another GPS, or none)'));
+        L.push('bridge: ' + (b ? 'gps_bridge ' + b.version + ' ' + b.state + ', GPS ' + b.baud + ' baud, ' + b.rate + ' Hz set, ' + b.lps + ' lines/s, ' + Math.round((now - b.at) / 1000) + ' s ago'
+            + (b.uptimeS !== null ? ', up ' + b.uptimeS + ' s, speed searches ' + b.searches + ', setups ' + b.setups + ', extras dropped ' + b.dropped : '')
+            : 'no $PMDEV line (another GPS, or none)'));
         L.push('lines ' + this.stats.lines + ' good, ' + this.stats.bad + ' damaged (checksum), fixes ' + this.stats.fixes + ', no-fix epochs ' + this.stats.nofix + ', rate ' + this.rate(now).toFixed(1) + '/s');
         if (this.badSample.length) L.push('damaged lines, newest last: ' + this.badSample.join('  '));
         if (this.last) L.push('last fix: q ' + this.last.q + ', ' + this.last.sats + ' satellites, hdop ' + this.last.hdop + ', ' + (this.last.kmh === null ? '-' : this.last.kmh.toFixed(1)) + ' km/h');

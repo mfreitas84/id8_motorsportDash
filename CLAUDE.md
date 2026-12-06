@@ -490,6 +490,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   reaches the app, road speed. Car = its receiver's NMEA (`gnss.carNmea`, needs "GPS test" on; else GPSData position only);
   USB = `ext.recent` (good lines of the last 2 s, new in ext_gps.js) + `ext.last`. The bridge sends only GGA + RMC, so
   USB in-view / signal / PDOP stay "--". Preview: `node tools/preview_gps_diag.js`. Tests: tests/test_gps_diag.js.
+  **gps_bridge 0.1.10 + mdev-gps 0.1.1 (owner: more GPS data "only if zero impact on timing"):** the GPS also sends GSA +
+  GST (~2/s) and GSV (1/s; off above 12 Hz). GPS link 230400 (2x the USB side: the 1 KB GSV burst fits in one 100 ms
+  fix slot); RMC / GGA go to USB at once, extras + status wait in a 24-line queue and go out only in the gap before the
+  next fix (12 ms guard; epoch phase = earliest RMC arrival; never between an RMC and its GGA); full queue = extra
+  dropped, never a fix. PC simulation (blocking USB writes, serial GPS link): fix-line delay identical with / without
+  extras at 10 and 25 Hz (mean 7.8, max 10 ms). `$PMDEV` gains uptime s, speed searches, setups, extras dropped (parsed
+  by ext_gps, shown on the page + report). Helper file cap 256 KB -> 1 MB (emptied less often than before). The page
+  takes the newest GSA / GSV / GST burst (`ext.recent` now 2.5 s). Not yet flashed. Perf 0.1.7 = the shared ext_gps only.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

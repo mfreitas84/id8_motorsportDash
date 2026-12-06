@@ -61,7 +61,7 @@ function summarize(lines) {
             if (ft !== null && (o.fixType === null || ft > o.fixType)) o.fixType = ft;
             const sys = SYSID[num(f[18])] || (talk !== 'GN' ? TALKER[talk] : null);
             for (let i = 3; i <= 14; i++) {
-                const sv = num(f[i]); if (sv === null) continue;
+                const sv = num(f[i]); if (sv === null || !Number.isInteger(sv) || sv <= 0) continue;     // a short GSA: not a DOP
                 const s = sys || sysOfSv(sv);
                 if (usedSet.has(s + sv)) continue;
                 usedSet.add(s + sv); used[s] = (used[s] || 0) + 1;
@@ -119,6 +119,18 @@ function metres(a, b) {
     return Math.sqrt(x * x + y * y) * R;
 }
 
+/** The newest lines of each kind from the USB GPS's recent lines: every sentence of the last 1.1 s, and of GSA / GSV /
+ *  GST (sent once or twice a second, several lines at once) only the newest burst (lines within 60 ms of its last). */
+function newest(recent, now) {
+    const kindOf = (l) => l.slice(3, 6), last = {};
+    recent.forEach((x) => { if (now - x.t <= 2500) last[kindOf(x.l)] = x.t; });
+    return recent.filter((x) => {
+        const k = kindOf(x.l);
+        if (k === 'GSA' || k === 'GSV' || k === 'GST') return now - x.t <= 2500 && last[k] - x.t <= 60;
+        return now - x.t <= 1100;
+    }).map((x) => x.l);
+}
+
 const EXT_STATUS = { ok: 'FIX', nofix: 'NO FIX', nodata: 'NO DATA', noport: 'NOT PLUGGED IN', nohelper: 'NO HELPER' };
 
 function model(src, now) {
@@ -137,8 +149,8 @@ function model(src, now) {
     car.note = fresh ? 'built-in receiver, its NMEA' : gpsData ? 'GPSData only: turn Settings "GPS test" on' : 'turn Settings "GPS test" on';
     // ---- USB ----
     const e = src.ext, st = e ? e.state(now) : 'nohelper';
-    const recent = e && e.recent ? e.recent.filter((x) => now - x.t <= 1100) : [];
-    const usb = summarize(recent.map((x) => x.l));
+    // gps_bridge 0.1.10 sends GSA / GST ~2 a second and GSV once a second: take the newest burst of each kind
+    const usb = summarize(e && e.recent ? newest(e.recent, now) : []);
     const L = e && e.last && now - e.last.t < STALE_MS ? e.last : null;
     if (L) {          // the merged fix is the reference (summarize saw only the last second's lines)
         usb.valid = true; usb.lat = L.lat; usb.lon = L.lon; usb.q = L.q; usb.used = L.sats; usb.alt = L.alt; usb.utc = L.utc;
@@ -155,8 +167,10 @@ function model(src, now) {
     const b = e && e.bridge && now - e.bridge.at < STALE_MS ? e.bridge : null;
     usb.status = EXT_STATUS[st] || String(st).toUpperCase();
     if (b && b.state !== 'OK' && st !== 'noport' && st !== 'nohelper') usb.status = b.state === 'SEARCH' ? 'FINDING SPEED' : 'GPS SILENT';
-    usb.note = b ? 'bridge ' + b.version + ' ' + b.state + ', ' + b.baud + ' baud, ' + b.rate + ' Hz set'
+    usb.note = b ? 'bridge ' + b.version + ' ' + b.state + ', ' + b.baud + ' bd, ' + b.rate + ' Hz'
+        + (b.uptimeS !== null && b.uptimeS !== undefined ? ', up ' + upText(b.uptimeS) + ', searches ' + b.searches + ', setups ' + b.setups : '')
         : e && e.status && e.status.port ? e.status.port + ', no bridge status' : 'mdev USB GPS helper + a USB GPS';
+    usb.dropped = b && typeof b.dropped === 'number' ? b.dropped : null;
     usb.bad = e ? e.stats.bad : 0; usb.good = e ? e.stats.lines : 0;
     // ---- side by side ----
     const cmp = {
@@ -177,6 +191,7 @@ const f = (v, d, unit) => (v === null || v === undefined || !isFinite(v) ? '--' 
 const by = (m) => (m ? ORDER.concat(Object.keys(m).filter((k) => ORDER.indexOf(k) < 0)).filter((k) => m[k]).map((k) => k + ' ' + m[k]).join('  ') : '');
 const Q = { 0: 'none', 1: 'GPS', 2: 'DGPS', 4: 'RTK fixed', 5: 'RTK float', 6: 'dead reckoning' };
 const MODE = { A: 'autonomous', D: 'differential', E: 'estimated', N: 'no fix', R: 'RTK', F: 'RTK float', M: 'manual', S: 'simulated' };
+const upText = (s) => (s >= 3600 ? Math.floor(s / 3600) + 'h' + String(Math.floor(s / 60) % 60).padStart(2, '0') : s >= 60 ? Math.floor(s / 60) + 'm' : s + 's');
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 3) + '...' : s);
 
 const ROWS = [
@@ -189,7 +204,7 @@ const ROWS = [
     ['DOP', (c) => (c.pdop === null && c.hdop === null ? '--' : 'P ' + f(c.pdop, 2) + '   H ' + f(c.hdop, 2) + '   V ' + f(c.vdop, 2))],
     ['Accuracy (1 sigma)', (c) => (c.sigLat === null ? '--' : 'lat ' + f(c.sigLat, 1) + ' m   lon ' + f(c.sigLon, 1) + ' m   alt ' + f(c.sigAlt, 1) + ' m')],
     ['Fix rate', (c) => f(c.hz, 1, ' Hz') + (c.nmeaHz !== null ? '   (' + c.nmeaHz.toFixed(1) + ' epochs/s)' : '')],
-    ['NMEA lines', (c) => (c.linesHz === null ? '--' : c.linesHz.toFixed(1) + ' /s' + (c.bad !== undefined ? '   damaged ' + c.bad + ' of ' + (c.bad + c.good) : ''))],
+    ['NMEA lines', (c) => (c.linesHz === null ? '--' : c.linesHz.toFixed(1) + ' /s' + (c.bad !== undefined ? '   damaged ' + c.bad + ' of ' + (c.bad + c.good) : '') + (typeof c.dropped === 'number' ? '   extras dropped ' + c.dropped : ''))],
     ['Speed', (c) => f(c.kmh, 1, ' km/h') + (c.vtgKmh !== null ? '   (VTG ' + c.vtgKmh.toFixed(1) + ')' : '')],
     ['Heading', (c) => f(c.course, 1, ' deg')],
     ['Altitude', (c) => f(c.alt, 1, ' m') + (c.geoid !== null && c.alt !== null ? '   (geoid ' + (c.geoid >= 0 ? '+' : '') + c.geoid.toFixed(1) + ' m)' : '')],
@@ -222,13 +237,13 @@ function sheet(get, kitSheet, kitCanvas) {
             [[c1, 'CAR GPS', m.car.note], [c2, 'USB GPS', m.usb.note]].forEach(([cx0, head, note]) => {
                 r.roundRect(cx0 - 14, top - 22, colW, ROWS.length * rh + 30, 10, withAlpha('#ffffff', 0.05));
                 r.text(head, cx0, top - 2, 18, '#5aa0ff', { font: 'bold', spacing: 1.5 });
-                r.text(cut(note, 52), cx0 + 110, top - 2, 16, t.dim);
+                r.text(cut(note, 66), cx0 + 110, top - 2, 16, t.dim);
             });
             ROWS.forEach(([label, fn], i) => {
                 const yy = top + 22 + i * rh;
                 r.text(label, lx, yy, 17, t.dim);
                 [[c1, m.car], [c2, m.usb]].forEach(([cx0, c]) => {
-                    const v = cut(String(fn(c)), 60);
+                    const v = cut(String(fn(c)), 66);
                     r.text(v, cx0, yy, 17, i === 0 ? statusColor(v, t) : t.text, { font: i === 0 ? 'bold' : undefined });
                 });
             });

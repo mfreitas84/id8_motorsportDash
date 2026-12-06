@@ -10,7 +10,8 @@ u-blox GPS --(pins 0/1)--> Uno R4 WiFi --(USB-C)--> head unit /dev/ttyACM0 --> r
 ## Flash
 Arduino IDE: board "Arduino UNO R4 WiFi" (Boards Manager: "Arduino UNO R4 Boards"), open `gps_bridge.ino`, Upload.
 Check on a PC with the Serial Monitor at 115200: one `$PMDEV,...,NOGPS,...` line a second with no GPS; with a GPS,
-`$GNGGA` / `$GNRMC` lines at the fix rate and `$PMDEV,...,OK,115200,10,20,...`.
+`$GNRMC` / `$GNGGA` lines at the fix rate, `$GNGSA` / `$GNGST` about twice a second, `$G?GSV` once a second and
+`$PMDEV,0.1.10,OK,230400,10,<lines>,...`.
 
 ## Wiring
 | GPS board | Uno R4 WiFi |
@@ -23,16 +24,23 @@ Check on a PC with the Serial Monitor at 115200: one `$PMDEV,...,NOGPS,...` line
 Antenna on the board's SMA / u.FL socket, where it sees the sky (roof or rear shelf).
 
 ## What the sketch does
-- Listens at 115200; while no correct NMEA line arrives for 3 s it tries 9600, 38400, 230400, 57600 and 4800 in turn
-  (1.2 s each, without stopping), then switches the GPS to 115200 (0.1.9: the puck powers up at its own speed).
+- Listens at 230400 (0.1.10; 115200 before); while no correct NMEA line arrives for 3 s it tries 9600, 115200, 38400,
+  57600 and 4800 in turn (1.2 s each, without stopping), then switches the GPS to 230400 (0.1.9: the puck powers up at
+  its own speed). 230400 is twice the USB side, so the extra sentences below never hold a fix up inside the GPS.
 - Passes only whole NMEA lines with a correct checksum to USB.
 - Re-sends its setup (rate, GGA + RMC) whenever the GPS speaks again after a pause (a GPS that restarted is back at 1 Hz).
-- Sets the fix rate (10 Hz default, `RATE_HZ`) and NMEA GGA + RMC only. **RAM only**: nothing is stored in the GPS;
-  the sketch sets it again at every start.
+- Sets the fix rate (10 Hz default, `RATE_HZ`) and the sentences: GGA + RMC every fix (position, time, speed: what lap
+  timing uses); 0.1.10 adds GSA + GST about twice a second and GSV once a second (fix type, satellites per
+  constellation, signal, DOP, accuracy: Track Dash's Settings > GPS diagnostics). GSV stays off above 12 Hz (it no
+  longer fits in one fix's slot). **RAM only**: nothing is stored in the GPS; the sketch sets it again at every start.
+- **Timing first (0.1.10):** RMC / GGA go to USB the moment they arrive. The extra sentences and the status line wait
+  in a small queue and go out only in the gap before the next fix is due (12 ms margin); if the queue is full an extra
+  is dropped (counted), never a fix line. Simulated on a PC at 10 and 25 Hz: fix lines leave exactly as early with the
+  extras as without (mean 7.8 ms, max 10 ms = the line's own time on the USB wire), every extra delivered.
 - Adds a status line each second:
-  `$PMDEV,<version>,<OK|SEARCH|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>*CS` (SEARCH = bytes but no
-  correct lines: looking for the GPS speed).
-  It goes out only between whole GPS lines, never inside one.
+  `$PMDEV,<version>,<OK|SEARCH|NOGPS>,<baud>,<rate Hz>,<lines last s>,<ms since last good line>,<uptime s>,<speed searches>,<setups sent>,<extras dropped>*CS`
+  (SEARCH = bytes but no correct lines: looking for the GPS speed; the last four from 0.1.10, counted since power-on:
+  uptime falling back = the R4 restarted, e.g. a power dip). It goes out only between whole GPS lines, in a gap.
 - LED matrix (R4 WiFi): "GPS" steady while correct GPS lines arrive, blinking otherwise; a full bottom row
   once the GPS has a position fix.
 - USB command `$PMDEV,RATE,<1..25>` changes the fix rate.

@@ -18,7 +18,7 @@ OUT=$D/nmea.txt
 ST=$D/status
 BAUD=${MDEV_GPS_BAUD:-115200}
 EVERY=${MDEV_GPS_EVERY:-1}
-MAX=${MDEV_GPS_MAX:-262144}
+MAX=${MDEV_GPS_MAX:-1048576}         # 1 MB (0.1.1: was 256 KB; with gps_bridge 0.1.10's extra sentences it is emptied less often than before)
 DEV=${MDEV_GPS_DEV:-/dev}             # (tests point these at a folder of fake ports)
 STTY=${MDEV_GPS_STTY:-stty}
 

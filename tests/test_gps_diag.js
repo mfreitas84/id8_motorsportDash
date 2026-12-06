@@ -57,7 +57,7 @@ ok('model: GPS test off falls back to the dash fix', () => {
   assert.strictEqual(m.car.status, 'FIX'); assert.strictEqual(m.car.lat, 38.7); assert(/GPS test/.test(m.car.note));
 });
 
-ok('ExtGps keeps the good lines of the last 2 s', () => {
+ok('ExtGps keeps the good lines of the last 2.5 s', () => {
   const fs = require('fs'), os = require('os');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gd-'));
   const { ExtGps } = require(path.join(__dirname, '..', 'apps/mdev_trackdash/ext_gps'));
@@ -66,7 +66,31 @@ ok('ExtGps keeps the good lines of the last 2 s', () => {
   fs.appendFileSync(path.join(dir, 'nmea.txt'), cs('GNGSA,A,3,02,,,,,,,,,,,,1.5,0.9,1.2,1') + '\r\n$GNGGA,junk*11\r\n');
   g.poll(1100); assert.strictEqual(g.recent.length, 1);
   fs.appendFileSync(path.join(dir, 'nmea.txt'), cs('GNGSA,A,3,05,,,,,,,,,,,,1.5,0.9,1.2,1') + '\r\n');
-  g.poll(3500); assert.strictEqual(g.recent.length, 1); assert(/,05,/.test(g.recent[0].l));
+  g.poll(3700); assert.strictEqual(g.recent.length, 1); assert(/,05,/.test(g.recent[0].l));
+});
+
+ok('bridge 0.1.10 status: counters parsed, older status still parsed', () => {
+  const { parse } = require(path.join(__dirname, '..', 'apps/mdev_trackdash/ext_gps'));
+  const a = parse(cs('PMDEV,0.1.10,OK,230400,10,37,12,754,1,2,0'));
+  assert.deepStrictEqual([a.baud, a.lps, a.uptimeS, a.searches, a.setups, a.dropped], [230400, 37, 754, 1, 2, 0]);
+  const b = parse(cs('PMDEV,0.1.9,OK,115200,10,20,12'));
+  assert.strictEqual(b.lps, 20); assert.strictEqual(b.uptimeS, null);
+});
+
+ok('USB: the newest GSA / GSV burst only (no satellites counted twice over two seconds)', () => {
+  const now = 1e12, gsa = cs('GNGSA,A,3,02,05,12,,,,,,,,,,1.5,0.9,1.2'), gsv = cs('GPGSV,1,1,03,02,45,120,44,05,62,300,40,12,30,050,38');
+  const gsvOld = cs('GPGSV,1,1,02,07,45,120,44,09,62,300,40');
+  const ext = { state: () => 'ok', rate: () => 10, stats: { lines: 1, bad: 0 }, status: { port: '/dev/ttyACM0' },
+    recent: [{ t: now - 1100, l: gsvOld }, { t: now - 600, l: gsa }, { t: now - 100, l: gsa }, { t: now - 100, l: gsv }], last: null,
+    bridge: { version: '0.1.10', state: 'OK', baud: 230400, rate: 10, lps: 37, at: now - 100, uptimeS: 70, searches: 0, setups: 1, dropped: 3 } };
+  const m = gd.model({ ext }, now);
+  assert.strictEqual(m.usb.view, 3); assert.strictEqual(m.usb.used, 3); assert.strictEqual(m.usb.dropped, 3);
+  assert(/up 1m, searches 0, setups 1/.test(m.usb.note), m.usb.note);
+});
+
+ok('a short GSA line: its DOPs are never taken as satellites', () => {
+  const s = gd.summarize([cs('GNGSA,A,3,67,68,,,,,,,,1.48,0.84,1.22')]);
+  assert.deepStrictEqual(s.usedBy, { GLO: 2 });
 });
 
 console.log(n + ' tests passed');
