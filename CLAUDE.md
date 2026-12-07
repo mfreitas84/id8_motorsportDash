@@ -594,7 +594,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   and the total from the start up to its upper speed (`perf.js splits(run, 10)`, from the stored trace, so old runs too;
   standing = from 0, after the rollout when used, anchored to the stored 0-100 so the total at 100 = its 0-100; rolling =
   from the first whole block above its start speed; blocks up to the last whole one under the peak). Columns of 10 (3 = to
-  300 km/h, more past it), a bar per block (share of the slowest), totals at 100 / 200 / 300 green. Back = the list,
+  300 km/h, more past it), a bar per block (share of the slowest); green totals: from 0 at 100 / 200 / 300, a rolling run
+  only where the total is one of its ranges (from 100 at 200 = its 100-200; a run from 63 km/h starts at 70, no green). Back = the list,
   Graph = the Run page (the old tap). Preview `node tools/preview_perf.js` (perf-2b-detail.png). Tests: test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)

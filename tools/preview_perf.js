@@ -57,6 +57,17 @@ shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 
 // a run's detail (0.1.8): 10 km/h blocks; a standing run to ~300 and a rolling one
 const nop = { back() {}, graph() {} };
 shot('perf-2b-detail.png', 1, (cv) => draw.detail(cv, t, { run: runs.find((r) => r.peak > 295) || runs[0] }, nop));
+// a rolling run from 63 km/h to 215: blocks from 70, no 0-100 (its 100-200 is total(200) - total(100))
+{
+    const m = new PerfMeter(); let v = 63 / 3.6, roll = null;
+    for (let i = 0; i < 2000 && !roll; i++) {
+        const a = i * 0.1 > 5.04 && v * 3.6 < 215 ? 6 : v * 3.6 >= 215 ? -9 : 0;
+        v = Math.max(0, v + a * 0.1);
+        const e = m.feed({ t: Date.UTC(2026, 11, 2, 18, 5) + i * 100, kmh: v * 3.6, alt: 80, src: 'usb', hz: 10, sats: 12 });
+        if (e && e.type === 'run') roll = Object.assign(e.run, { driver: 'Driver 1', date: new Date(Date.UTC(2026, 11, 2, 18, 5)).toISOString() });
+    }
+    shot('perf-2c-detail-rolling.png', 1, (cv) => draw.detail(cv, t, { run: roll }, nop));
+}
 shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: 10, sats: 9, note: 'USB GPS: waiting for a fix (open sky)' }));
 // no USB GPS (0.1.2): the popup, then grayed once closed (as main.js draws them)
 const WHY = ['No USB GPS is plugged in.', 'Plug the GPS into a USB socket of the car.'];

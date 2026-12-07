@@ -112,6 +112,12 @@ test('10 km/h splits (0.1.8): constant 10 m/s2 = 0.278 s a block; total at 100 =
     assert.strictEqual(rs.from, 70);
     assert.strictEqual(rs.rows[0].v0, 70);
     assert.ok(Math.abs(rs.rows[0].ms - 463) <= 12, rs.rows[0].ms);           // 10 km/h at 6 m/s2
+    // only 100-200 (rolling from 95): blocks from 100, the total at 200 = its 100-200
+    const r95 = drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0: 95 }).find((e) => e.type === 'run').run;
+    const s95 = splits(r95);
+    assert.ok(!r95.ranges['0-100'] && r95.ranges['100-200']);
+    assert.strictEqual(s95.from, 100);
+    assert.ok(Math.abs(s95.rows.find((x) => x.v1 === 200).totalMs - r95.ranges['100-200'].ms) <= 2);
     assert.deepStrictEqual(splits({ trace: [] }).rows, []);
 });
 
