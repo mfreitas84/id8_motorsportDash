@@ -2,8 +2,8 @@
 /**
  * mdev_trackdash - track-day dashboard.
  *
- *   Header menu   DASH | LAPS | TRACKS | STATS   (+ the kit's Settings); REC LOG / STOP LOG and SAVE USB are buttons
- *                 under the Dash's map (0.1.48; SAVE USB greyed while no stick is found)
+ *   Header menu   DASH | LAPS | TRACKS | STATS   (+ the kit's Settings); REC LOG / STOP LOG is a button under the
+ *                 Dash's map, Save to USB a row at the top of Settings (0.1.48)
  *   Dash          the track map with the car as a dot; coolant, oil, speed (gear in its corner); throttle (green),
  *                 brake (red) and steering bars; g long / lat. Under coolant / oil / speed / G: the highest value
  *                 since the screen was opened (stats.js ViewMax)
@@ -53,6 +53,7 @@ const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's othe
 const { ExtGps, GpsCsv } = require('./ext_gps');     // a USB GPS (10 Hz) through the mdev-gps helper
 const { LapTimer } = require('./laps');              // lap / stage timing and the lap session
 const path = require('path');
+const fs = require('fs');
 const { SessionLogger, Recorder } = require('./logger');
 const { FrameLogger } = require('./canlog');
 const { UsbBridge } = require('./usb');
@@ -148,6 +149,8 @@ mgu.run({
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
+        const toastFn = toast;
+        let usbMsg = '';                                                 // the last Save to USB message (Settings card)
         const demoOn = () => {
             const mode = S.get('demo');
             return mode === 'on' || (mode !== 'off' && !inputs.anyLive() && Date.now() - t0 > DEMO_AFTER_MS);
@@ -182,6 +185,7 @@ mgu.run({
                 else toast('Cannot record: ' + logger.error);
             },
             saveUsb: () => {
+                const toast = (msg) => { usbMsg = msg; toastFn(msg); };       // (also the Settings card's note line)
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
@@ -379,7 +383,6 @@ mgu.run({
         }, SAMPLE_MS);
 
         // ---- the screen ------------------------------------------------------------------------------
-        let usbSeen = { t: 0, s: { present: false, why: '' } };   // Dash: is a stick there (SAVE USB greyed when not)
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
@@ -414,9 +417,7 @@ mgu.run({
             m.lap = timer.view(lapClock(timer, now));                  // Dash: the running lap and the previous one
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
             m.hold = page === P_DASH ? hold.view(now) : null;
-            if (page === P_DASH && now - usbSeen.t > 1000) usbSeen = { t: now, s: usb.status() };   // (a file read: once a second)
-            const us = usbSeen.s;
-            m.logBtns = { rec: st.on, usbOk: us.present && !us.why, usbWhy: us.why, toggleRec: act.toggleRec, saveUsb: act.saveUsb };
+            m.logBtns = { rec: st.on, toggleRec: act.toggleRec };
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
                 const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car' };
@@ -517,6 +518,43 @@ mgu.run({
             });
         };
 
+        // ---- Settings > Save to USB (0.1.48, owner: off the Dash): the session logs + lap files to the stick ----------
+        // A row at the top of Settings (after Driver / Warnings); its card shows the stick and what there is to copy.
+        // The card can't grey a button out: with no stick the Save button is left out and the card says why.
+        const usbRow = () => {
+            let cardSheet;
+            try { cardSheet = require('./kit/sheet').cardSheet; } catch (e) { return; }
+            let seen = { t: 0, logs: 0, laps: 0 };
+            const count = () => {                                       // files there (a directory read: every 2 s at most)
+                const now = Date.now();
+                if (now - seen.t < 2000) return seen;
+                const n = (dir) => { try { return dir ? fs.readdirSync(dir).filter((f) => /\.csv$/.test(f)).length : 0; } catch (e) { return 0; } };
+                seen = { t: now, logs: n(logger.dir), laps: n(lapsDir) };
+                return seen;
+            };
+            const ok = () => { const u = usb.status(); return u.present && !u.why; };
+            const row = {
+                label: 'Save to USB',
+                value: () => { const u = usb.status(); return u.present && !u.why ? 'stick ' + (u.label || 'found') : u.why || 'no USB stick'; },
+                open: () => { usbMsg = ''; return cardSheet({
+                    title: 'Save to USB',
+                    heading: 'Session logs and lap files to the stick',
+                    subtitle: '<VIN>_logs/Track Dash/session and /laps; files already there are skipped',
+                    color: '#1c69d4',
+                    rows: () => {
+                        const u = usb.status(), c = count();
+                        const free = u.present && typeof u.freeMb === 'number' ? (u.freeMb >= 1024 ? (u.freeMb / 1024).toFixed(1) + ' GB' : u.freeMb + ' MB') : '--';
+                        return [['USB stick', u.present ? u.label || 'found' : 'none'], ['Free', free], ['Session logs', String(c.logs)], ['Lap files', String(c.laps)]];
+                    },
+                    note: () => usbMsg || (ok() ? (logger.on ? 'Recording: the file being written is copied after STOP LOG.' : 'Ready.')
+                        : 'No USB stick found: plug one in (the "mdev USB helper" from the Store finds it).'),
+                    actions: () => (ok() ? [{ label: 'Save to USB', primary: true, run: () => { act.saveUsb(); return null; } }] : []),
+                }); },
+            };
+            const before = ctx.kitFirstRows;
+            ctx.kitFirstRows = () => (typeof before === 'function' ? before() : []).concat([row]);
+        };
+
         // ---- debug log: how things stand at start, then counters every 5 s ----------------------------
         dbg.startup({ sources: inputs.sources(), tracks: realStore.tracks.map((x) => x.id), dataDir: ctx.dataDir });
         dbg.stats(() => {
@@ -541,6 +579,7 @@ mgu.run({
         names.labels(S);
         menus.install(ctx, S, () => !demoWas && inputs.v.speed > 3);
         diagRow();
+        usbRow();
         // ---- Settings > GPS diagnostics: the car's GPS and the USB GPS side by side, live (gps_diag.js; owner 0.1.45) ----
         if (ctx.settingsRow) {
             const gpsDiag = require('./gps_diag');

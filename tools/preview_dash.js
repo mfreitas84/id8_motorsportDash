@@ -1,11 +1,11 @@
 'use strict';
 /**
  * preview_dash.js - PNGs of Track Dash's Dash page as where the kit runs the screen (kit record.js, own = page buttons
- * drawn: REC LOG / SAVE USB under the map), with the demo car. The kit preview (kit/tools/preview.js) uses the HMI's
+ * drawn: REC LOG under the map), with the demo car. The kit preview (kit/tools/preview.js) uses the HMI's
  * software path, where page buttons are left out, so it can't show them. No real names, no real coordinates.
  *
  *   node tools/preview_dash.js [outDir]
- *   -> dash-idle.png (no stick: SAVE USB greyed), dash-usb.png (stick found), dash-rec.png (recording)
+ *   -> dash.png, dash-rec.png (recording)
  */
 const path = require('path'), fs = require('fs');
 const root = path.join(__dirname, '..');
@@ -45,14 +45,13 @@ const shot = (name, b) => {
         trail: { points: () => [], lengthM: () => 0 }, mapTitle: track.name, gpsHz: 10, gpsSats: 12, brakePct: 0, brakeNote: null,
         raw: null, max: { coolant: d.coolant, oil: d.oil, speed: d.speed, g: 0.9 }, gear: String(d.gear),
         lap: { kind: 'lap', running: true, curMs: 18100, bestMs: 61240, bestEver: false },
-        logBtns: { rec: !!b.rec, usbOk: !!b.usb, usbWhy: b.usb ? '' : 'no USB stick', toggleRec: noop, saveUsb: noop },
+        logBtns: { rec: !!b.rec, toggleRec: noop },
     };
     draw.dash(r, t, m);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);
     fs.writeFileSync(path.join(outDir, name), cv.png());
 };
-shot('dash-idle.png', {});
-shot('dash-usb.png', { usb: true });
-shot('dash-rec.png', { usb: true, rec: true });
+shot('dash.png', {});
+shot('dash-rec.png', { rec: true });
 console.log('dash previews in ' + outDir);

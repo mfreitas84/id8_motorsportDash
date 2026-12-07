@@ -55,7 +55,7 @@ function drawMap(cv, t, r, m) {
         cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
     }
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
-    // REC LOG / SAVE USB at the bottom of the map box (0.1.48, owner: out of the header, under the track)
+    // REC LOG at the bottom of the map box (0.1.48, owner: out of the header, under the track)
     if (m.logBtns) { area.h -= LOG_BTN_H + 10; logButtons(cv, t, { x: area.x, y: area.y + area.h + 10, w: area.w, h: LOG_BTN_H }, m.logBtns); }
     // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)
     if (m.lap) { area.h -= LAP_STRIP_H + 8; lapStrip(cv, t, { x: area.x, y: area.y + area.h + 8, w: area.w, h: LAP_STRIP_H }, m.lap); }
@@ -101,14 +101,12 @@ function drawMap(cv, t, r, m) {
 }
 
 /**
- * Dash, the map box's bottom row: REC LOG (STOP LOG + red while recording) and SAVE USB, greyed while no stick is
- * found (b.usbWhy says why; a tap on it does nothing). b = { rec, usbOk, usbWhy, toggleRec, saveUsb }.
+ * Dash, the map box's bottom row: REC LOG, the whole width (0.1.48, owner; Save USB moved to Settings). STOP LOG, solid
+ * red, while recording. b = { rec, toggleRec }.
  */
 const LOG_BTN_H = 46;
 function logButtons(cv, t, r, b) {
-    const gap = 12, w = (r.w - gap) / 2;
-    G.button(cv, t, r.x, r.y, w, r.h, b.rec ? 'Stop log' : 'Rec log', b.toggleRec, b.rec ? { primary: true, color: t.crit, key: 'dash_rec' } : { color: t.crit, key: 'dash_rec' });
-    G.button(cv, t, r.x + w + gap, r.y, w, r.h, b.usbOk ? 'Save USB' : 'No USB stick', b.saveUsb, { busy: !b.usbOk, key: 'dash_usb' });
+    G.button(cv, t, r.x, r.y, r.w, r.h, b.rec ? 'Stop log' : 'Rec log', b.toggleRec, b.rec ? { primary: true, color: t.crit, key: 'dash_rec' } : { color: t.crit, key: 'dash_rec' });
 }
 
 /** Dash, under the map: the running lap (big) and the best to compare with (owner, 0.1.39: not the previous one). lap = laps.js view(). */

@@ -28,7 +28,9 @@ const extra = () => (appId === 'mdev_trackdash' ? [{ label: 'Diagnostics', value
 const fakeCtx = {};
 const hasMenus = fs.existsSync(path.join(root, 'apps', appId, 'menus.js'));     // Track Dash, Performance
 if (hasMenus) require(path.join(root, 'apps', appId, 'menus')).install(fakeCtx, settings, () => false, K('sheet'));
-const first = () => (fakeCtx.kitFirstRows ? fakeCtx.kitFirstRows() : []);
+// Track Dash's "Save to USB" row (main.js usbRow, 0.1.48) after Driver / Warnings: a stand-in, like Diagnostics
+const usbStandIn = appId === 'mdev_trackdash' ? [{ label: 'Save to USB', value: 'no USB stick', open: () => null }] : [];
+const first = () => (fakeCtx.kitFirstRows ? fakeCtx.kitFirstRows() : []).concat(usbStandIn);
 // the GPU recorder's clip / noclip, on the PC canvas: keep what was outside the clip rows as it was
 Canvas.prototype.clip = function (x, y, w, h) { this._clip = { y: Math.round(y), h: Math.round(h), snap: Uint8Array.from(this.d) }; };
 Canvas.prototype.noclip = function () {
