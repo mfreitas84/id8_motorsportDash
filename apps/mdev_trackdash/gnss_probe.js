@@ -222,20 +222,31 @@ class GnssProbe {
             const file = path.join(dir, 'gnss_' + stamp + '.csv');
             const fd = fs.openSync(file, 'w');
             fs.writeSync(fd, 't_ms,t_iso,source,via,lat,lon,scale,raw\n');
-            this.csv = { fd, file, rows: 0 };
+            this.csv = { fd, file, rows: 0, buf: [], at: Date.now() };      // rows batched, written once a second (0.1.47)
+            if (!this._exitHook) { this._exitHook = true; process.on('exit', () => this.stopCsv()); }
             return file;
         } catch (e) { this.log.warn('gnss: csv ' + e.message); this.csv = null; return null; }
     }
     _row(now, key, via, fix, j) {
         const q = (s) => '"' + String(s).slice(0, RAW_MAX).replace(/"/g, '""').replace(/[\r\n]+/g, ' ') + '"';
         const e = this.src[key];
-        try {
-            fs.writeSync(this.csv.fd, [now, new Date(now).toISOString(), key, via, fix ? fix[0].toFixed(7) : '', fix ? fix[1].toFixed(7) : '',
-                fix && e ? e.scale : '', q(j)].join(',') + '\n');
-            this.csv.rows++;
-        } catch (err) { this.log.warn('gnss: csv write ' + err.message); this.stopCsv(); }
+        this.csv.buf.push([now, new Date(now).toISOString(), key, via, fix ? fix[0].toFixed(7) : '', fix ? fix[1].toFixed(7) : '',
+            fix && e ? e.scale : '', q(j)].join(','));
+        this.csv.rows++;
+        if (Date.now() - this.csv.at >= 1000) this._flushCsv();
+    }
+    _flushCsv() {
+        const c = this.csv;
+        if (!c) return;
+        c.at = Date.now();
+        if (!c.buf.length) return;
+        const text = c.buf.join('\n') + '\n';
+        c.buf = [];
+        try { fs.writeSync(c.fd, text); } catch (err) { this.log.warn('gnss: csv write ' + err.message); this.csv = null; try { fs.closeSync(c.fd); } catch (e) { /* gone */ } }
     }
     stopCsv() {
+        if (!this.csv) return;
+        this._flushCsv();
         if (!this.csv) return;
         try { fs.closeSync(this.csv.fd); } catch (e) { /* gone */ }
         this.log.info('gnss: ' + path.basename(this.csv.file) + ' ' + this.csv.rows + ' rows');

@@ -92,6 +92,50 @@ test('Recorder: Both / Columns / Track Analyser files; Save USB skips what is st
     }
 });
 
+test('USB GPS (0.1.47): every fix its own 3 frames at its own time, 0x401 = GPS speed; rows add no GPS frames', () => {
+    const dir = tmp();
+    const rec = new Recorder({ columns: new SessionLogger(dir, log, ['t_ms']), analyser: new FrameLogger(dir, log) }, () => 'both');
+    rec.start();
+    const usb = Object.assign({}, SAMPLE, { gps_src: 'usb' });
+    rec.row(usb);                                                   // g for the next fixes' 0x403
+    // two fixes in one 100 ms tick (a late row): both must be logged
+    rec.gpsFix({ t: SAMPLE.t_ms + 20, lat: 38.7223456, lon: -9.1393366, kmh: 150.12 });
+    rec.gpsFix({ t: SAMPLE.t_ms + 120, lat: 38.7223789, lon: -9.1393001, kmh: 150.48 });
+    rec.gpsFix({ t: SAMPLE.t_ms + 130, lat: null, lon: null, kmh: 1 });   // no position: nothing
+    rec.row(Object.assign({}, usb, { t_ms: SAMPLE.t_ms + 200, gps_lat: 38.7224, gps_age_ms: 0 }));
+    const file = rec.loggers.analyser.file;
+    rec.stop();
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+    const pos = lines.filter((l) => /,0x400,/.test(l)), vel = lines.filter((l) => /,0x401,/.test(l)), acc = lines.filter((l) => /,0x403,/.test(l));
+    assert.strictEqual(pos.length, 2); assert.strictEqual(vel.length, 2); assert.strictEqual(acc.length, 2);
+    assert.strictEqual(pos[0].split(',')[0], ((SAMPLE.t_ms + 20) / 1000).toFixed(6));
+    assert.strictEqual(pos[1].split(',')[0], ((SAMPLE.t_ms + 120) / 1000).toFixed(6));
+    const p1 = Buffer.from(pos[1].split(',')[2], 'hex');
+    assert.strictEqual(p1.readInt32BE(0), 387223789); assert.strictEqual(p1.readInt32BE(4), -91393001);
+    const v0 = Buffer.from(vel[0].split(',')[2], 'hex');
+    assert.ok(Math.abs(v0.readInt16BE(0) * 0.036 - 150.12) < 0.02, 'GPS speed, not road speed');
+    assert.strictEqual(v0[7] & 7, 3);
+    const a0 = Buffer.from(acc[0].split(',')[2], 'hex');
+    assert.strictEqual(a0.readInt16BE(2), Math.round(SAMPLE.g_long * 100));
+    // car GPS rows still carry their own fix (road speed)
+    const lg = new FrameLogger(tmp(), log); lg.start();
+    lg.gpsFix({ t: 1, lat: 1, lon: 1, kmh: 1 });                     // (nothing stops it, the caller gates on the source)
+    lg.row(Object.assign({}, SAMPLE, { gps_src: 'car' }));
+    lg.stop();
+    assert.strictEqual(fs.readFileSync(lg.file, 'utf8').split('\n').filter((l) => /,0x400,/.test(l)).length, 2);
+});
+
+test('gps10 CSV (0.1.47): rows batched, all written by stop()', () => {
+    const { GpsCsv } = require(path.join(APP, 'ext_gps.js'));
+    const dir = tmp(), g = new GpsCsv(log);
+    g.start(dir, 'x');
+    for (let i = 0; i < 25; i++) g.row({ t: i, utc: null, lat: 1, lon: 2, kmh: null, course: null, q: 1, sats: 9, hdop: 1, alt: 3 }, 10);
+    g.stop();
+    const lines = fs.readFileSync(path.join(dir, 'gps10_x.csv'), 'utf8').trim().split('\n');
+    assert.strictEqual(lines.length, 26);
+    assert.strictEqual(lines[25].split(',')[0], '24');
+});
+
 test('pruning keeps each kind\'s own newest files', () => {
     const dir = tmp(), logs = path.join(dir, 'logs');
     fs.mkdirSync(logs);

@@ -322,6 +322,7 @@ mgu.run({
             gpsSatsNow = dm ? 12 : gpsSats;                                  // (demo: a made-up count for the map corner only)
             if (carFix && !useExt) pos.fix(d.fix[0], d.fix[1], d.fixT);
             if (logger.on) extFixes.forEach((f) => gps10.row(f, ext.rate(now)));
+            if (logger.on && useExt) extFixes.forEach((f) => logger.gpsFix(f));   // every fix in the CAN log, at its own time
             pos.step(d.speed, d.yaw, now);
             const ll = pos.latLon();
             if (now - lastDetect > 2000) {

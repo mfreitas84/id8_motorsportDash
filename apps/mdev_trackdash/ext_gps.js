@@ -250,7 +250,8 @@ class ExtGps {
  */
 const GPS_COLS = ['t_ms', 'utc_iso', 'lat', 'lon', 'kmh', 'course', 'q', 'sats', 'hdop', 'alt', 'hz'];
 class GpsCsv {
-    constructor(log) { this.log = log; this.fd = null; this.name = null; this.rows = 0; }
+    // Rows are batched and written once a second (one write instead of 10; 0.1.47), the rest at stop() / exit.
+    constructor(log) { this.log = log; this.fd = null; this.name = null; this.rows = 0; this.buf = []; this.flushedAt = 0; }
     start(dir, stamp) {
         this.stop();
         try {
@@ -258,7 +259,8 @@ class GpsCsv {
             this.name = 'gps10_' + stamp + '.csv';
             this.fd = fs.openSync(path.join(dir, this.name), 'a');
             fs.writeSync(this.fd, GPS_COLS.join(',') + '\n');
-            this.rows = 0;
+            this.rows = 0; this.buf = []; this.flushedAt = Date.now();
+            if (!this._exitHook) { this._exitHook = true; process.on('exit', () => this.stop()); }
         } catch (e) { this.fd = null; this.name = null; if (this.log) this.log.warn('gps10 csv: ' + e.message); }
     }
     /** hz: the feed's fix rate now (ExtGps.rate). */
@@ -267,9 +269,17 @@ class GpsCsv {
         const v = [f.t, f.utc !== null ? new Date(f.utc).toISOString() : '', f.lat.toFixed(7), f.lon.toFixed(7), f.kmh === null ? '' : f.kmh.toFixed(2),
             f.course === null ? '' : f.course.toFixed(1), f.q === null ? '' : f.q, f.sats === null ? '' : f.sats, f.hdop === null ? '' : f.hdop, f.alt === null ? '' : f.alt,
             typeof hz === 'number' ? hz.toFixed(1) : ''];
-        try { fs.writeSync(this.fd, v.join(',') + '\n'); this.rows++; } catch (e) { /* stick to the session: no retry */ }
+        this.buf.push(v.join(',')); this.rows++;
+        if (Date.now() - this.flushedAt >= 1000) this.flush();
     }
-    stop() { if (this.fd !== null) { try { fs.closeSync(this.fd); } catch (e) { /* closed */ } } this.fd = null; }
+    flush() {
+        this.flushedAt = Date.now();
+        if (this.fd === null || !this.buf.length) return;
+        const text = this.buf.join('\n') + '\n';
+        this.buf = [];
+        try { fs.writeSync(this.fd, text); } catch (e) { /* stick to the session: no retry */ }
+    }
+    stop() { if (this.fd !== null) { this.flush(); try { fs.closeSync(this.fd); } catch (e) { /* closed */ } } this.fd = null; this.buf = []; }
     current() { return this.fd !== null && this.name ? [this.name] : []; }
 }
 

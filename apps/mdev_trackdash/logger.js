@@ -146,6 +146,8 @@ class Recorder {
     }
     stop() { this._all().forEach((l) => l.stop()); }
     row(v) { this._all().forEach((l) => l.row(v)); }
+    /** One USB GPS fix, to the loggers that write fixes on their own (the Track Analyser one). */
+    gpsFix(f) { this._all().forEach((l) => { if (l.gpsFix) l.gpsFix(f); }); }
     status() {
         const on = this._all().filter((l) => l.on), st = on.map((l) => l.status());
         if (!st.length) return this.loggers.columns.status();

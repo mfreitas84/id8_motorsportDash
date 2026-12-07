@@ -172,7 +172,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - GPS from `GPSData.GPSPositionExtendedCAN` at 1 Hz (`gps.js`, see Open questions). Open: whether it has
   lat/lon (debug log from the car), brake intensity (car gives only on/off:
   DSC `StabilizationManagement.statusBrakingDriver`; bar uses deceleration), whether pedal / steering
-  (subscribe-only in the kit) notify on the S58, yaw sign (`position.js` YAW_LEFT_POSITIVE).
+  (subscribe-only in the kit) notify on the S58. Yaw sign CONFIRMED (outside test 2026-12-06: yaw + = left, r = -0.98
+  against the USB GPS course; `position.js` YAW_LEFT_POSITIVE = 1 is right).
 
 - 0.1.18 (2026-11-29): Stats page (`stats.js`; reset at REC LOG, held at STOP LOG), `max` lines under the
   Dash tiles (since the screen opened), gear in the Speed tile, tricolour stripe only on each page's first box
@@ -537,6 +538,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   unconnected both. LCSC numbers only for parts we are sure of; module / SMA / AHCT125 / 27 nH blank. Not yet ordered.
 - 0.1.46 (2026-12-06): small fix: GPS diagnostics shows no accuracy before a fix (the puck's GST sends 3 750 346 m
   placeholders then; owner's bridge 0.1.10 serial output: OK, 230400, 28 lines/s, 0 dropped, no fix yet indoors).
+
+- 0.1.47 (2026-12-07; Perf: shared ext_gps.js only): **CAN log carries every USB GPS fix** (owner's outside test: 0x400
+  matched the gps10 fixes exactly, but ~3 % were missing, one fix per 100 ms row, and 0x401 was road speed). Now with the
+  USB GPS in use `FrameLogger.gpsFix()` (via `Recorder.gpsFix`) writes 0x403 / 0x400 / 0x401 for each fix at the fix's
+  own time, 0x401 = GPS speed; the rows then add no GPS frames (car GPS path unchanged: one fix per row, road speed).
+  **Logging cost:** gps10 and gnss CSVs wrote each row with its own writeSync; now batched, one write a second, rest at
+  stop / exit. All formats together ~4 KB/s (~15 MB/h). Tests: test_canlog.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
