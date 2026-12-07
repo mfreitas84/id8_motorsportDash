@@ -8,11 +8,18 @@
  *   rangeDetail(...)    one range of it: 10 km/h blocks (BLOCK, ABSOLUTE) | speed over time of that range
  */
 const G = require('./kit/gauges');
-const { RANGES, rangeKey, validOf, splits, dragTimes, traceOf } = require('./perf');
+const { RANGES, rangeKey, validOf, splits, dragTimes, traceOf, runStatus } = require('./perf');
 
 const GREEN = '#2ecc40';
 const AMBER = '#ffb020';
 const RED = '#ff4d4d';                 // an invalid time (downhill steeper than Settings "Valid run")
+const YELLOW = '#ffd60a';              // a PARTIAL run: some ranges valid, some not (0.1.8)
+/** A run's status (perf.js runStatus) as [text, colour]: VALID / PARTIAL / INVALID / SLOPE NOT CHECKED. */
+function statusTag(r, limit, t) {
+    const s = runStatus(r, limit);
+    return s.status === 'valid' ? ['VALID', GREEN] : s.status === 'partial' ? ['PARTIAL: ' + s.valid + ' OF ' + s.total + ' VALID', YELLOW]
+        : s.status === 'invalid' ? ['INVALID', RED] : ['SLOPE NOT CHECKED', t.dim];
+}
 
 function span(cv) {
     if (cv.span) return cv.span;
@@ -88,15 +95,13 @@ function run(cv, t, m) {
     const figs = run ? [['RUN', secs(run.runMs) + ' s'], ['DISTANCE', (run.distM !== null ? Math.round(run.distM) : '--') + ' m'],
         ['HEIGHT', signed(run.heightM, 1, ' m')], ['SLOPE', signed(run.slope, 1, ' %')], ['PEAK', Math.round(run.peak) + ' km/h']] : [];
     const fy = R.y + R.h - 58, fw = (R.w - 40) / 5;
-    const runOk = run && validOf(run, m.limit);
     figs.forEach((f, i) => {
         cv.text(f[0], R.x + 20 + i * fw, fy, 14, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text(f[1], R.x + 20 + i * fw, fy + 36, 26, f[0] === 'SLOPE' && !runOk ? RED : t.text, { font: 'num', literal: true });
+        cv.text(f[1], R.x + 20 + i * fw, fy + 36, 26, t.text, { font: 'num', literal: true });
     });
-    // valid / invalid by the slope (top right of the graph panel)
+    // VALID / PARTIAL / INVALID from its ranges' slopes (top right of the graph panel)
     if (run) {
-        const nochk = typeof run.slope !== 'number';
-        const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : runOk ? ['VALID', GREEN] : ['INVALID: SLOPE UNDER ' + signed(lim(m.limit), 1, ' %'), RED];
+        const tag = statusTag(run, m.limit, t);
         const w = cv.textWidth(tag[0], 17, { font: 'bold' }) + tag[0].length + 32, x = R.x + R.w - w - 26;
         cv.roundRect(x, R.y + 14, w, 34, 8, G.withAlpha(tag[1], 0.22));
         cv.text(tag[0], x + w / 2, R.y + 37, 17, tag[1], { align: 'center', font: 'bold', spacing: 1, literal: true });
@@ -161,7 +166,7 @@ function history(cv, t, m, act) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, 'Run history');
     G.button(cv, t, P.x + P.w - 250, P.y + 8, 230, 46, 'Clear history', act.clear, { color: t.crit, confirm: true, busy: !m.runs.length, key: 'clear' });
-    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Valid: slope ' + signed(lim(m.limit), 1, ' %') + ' or more.  Tap a run for its splits.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
+    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Valid: slope ' + signed(lim(m.limit), 1, ' %') + ' or more.  Tap a run for its summary.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
     const cols = [['DATE', 0, 'left'], ['DRIVER', 150, 'left']].concat(RANGES.map((r, i) => [rangeKey(r), 410 + i * 132, 'right']), [['PEAK', 1110, 'right'], ['SLOPE', 1220, 'right'], ['GPS', 1250, 'left']]);
     const sx = (W - 40) / 1430, cx = (o) => P.x + 20 + o * sx;
     const hy = P.y + 84;
@@ -183,7 +188,7 @@ function history(cv, t, m, act) {
             cv.text(x ? secs(x.ms) : '--', cx(410 + i * 132), mid, 24, x ? (!ok ? RED : best ? GREEN : t.text) : t.dim, { font: 'num', align: 'right' });
         });
         cv.text(String(Math.round(r.peak)), cx(1110), mid, 22, t.text, { font: 'num', align: 'right' });
-        cv.text(signed(r.slope, 1, '%'), cx(1220), mid, 20, typeof r.slope !== 'number' ? t.dim : validOf(r, m.limit) ? GREEN : RED, { font: 'num', align: 'right' });
+        cv.text(signed(r.slope, 1, '%'), cx(1220), mid, 20, statusTag(r, m.limit, t)[1], { font: 'num', align: 'right' });
         cv.text(gpsLine(r.hz, r.sats), cx(1250), mid, 17, t.dim, { literal: true });
         if (cv.own && cv.target) cv.target(P.x + 12, y, rw, ROW, () => act.pick(r.id), 'run_' + r.id, 0);
     });
@@ -197,19 +202,18 @@ function history(cv, t, m, act) {
 
 /* ---------------- a run from History (0.1.8, owner) ---------------- */
 
-/** The run's header: panel with its date / driver, Back (and Graph), the info line with VALID / INVALID. Returns P. */
+/** The run's header: panel with its date / driver, Back (and Graph), the info line (+ VALID / PARTIAL / INVALID). Returns P. */
 function runHeader(cv, t, r, m, title, act, graphBtn, runTag) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, title);
     G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
     if (graphBtn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, 'Graph', () => act.graph(r.id), { key: 'det_graph' });
-    const ok = validOf(r, m.limit), nochk = typeof r.slope !== 'number';
     const info = (r.standing ? 'Standing start' : 'Rolling start') + (r.rollout ? ' (1 ft rollout)' : '') + '    peak ' + Math.round(r.peak) + ' km/h    run '
         + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '') + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats);
     cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
-    // the WHOLE run's slope check (each range has its own: a steep 100-200 can be invalid in a run whose others are valid)
+    // the run's status from its ranges (VALID all / PARTIAL some / INVALID none; each range has its own slope check)
     if (runTag) {
-        const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : ok ? ['WHOLE RUN VALID', GREEN] : ['WHOLE RUN INVALID', RED];
+        const tag = statusTag(r, m.limit, t);
         cv.text(tag[0], P.x + 24 + cv.textWidth(info, 19, { literal: true }) + 24, P.y + 86, 17, tag[1], { font: 'bold', spacing: 1, literal: true });
     }
     return P;

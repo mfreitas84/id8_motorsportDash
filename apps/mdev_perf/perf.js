@@ -249,7 +249,7 @@ const sec = (ms) => (typeof ms === 'number' ? (ms / 1000).toFixed(2) : '');
  */
 const SUM_COLS = ['date', 'driver', 'source', 'gps_hz', 'gps_sats_min', 'standing', 'rollout'].concat(
     ...RANGES.map((r) => [rangeKey(r) + '_s', rangeKey(r) + '_m', rangeKey(r) + '_slope_pct', rangeKey(r) + '_valid']),
-    ['peak_kmh', 'run_s', 'run_m', 'height_m', 'slope_pct', 'valid', 'slope_limit_pct', 'trace_file']);
+    ['peak_kmh', 'run_s', 'run_m', 'height_m', 'slope_pct', 'valid', 'status', 'slope_limit_pct', 'trace_file']);
 
 /**
  * Valid = not steeper downhill than the limit (owner, 0.1.1: Settings "Valid run: slope at least", default -1 %).
@@ -260,6 +260,21 @@ const DEFAULT_SLOPE_LIMIT = -1;
 function validOf(x, limit) {
     const l = typeof limit === 'number' && isFinite(limit) ? limit : DEFAULT_SLOPE_LIMIT;
     return !!x && (typeof x.slope !== 'number' || x.slope >= l - 1e-9);
+}
+
+/**
+ * The run's status (owner, 0.1.8) from its RANGES, each checked by its own slope (validOf):
+ *   'valid'    every range valid            (green)
+ *   'partial'  some valid, some invalid     (yellow)
+ *   'invalid'  every range invalid          (red)
+ *   'nochk'    no range has a slope (no altitude): can't be checked, counts as valid for bests
+ * Returns { status, valid, total } (valid / total = ranges).
+ */
+function runStatus(run, limit) {
+    const xs = RANGES.map((g) => run && run.ranges && run.ranges[rangeKey(g)]).filter(Boolean);
+    const valid = xs.filter((x) => validOf(x, limit)).length, total = xs.length;
+    const status = !total || xs.every((x) => typeof x.slope !== 'number') ? 'nochk' : valid === total ? 'valid' : valid ? 'partial' : 'invalid';
+    return { status, valid, total };
 }
 
 class History {
@@ -324,7 +339,7 @@ class History {
         const l = this.limit();
         const rows = [SUM_COLS.join(',')].concat(this.runs.map((r) => [r.date, r.driver, r.src, r.hz, r.sats, r.standing ? 1 : 0, r.rollout ? 1 : 0].concat(
             ...RANGES.map((g) => { const x = r.ranges[rangeKey(g)]; return x ? [sec(x.ms), x.m, x.slope, validOf(x, l) ? 1 : 0] : ['', '', '', '']; }),
-            [r.peak, sec(r.runMs), r.distM, r.heightM, r.slope, validOf(r, l) ? 1 : 0, l, 'run_' + r.id + '.csv']).map(csvCell).join(',')));
+            [r.peak, sec(r.runMs), r.distM, r.heightM, r.slope].concat((() => { const st = runStatus(r, l).status; return [st === 'valid' || st === 'nochk' ? 1 : 0, st]; })(), [l, 'run_' + r.id + '.csv'])).map(csvCell).join(',')));
         try {
             this._mk();
             const f = path.join(this.csvDir, 'runs.csv');
@@ -432,4 +447,4 @@ function dragTimes(run) {
     return out;
 }
 
-module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, runStatus, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

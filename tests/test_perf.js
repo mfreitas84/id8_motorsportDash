@@ -162,6 +162,15 @@ test('slope per range (0.1.8 check): a 0-300 run steep downhill only in 100-200 
     h.add(run, 'Driver 1');
     const best = h.best();
     assert.ok(!best['100-200'] && best['0-100'] === h.runs[0] && best['250-300'] === h.runs[0]);
+    // the run: PARTIAL (4 of 5 valid); all valid = VALID; none = INVALID; no altitude = not checked
+    const { runStatus } = require(path.join(APP, 'perf'));
+    assert.deepStrictEqual(runStatus(run, -1), { status: 'partial', valid: 4, total: 5 });
+    assert.strictEqual(runStatus(run, -5).status, 'valid');
+    assert.strictEqual(runStatus({ ranges: { '0-100': { slope: -2 }, '100-200': { slope: -3 } } }, -1).status, 'invalid');
+    assert.strictEqual(runStatus({ ranges: { '0-100': { slope: null } } }, -1).status, 'nochk');
+    const csv = fs.readFileSync(path.join(dir, 'runs', 'runs.csv'), 'utf8').trim().split('\n'), hd = csv[0].split(',');
+    assert.strictEqual(csv[1].split(',')[hd.indexOf('status')], 'partial');
+    assert.strictEqual(csv[1].split(',')[hd.indexOf('valid')], '0');
 });
 
 test('no altitude: times still, height / slope null', () => {
