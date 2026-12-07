@@ -334,4 +334,46 @@ class History {
     }
 }
 
-module.exports = { PerfMeter, History, analyse, crossUp, altAt, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+/**
+ * A run's speed in blocks of `step` km/h (0.1.8, owner: History > a run's detail). From its stored trace
+ * ([ms from the start, km/h, m, alt]), so every run in the history has them, old ones too.
+ * Standing start: from 0 km/h at the run's start (after the 1 ft rollout when the run used it, as its 0-100), so the
+ * total at 100 is its 0-100. Rolling: from the first whole block above the speed it started at.
+ * Each block ends where the speed first rises through its upper speed (interpolated, as the ranges); blocks up to the
+ * last whole one under the peak. Returns { from, rows: [{ v0, v1, ms, totalMs }] } (rows empty: nothing to split).
+ */
+function splits(run, step) {
+    step = step || 10;
+    const tr = (run && run.trace || []).map((q) => ({ t: q[0], kmh: q[1], d: q[2] }));
+    if (tr.length < 2) return { from: null, rows: [] };
+    let start;
+    if (run.standing) {
+        let i0 = tr.findIndex((q) => q.t >= 0);
+        if (i0 < 0) return { from: null, rows: [] };
+        let t0 = 0, dAt0 = tr[i0].d;
+        if (i0 > 0) { const a = tr[i0 - 1], b = tr[i0], f = (0 - a.t) / (b.t - a.t); dAt0 = a.d + f * (b.d - a.d); }
+        if (run.rollout) {
+            // the stored 0-100 is exact (the trace keeps distance to 0.1 m only): start where it says, else from the trace
+            const r = run.ranges && run.ranges['0-100'], c100 = r && crossUp(tr, 100, Math.max(1, i0));
+            const tr0 = c100 ? c100.t - r.ms : atDist(tr, dAt0 + ROLLOUT_M);
+            if (tr0 !== null) t0 = tr0;
+        }
+        start = { v: 0, t: t0, i: Math.max(1, i0) };
+    } else {
+        const v = Math.ceil((tr[0].kmh + 0.001) / step) * step, c = crossUp(tr, v);
+        if (!c) return { from: null, rows: [] };
+        start = { v, t: c.t, i: c.i };
+    }
+    const top = Math.floor((typeof run.peak === 'number' ? run.peak : Math.max.apply(null, tr.map((q) => q.kmh))) / step) * step;
+    const rows = [];
+    let prev = start;
+    for (let v = start.v + step; v <= top; v += step) {
+        const c = crossUp(tr, v, prev.i);
+        if (!c || c.t < prev.t) break;
+        rows.push({ v0: v - step, v1: v, ms: Math.round(c.t - prev.t), totalMs: Math.round(c.t - start.t) });
+        prev = { v, t: c.t, i: c.i };
+    }
+    return { from: start.v, rows };
+}
+
+module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

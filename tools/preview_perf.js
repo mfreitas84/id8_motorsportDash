@@ -54,6 +54,9 @@ const shot = (name, page, fn) => {
 const runs = hist.runs.slice().reverse(), best = hist.best();
 shot('perf-1-run.png', 0, (cv) => draw.run(cv, t, { kmh: 0, phase: 'ready', live: null, shown: hist.runs[hist.runs.length - 2], best, hz: 10, sats: 14 }));
 shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 0, pickedId: runs[1].id }, { pick() {}, clear() {} }));
+// a run's detail (0.1.8): 10 km/h blocks; a standing run to ~300 and a rolling one
+const nop = { back() {}, graph() {} };
+shot('perf-2b-detail.png', 1, (cv) => draw.detail(cv, t, { run: runs.find((r) => r.peak > 295) || runs[0] }, nop));
 shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: 10, sats: 9, note: 'USB GPS: waiting for a fix (open sky)' }));
 // no USB GPS (0.1.2): the popup, then grayed once closed (as main.js draws them)
 const WHY = ['No USB GPS is plugged in.', 'Plug the GPS into a USB socket of the car.'];

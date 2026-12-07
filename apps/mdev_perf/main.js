@@ -6,7 +6,8 @@
  *            the run shown (green = best in the history, red = invalid by slope) | speed over time with the run's time,
  *            distance, height, slope and peak. The run shown: the one running (live), else the newest, else the one
  *            tapped in History.
- *   History  every run, kept until Clear history (pressed twice); best of each range in green; tap a run = its graph.
+ *   History  every run, kept until Clear history (pressed twice); best of each range in green; tap a run = its detail:
+ *            10 km/h blocks with each block's time and the total up to its upper speed (0.1.8); Graph there = the Run page.
  *   Save USB the history CSVs to <VIN>_logs/Performance/runs/ (also the App Manager's kind "Runs").
  *
  * USB GPS ONLY (owner, 0.1.2): the mdev-gps Store helper + the 10 Hz GPS (gps_bridge / a u-blox). Its Doppler speed
@@ -66,7 +67,7 @@ mgu.run({
         // Settings "Splash screen at start" (s, 0 = off), as Track Dash: read at the first frame, once per app start
         const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'PERFORMANCE');
 
-        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, toastMsg = '', toastT = 0;
+        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
         let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
@@ -81,9 +82,11 @@ mgu.run({
 
         const act = {
             closePopup: () => { popupClosed = true; dbg.event('no USB GPS popup closed'); },
-            page: (i) => { page = i; scroll = 0; },
-            pick: (id) => { pickedId = id; page = 0; },
-            clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; scroll = 0; toast('History cleared'); },
+            page: (i) => { page = i; scroll = 0; detailId = null; },
+            pick: (id) => { detailId = id; },                                // History: a run's 10 km/h splits (0.1.8)
+            back: () => { detailId = null; },
+            graph: (id) => { pickedId = id; detailId = null; page = 0; },  // ... and from there its graph on the Run page
+            clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; scroll = 0; toast('History cleared'); },
             saveUsb: () => {
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
@@ -99,7 +102,7 @@ mgu.run({
         const press = (fn) => (...a) => (popupUp() ? act.closePopup() : fn(...a));
         if (ctx.onTab) ctx.onTab(press((i) => (i === TAB_USB ? act.saveUsb() : act.page(i))));
         if (ctx.onScroll) ctx.onScroll((dy) => {
-            if (page !== 1 || (locked && !demoWas)) return false;
+            if (page !== 1 || detailId || (locked && !demoWas)) return false;
             const was = scroll; scroll = Math.max(0, Math.min(maxScroll, scroll + dy)); return scroll !== was;
         });
         ctx.ui.onClick('BTN_PAGE', press(() => act.page((page + 1) % PAGES.length)));
@@ -180,9 +183,14 @@ mgu.run({
                 draw.run(cv, t, { limit: limit(), kmh: kmhNow, phase: M.phase, live: M.live(), shown, best, hz: hzNow, sats: satsNow, demo: dm,
                     note: off ? 'Needs the USB GPS' : !dm && gpsState === 'nofix' ? 'USB GPS: waiting for a fix (open sky)' : null });
             } else {
-                const m = { runs, best, scroll, pickedId, limit: limit() };
-                draw.history(cv, t, m, off ? { pick() {}, clear() {} } : act);
-                maxScroll = m.maxScroll || 0;
+                const det = detailId && H.runs.find((r) => r.id === detailId);
+                if (det) draw.detail(cv, t, { run: det, limit: limit() }, act);
+                else {
+                    detailId = null;
+                    const m = { runs, best, scroll, pickedId, limit: limit() };
+                    draw.history(cv, t, m, off ? { pick() {}, clear() {} } : act);
+                    maxScroll = m.maxScroll || 0;
+                }
             }
             if (off) {
                 // no USB GPS: the pages grayed (nothing timed); the popup on top until closed

@@ -3,10 +3,11 @@
  * draw.js - the Performance pages (1600 x 520, drawn on the kit's canvas or its GPU recorder).
  *
  *   run(cv, t, m)       live speed and state | the five ranges | speed-over-time graph with the run's figures
- *   history(cv, t, m)   every run (kept until Clear history), the best of each range in green; tap a run = its graph
+ *   history(cv, t, m)   every run (kept until Clear history), the best of each range in green; tap a run = its detail
+ *   detail(cv, t, m)    one run in 10 km/h blocks: the time of each block and the total up to its upper speed
  */
 const G = require('./kit/gauges');
-const { RANGES, rangeKey, validOf } = require('./perf');
+const { RANGES, rangeKey, validOf, splits } = require('./perf');
 
 const GREEN = '#2ecc40';
 const AMBER = '#ffb020';
@@ -159,7 +160,7 @@ function history(cv, t, m, act) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, 'Run history');
     G.button(cv, t, P.x + P.w - 250, P.y + 8, 230, 46, 'Clear history', act.clear, { color: t.crit, confirm: true, busy: !m.runs.length, key: 'clear' });
-    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Valid: slope ' + signed(lim(m.limit), 1, ' %') + ' or more.  Tap a run for its graph.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
+    cv.text(m.runs.length + ' run' + (m.runs.length === 1 ? '' : 's') + ', kept until cleared.  Valid: slope ' + signed(lim(m.limit), 1, ' %') + ' or more.  Tap a run for its splits.', P.x + P.w - 270, P.y + 38, 17, t.dim, { align: 'right' });
     const cols = [['DATE', 0, 'left'], ['DRIVER', 150, 'left']].concat(RANGES.map((r, i) => [rangeKey(r), 410 + i * 132, 'right']), [['PEAK', 1110, 'right'], ['SLOPE', 1220, 'right'], ['GPS', 1250, 'left']]);
     const sx = (W - 40) / 1430, cx = (o) => P.x + 20 + o * sx;
     const hy = P.y + 84;
@@ -190,6 +191,50 @@ function history(cv, t, m, act) {
         cv.roundRect(bx, y0, 6, bh0, 3, G.withAlpha(t.text, 0.08));
         cv.roundRect(bx, by, 6, bh, 3, G.withAlpha(t.text, 0.45));
         if (cv.own) cv.scroll = { y: y0, bar: { x: bx - 4, y: y0, w: 14, h: bh0 } };
+    }
+}
+
+/**
+ * A run's detail (0.1.8, owner): its speed in 10 km/h blocks (perf.js splits), each with the time it took and the total
+ * from the start up to its upper speed. Columns of 10 blocks (3 = up to 300 km/h; more when a run went further).
+ * A bar under each block's time: its share of the slowest block. The totals at 100 / 200 / 300 in green.
+ * m = { run, limit }, act.back(), act.graph(id) (the run on the Run page, with its graph).
+ */
+const PER_COL = 10;
+function detail(cv, t, m, act) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, r = m.run;
+    const P = G.panel(cv, t, sp.x0, top, W, bottom - top, 'Run ' + timeOf(r.date, true) + (r.driver ? '   ' + r.driver : ''));
+    G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
+    G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, 'Graph', () => act.graph(r.id), { key: 'det_graph' });
+    const ok = validOf(r, m.limit), nochk = typeof r.slope !== 'number';
+    const info = (r.standing ? 'Standing start' : 'Rolling start') + (r.rollout ? ' (1 ft rollout)' : '') + '    peak ' + Math.round(r.peak) + ' km/h    run '
+        + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '') + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats);
+    cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
+    const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : ok ? ['VALID', GREEN] : ['INVALID', RED];
+    const iw = cv.textWidth(info, 19, { literal: true });
+    cv.text(tag[0], P.x + 24 + iw + 24, P.y + 86, 17, tag[1], { font: 'bold', spacing: 1, literal: true });
+
+    const S = splits(r, 10), rows = S.rows;
+    const y0 = P.y + 104, colN = Math.max(3, Math.ceil(rows.length / PER_COL)), gap = 24;
+    const cw = (P.w - 48 - gap * (colN - 1)) / colN, rh = (P.y + P.h - 6 - y0 - 30) / PER_COL;
+    if (!rows.length) { cv.text('No 10 km/h block in this run', P.x + P.w / 2, P.y + P.h / 2 + 30, 26, t.dim, { align: 'center', font: 'bold' }); return; }
+    const slow = Math.max.apply(null, rows.map((x) => x.ms));
+    for (let c = 0; c < colN; c++) {
+        const x = P.x + 24 + c * (cw + gap);
+        const cx = { speed: x + 14, split: x + cw * 0.62, total: x + cw - 14 };
+        cv.text('KM/H', cx.speed, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text('BLOCK  s', cx.split, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+        cv.text((S.from === 0 ? 'FROM 0' : 'FROM ' + S.from) + '  s', cx.total, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+        rows.slice(c * PER_COL, (c + 1) * PER_COL).forEach((b, j) => {
+            const y = y0 + 30 + j * rh, mid = y + rh / 2 + 8, key = b.v1 % 100 === 0;
+            if (j % 2 === 0) cv.roundRect(x, y + 2, cw, rh - 4, 6, G.withAlpha('#ffffff', 0.035));
+            cv.text(b.v0 + '-' + b.v1, cx.speed, mid, 20, t.text, { font: 'num' });
+            const bx0 = x + cw * 0.26, bx1 = cx.split - 66, bw = Math.max(4, (bx1 - bx0) * (b.ms / slow));
+            cv.roundRect(bx0, mid - 14, bx1 - bx0, 10, 5, G.withAlpha('#ffffff', 0.05));
+            cv.roundRect(bx0, mid - 14, bw, 10, 5, G.withAlpha(t.accent || '#1c69d4', 0.75));
+            cv.text(secs(b.ms), cx.split, mid, 22, t.text, { font: 'num', align: 'right' });
+            cv.text(secs(b.totalMs), cx.total, mid, 22, key ? GREEN : t.text, { font: 'num', align: 'right' });
+        });
     }
 }
 
@@ -230,4 +275,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center', literal: true });
 }
 
-module.exports = { run, history, graph, toast, gray, noGps, span, gpsLine, timeOf };
+module.exports = { run, history, detail, graph, toast, gray, noGps, span, gpsLine, timeOf };
