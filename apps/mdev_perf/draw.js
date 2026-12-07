@@ -203,11 +203,11 @@ function history(cv, t, m, act) {
 /* ---------------- a run from History (0.1.8, owner) ---------------- */
 
 /** The run's header: panel with its date / driver, Back (and Graph), the info line (+ VALID / PARTIAL / INVALID). Returns P. */
-function runHeader(cv, t, r, m, title, act, graphBtn, runTag) {
+function runHeader(cv, t, r, m, title, act, graphBtn, runTag, graphOn) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, title);
     G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
-    if (graphBtn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, 'Graph', () => act.graph(r.id), { key: 'det_graph' });
+    if (graphBtn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, graphOn ? 'Distances' : 'Graph', act.graph, { key: 'det_graph' });
     const info = (r.standing ? 'Standing start' : 'Rolling start') + (r.rollout ? ' (1 ft rollout)' : '') + '    peak ' + Math.round(r.peak) + ' km/h    run '
         + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '') + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats);
     cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
@@ -223,10 +223,11 @@ const runTitle = (r) => 'Run ' + timeOf(r.date, true) + (r.driver ? '   ' + r.dr
 /**
  * Run summary: every range it timed (time, distance, slope; green = the history's best, red = invalid by slope; a tap
  * = that range's detail) | the drag distances it covered (standing starts: time and speed there, perf.js dragTimes).
- * m = { run, limit, best }, act.back(), act.graph(id), act.range(key).
+ * The right box switches to the whole run's speed / time graph with Graph (the button then reads Distances).
+ * m = { run, limit, best, graph }, act.back(), act.graph() (switch), act.range(key).
  */
 function summary(cv, t, m, act) {
-    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, true, true);
+    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, true, true, !!m.graph);
     const y0 = P.y + 106, gap = 32, lw = Math.round((P.w - 48 - gap) * 0.54), rw = P.w - 48 - gap - lw;
     const lx = P.x + 24, rx = lx + lw + gap, yEnd = P.y + P.h - 10;
 
@@ -252,8 +253,13 @@ function summary(cv, t, m, act) {
     if (!keys.length) cv.text('No range timed', lx + lw / 2, y0 + 120, 24, t.dim, { align: 'center', font: 'bold' });
     cv.text('Tap a range for its 10 km/h blocks and graph.', lx + 14, yEnd - 2, 15, t.dim);
 
-    // right: the drag distances
     cv.roundRect(rx - gap / 2 - 1, y0, 2, yEnd - y0 - 8, 1, G.withAlpha('#ffffff', 0.08));
+    // right: the whole run's speed / time graph (Graph), else the drag distances (Distances switches back)
+    if (m.graph) {
+        cv.text('SPEED / TIME  0 - ' + Math.round(r.peak) + ' km/h', rx + 14, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, literal: true });
+        graph(cv, t, { x: rx + 56, y: y0 + 36, w: rw - 72, h: yEnd - y0 - 72 }, r.trace, r);
+        return;
+    }
     const dc = { name: rx + 14, time: rx + rw * 0.62, kmh: rx + rw - 14 };
     cv.text('DISTANCE', dc.name, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5 });
     cv.text('TIME  s', dc.time, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });

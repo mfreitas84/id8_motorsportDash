@@ -593,8 +593,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.8 (2026-12-07): **run summary + range detail** (owner: see the 100-200 time straight away). A tap on a History run =
   its **summary**: every range it timed with time / distance / slope (green = history best, red = invalid by slope) |
   **drag distances** it covered (`perf.js DRAG`: 60 ft, 330 ft, 1/8 mile, 1000 ft, 1/4 mile, 1/2 mile, 1 km, 1 mile) with
-  time and speed there, standing starts only, from the end of the 1 ft rollout when used (`dragTimes`). Graph = the
-  whole run on the Run page (the old tap). A tap on a range = its **detail**: 10 km/h blocks of that range only (owner: no
+  time and speed there, standing starts only, from the end of the 1 ft rollout when used (`dragTimes`). **Graph** switches
+  that right box to the whole run's speed / time graph (button then reads **Distances**, back to the table; owner); the
+  Run page now always shows the newest run (History no longer sends a run there). A tap on a range = its **detail**: 10 km/h blocks of that range only (owner: no
   block outside a timed range), BLOCK = the block's time, ABSOLUTE = from the range's start (its end anchored to the
   stored range time: the trace keeps speed to 0.1 km/h), a bar per block; right: speed / time of that range only
   (`draw.rangeGraph`, y = v0-5 .. v1+5, a dot per block). Back: range -> summary -> list. All from the stored trace, so

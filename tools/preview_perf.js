@@ -58,6 +58,7 @@ shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 
 const nop = { back() {}, graph() {}, range() {} };
 const long = runs.find((r) => r.peak > 295) || runs[0];
 shot('perf-2b-summary.png', 1, (cv) => draw.summary(cv, t, { run: long, best }, nop));
+shot('perf-2b2-summary-graph.png', 1, (cv) => draw.summary(cv, t, { run: long, best, graph: true }, nop));
 shot('perf-2c-range-0-100.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '0-100', best }, nop));
 shot('perf-2d-range-100-200.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '100-200', best }, nop));
 shot('perf-2e-range-250-300.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '250-300', best }, nop));

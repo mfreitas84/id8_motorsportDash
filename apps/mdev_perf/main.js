@@ -7,7 +7,8 @@
  *            distance, height, slope and peak. The run shown: the one running (live), else the newest, else the one
  *            tapped in History.
  *   History  every run, kept until Clear history (pressed twice); best of each range in green; tap a run = its summary
- *            (0.1.8: ranges with time / distance / slope, drag distances with time / speed; Graph = the Run page), tap a
+ *            (0.1.8: ranges with time / distance / slope | drag distances with time / speed, Graph switches that box to the
+ *            whole run's speed / time graph and Distances back), tap a
  *            range there = its 10 km/h blocks (BLOCK, ABSOLUTE) and its own speed / time graph.
  *   Save USB the history CSVs to <VIN>_logs/Performance/runs/ (also the App Manager's kind "Runs").
  *
@@ -68,7 +69,7 @@ mgu.run({
         // Settings "Splash screen at start" (s, 0 = off), as Track Dash: read at the first frame, once per app start
         const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'PERFORMANCE');
 
-        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, detailRange = null, toastMsg = '', toastT = 0;
+        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, detailRange = null, sumGraph = false, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
         let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
@@ -84,10 +85,10 @@ mgu.run({
         const act = {
             closePopup: () => { popupClosed = true; dbg.event('no USB GPS popup closed'); },
             page: (i) => { page = i; scroll = 0; detailId = null; detailRange = null; },
-            pick: (id) => { detailId = id; detailRange = null; },             // History: a run's summary (0.1.8)
+            pick: (id) => { detailId = id; detailRange = null; sumGraph = false; },   // History: a run's summary (0.1.8)
             range: (k) => { detailRange = k; },                               // ... a range of it: blocks + graph
             back: () => { if (detailRange) detailRange = null; else detailId = null; },
-            graph: (id) => { pickedId = id; detailId = null; detailRange = null; page = 0; },   // the whole run on the Run page
+            graph: () => { sumGraph = !sumGraph; },                          // summary: whole-run graph <-> drag distances
             clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; detailRange = null; scroll = 0; toast('History cleared'); },
             saveUsb: () => {
                 const u = usb.status();
@@ -187,7 +188,7 @@ mgu.run({
             } else {
                 const det = detailId && H.runs.find((r) => r.id === detailId);
                 if (det && detailRange && det.ranges[detailRange]) draw.rangeDetail(cv, t, { run: det, key: detailRange, limit: limit(), best }, act);
-                else if (det) { detailRange = null; draw.summary(cv, t, { run: det, limit: limit(), best }, act); }
+                else if (det) { detailRange = null; draw.summary(cv, t, { run: det, limit: limit(), best, graph: sumGraph }, act); }
                 else {
                     detailId = null; detailRange = null;
                     const m = { runs, best, scroll, pickedId, limit: limit() };
