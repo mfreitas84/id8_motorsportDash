@@ -560,6 +560,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (every app, demo / made-up data; runs the other apps' previews meanwhile so the App Manager shows them live, with
   seeded made-up logs). Re-run after a visual change.
 
+- **1.0.0 (2026-12-07): release** (owner: 0.1.49 works on the car). Track Dash and Performance both 1.0.0 (same code as
+  0.1.49 / 0.1.8). Exhaust Flap 0.1.6: the header gets the mini logo at its right end beside the version, as the other
+  apps (`brand.js`, `logo.js`, `logo_mini.js` = the same files, test_perf checks).
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

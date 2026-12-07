@@ -23,6 +23,7 @@ const { Debug } = require('./debug');
 const { Agent } = require('./agent');              // reports to / obeys the App Manager (same file in every app)
 const { UsbBridge } = require('./usb');             // the App Manager's "Copy to USB" (mdev-usb root helper)
 const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs
+const brand = require('./brand');                   // the mini logo badge (same file as Track Dash / Performance)
 
 const SCREEN = 'MAIN';
 const MODES = ['open', 'close', 'oem'];
@@ -82,7 +83,7 @@ mgu.run({
             if (now - lastRead > READ_MS && st.link !== 'down' && !agent.stopped) { lastRead = now; flap.readPosition(); }
             const cv = ctx.canvas(1600, 520).clear(t.bg);
             G.frame(cv, t, MODES.map((m) => TITLES[m]), MODES.indexOf(st.mode),
-                [ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, bench && { text: 'SIM' }, paused && { text: 'STOP ALL', color: t.crit }]);
+                [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, bench && { text: 'SIM' }, paused && { text: 'STOP ALL', color: t.crit }]);
             draw(cv, t, st, now, pick, S);
             agent.banner(cv, t, G.TOP + 6);
             if (now - toastT < 2500 && toastMsg) {
