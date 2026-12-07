@@ -187,7 +187,7 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **USB: car folders on the stick (made-up VINs), apps, files**  
 ![USB: car folders on the stick (made-up VINs), apps, files](mdev_manager/1-manager-4-usb.png)
 
-## Exhaust Flap 0.1.6 (`apps/mdev_flap`)
+## Exhaust Flap 1.0.0 (`apps/mdev_flap`)
 
 **Exhaust Flap (software path, demo)**  
 ![Exhaust Flap (software path, demo)](mdev_flap/00-page-exhaust-flap.png)

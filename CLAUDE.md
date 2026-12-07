@@ -561,7 +561,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   seeded made-up logs). Re-run after a visual change.
 
 - **1.0.0 (2026-12-07): release** (owner: 0.1.49 works on the car). Track Dash and Performance both 1.0.0 (same code as
-  0.1.49 / 0.1.8). Exhaust Flap 0.1.6: the header gets the mini logo at its right end beside the version, as the other
+  0.1.49 / 0.1.8). Exhaust Flap 1.0.0 (was 0.1.6 in review): the header gets the mini logo at its right end beside the version, as the other
   apps (`brand.js`, `logo.js`, `logo_mini.js` = the same files, test_perf checks).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
