@@ -197,8 +197,8 @@ function history(cv, t, m, act) {
 /**
  * A run's detail (0.1.8, owner): its speed in 10 km/h blocks (perf.js splits), each with the time it took and the total
  * from the start up to its upper speed. Columns of 10 blocks (3 = up to 300 km/h; more when a run went further).
- * A bar beside each block's time: its share of the slowest block. Green total: from 0 at 100 / 200 / 300; a rolling run
- * only where the total is one of its ranges (from 100 at 200 = its 100-200).
+ * Only the span of the ranges the run timed (perf.js splits). ABSOLUTE = the time from the span's start; green where it
+ * is one of the run's ranges. A bar beside each block's time: its share of the slowest block.
  * m = { run, limit }, act.back(), act.graph(id) (the run on the Run page, with its graph).
  */
 const PER_COL = 10;
@@ -218,18 +218,17 @@ function detail(cv, t, m, act) {
     const S = splits(r, 10), rows = S.rows;
     const y0 = P.y + 104, colN = Math.max(3, Math.ceil(rows.length / PER_COL)), gap = 24;
     const cw = (P.w - 48 - gap * (colN - 1)) / colN, rh = (P.y + P.h - 6 - y0 - 30) / PER_COL;
-    if (!rows.length) { cv.text('No 10 km/h block in this run', P.x + P.w / 2, P.y + P.h / 2 + 30, 26, t.dim, { align: 'center', font: 'bold' }); return; }
+    if (!rows.length) { cv.text('No timed range in this run', P.x + P.w / 2, P.y + P.h / 2 + 30, 26, t.dim, { align: 'center', font: 'bold' }); return; }
     const slow = Math.max.apply(null, rows.map((x) => x.ms));
-    // green total: from 0 at 100 / 200 / 300; rolling, only where the total IS one of the run's times (from 100 at 200 =
-    // its 100-200), not a total from 70 at 200
-    const mark = (b) => (S.from === 0 ? b.v1 % 100 === 0 : !!r.ranges[S.from + '-' + b.v1]);
+    // green: an absolute time that IS one of the run's ranges (from 0 at 100 = its 0-100, from 100 at 200 = its 100-200)
+    const mark = (b) => !!r.ranges[S.from + '-' + b.v1];
     for (let c = 0; c < colN; c++) {
         const x = P.x + 24 + c * (cw + gap);
         const cx = { speed: x + 14, split: x + cw * 0.62, total: x + cw - 14 };
         if (c * PER_COL >= rows.length) continue;                       // (an empty column: no headers)
         cv.text('KM/H', cx.speed, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5 });
         cv.text('BLOCK  s', cx.split, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
-        cv.text((S.from === 0 ? 'FROM 0' : 'FROM ' + S.from) + '  s', cx.total, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+        cv.text('ABSOLUTE  s', cx.total, y0 + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
         rows.slice(c * PER_COL, (c + 1) * PER_COL).forEach((b, j) => {
             const y = y0 + 30 + j * rh, mid = y + rh / 2 + 8, key = mark(b);
             if (j % 2 === 0) cv.roundRect(x, y + 2, cw, rh - 4, 6, G.withAlpha('#ffffff', 0.035));

@@ -57,7 +57,7 @@ shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 
 // a run's detail (0.1.8): 10 km/h blocks; a standing run to ~300 and a rolling one
 const nop = { back() {}, graph() {} };
 shot('perf-2b-detail.png', 1, (cv) => draw.detail(cv, t, { run: runs.find((r) => r.peak > 295) || runs[0] }, nop));
-// a rolling run from 63 km/h to 215: blocks from 70, no 0-100 (its 100-200 is total(200) - total(100))
+// a rolling run from 63 km/h to 215: only 100-200 timed, so blocks 100-110 .. 190-200
 {
     const m = new PerfMeter(); let v = 63 / 3.6, roll = null;
     for (let i = 0; i < 2000 && !roll; i++) {

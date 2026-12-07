@@ -94,30 +94,31 @@ test('rollout 1 ft takes the first 0.3048 m off 0-100', () => {
     assert.ok(Math.abs(plain - ro.ranges['0-100'].ms - 247) <= 12, 'rollout saves ' + (plain - ro.ranges['0-100'].ms));   // sqrt(2 x 0.3048 / 10)
 });
 
-test('10 km/h splits (0.1.8): constant 10 m/s2 = 0.278 s a block; total at 100 = the 0-100; rolling and rollout', () => {
+test('10 km/h splits (0.1.8): only over the ranges timed; constant 10 m/s2 = 0.278 s a block; absolute at 100 = the 0-100', () => {
     const run = drive(new PerfMeter(), { a: 10, vmax: 135, t0: 2.03 }).find((e) => e.type === 'run').run;
-    const sp = splits(run, 10);
-    assert.strictEqual(sp.from, 0);
-    assert.deepStrictEqual(sp.rows.map((r) => r.v1), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130]);
+    const sp = splits(run, 10);                                          // only 0-100 timed (peak 135): blocks to 100
+    assert.strictEqual(sp.from, 0); assert.strictEqual(sp.to, 100);
+    assert.deepStrictEqual(sp.rows.map((r) => r.v1), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     sp.rows.forEach((r) => assert.ok(Math.abs(r.ms - 278) <= 12, r.v0 + '-' + r.v1 + ': ' + r.ms));
-    const at100 = sp.rows.find((r) => r.v1 === 100);
-    assert.ok(Math.abs(at100.totalMs - run.ranges['0-100'].ms) <= 2, at100.totalMs + ' vs ' + run.ranges['0-100'].ms);
-    assert.strictEqual(sp.rows.reduce((a, r) => a + r.ms, 0) - sp.rows[sp.rows.length - 1].totalMs <= sp.rows.length, true);   // (rounding)
-    // rollout: the first block loses the 1 ft, the total at 100 is the 0-100 with rollout
+    assert.ok(Math.abs(sp.rows[9].totalMs - run.ranges['0-100'].ms) <= 2, sp.rows[9].totalMs + ' vs ' + run.ranges['0-100'].ms);
+    // rollout: the absolute time at 100 is the 0-100 with rollout
     const ro = drive(new PerfMeter({ rollout: () => true }), { a: 10, vmax: 120, t0: 2 }).find((e) => e.type === 'run').run;
     assert.ok(Math.abs(splits(ro).rows.find((r) => r.v1 === 100).totalMs - ro.ranges['0-100'].ms) <= 2);
-    // rolling from 63 km/h: blocks from 70
-    const rl = drive(new PerfMeter(), { a: 6, vmax: 210, t0: 5, v0: 63 }).find((e) => e.type === 'run').run;
-    const rs = splits(rl);
-    assert.strictEqual(rs.from, 70);
-    assert.strictEqual(rs.rows[0].v0, 70);
-    assert.ok(Math.abs(rs.rows[0].ms - 463) <= 12, rs.rows[0].ms);           // 10 km/h at 6 m/s2
-    // only 100-200 (rolling from 95): blocks from 100, the total at 200 = its 100-200
-    const r95 = drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0: 95 }).find((e) => e.type === 'run').run;
-    const s95 = splits(r95);
-    assert.ok(!r95.ranges['0-100'] && r95.ranges['100-200']);
-    assert.strictEqual(s95.from, 100);
-    assert.ok(Math.abs(s95.rows.find((x) => x.v1 === 200).totalMs - r95.ranges['100-200'].ms) <= 2);
+    // rolling from 63 to 215: only 100-200 timed -> blocks 100-110 .. 190-200, absolute at 200 = its 100-200
+    for (const v0 of [63, 95]) {
+        const rl = drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0 }).find((e) => e.type === 'run').run;
+        const rs = splits(rl);
+        assert.ok(!rl.ranges['0-100'] && rl.ranges['100-200']);
+        assert.strictEqual(rs.from, 100); assert.strictEqual(rs.to, 200);
+        assert.deepStrictEqual(rs.rows.map((r) => r.v0), [100, 110, 120, 130, 140, 150, 160, 170, 180, 190]);
+        assert.ok(Math.abs(rs.rows[0].ms - 463) <= 12, rs.rows[0].ms);       // 10 km/h at 6 m/s2
+        assert.ok(Math.abs(rs.rows[9].totalMs - rl.ranges['100-200'].ms) <= 2);
+    }
+    // a long standing run: 0-100 .. 250-300 -> blocks 0 .. 300
+    const lg = drive(new PerfMeter(), { a: 7, vmax: 310, t0: 2.05 }).find((e) => e.type === 'run').run;
+    const ls = splits(lg);
+    assert.strictEqual(ls.rows.length, 30); assert.strictEqual(ls.to, 300);
+    assert.ok(Math.abs(ls.rows.find((r) => r.v1 === 200).totalMs - ls.rows.find((r) => r.v1 === 100).totalMs - lg.ranges['100-200'].ms) <= 2);
     assert.deepStrictEqual(splits({ trace: [] }).rows, []);
 });
 

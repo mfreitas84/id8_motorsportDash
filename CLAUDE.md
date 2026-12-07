@@ -590,13 +590,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.4 (2026-12-03): **driver names as Track Dash** (owner): Settings > Driver at the top (menus.js + names.js, same files
   as Track Dash's): who drives (`driverName`, was `driver`) + Driver 1-3 names with the on-screen keyboard (keys off over
   3 km/h); the name goes with each run. **Tricolour only on the first box** of the Run page (`draw.plain`, as Track Dash).
-- 0.1.8 (2026-12-07): **run detail** (owner): a tap on a History run opens its splits: 10 km/h blocks, each block's time
-  and the total from the start up to its upper speed (`perf.js splits(run, 10)`, from the stored trace, so old runs too;
-  standing = from 0, after the rollout when used, anchored to the stored 0-100 so the total at 100 = its 0-100; rolling =
-  from the first whole block above its start speed; blocks up to the last whole one under the peak). Columns of 10 (3 = to
-  300 km/h, more past it), a bar per block (share of the slowest); green totals: from 0 at 100 / 200 / 300, a rolling run
-  only where the total is one of its ranges (from 100 at 200 = its 100-200; a run from 63 km/h starts at 70, no green). Back = the list,
-  Graph = the Run page (the old tap). Preview `node tools/preview_perf.js` (perf-2b-detail.png). Tests: test_perf.js.
+- 0.1.8 (2026-12-07): **run detail** (owner): a tap on a History run opens its splits: 10 km/h blocks ONLY over the span of
+  the ranges the run timed (lowest range start to highest end; owner: no blocks outside a valid start-end, so a rolling
+  run from 63 to 215 km/h shows 100-110 .. 190-200). Per block: its time (BLOCK) and the time from the span's start
+  (ABSOLUTE). `perf.js splits(run, 10)` from the stored trace, so old runs too; from 0 = the run's start (after the
+  rollout when used, anchored to the stored 0-100), else the span start's crossing, as the range is timed. Green
+  ABSOLUTE = one of the run's ranges (0-100 at 100, 100-200 at 200 for a run from 100). Columns of 10, a bar per block
+  (share of the slowest). Back = the list, Graph = the Run page (the old tap). Preview `node tools/preview_perf.js`
+  (perf-2b / 2c). Tests: test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
