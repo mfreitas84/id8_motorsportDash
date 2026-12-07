@@ -10,7 +10,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_perf');
-const { PerfMeter, History, analyse, splits, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
+const { PerfMeter, History, analyse, splits, dragTimes, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
 const { Demo } = require(path.join(APP, 'demo'));
 
 let passed = 0;
@@ -120,6 +120,26 @@ test('10 km/h splits (0.1.8): only over the ranges timed; constant 10 m/s2 = 0.2
     assert.strictEqual(ls.rows.length, 30); assert.strictEqual(ls.to, 300);
     assert.ok(Math.abs(ls.rows.find((r) => r.v1 === 200).totalMs - ls.rows.find((r) => r.v1 === 100).totalMs - lg.ranges['100-200'].ms) <= 2);
     assert.deepStrictEqual(splits({ trace: [] }).rows, []);
+});
+
+test('range detail (0.1.8): blocks of one range, ABSOLUTE at its end = the range time; drag distances at 7 m/s2', () => {
+    const lg = drive(new PerfMeter(), { a: 7, vmax: 310, t0: 2.05 }).find((e) => e.type === 'run').run;
+    for (const r of RANGES) {
+        const k = r[0] + '-' + r[1], sp = splits(lg, 10, r);
+        assert.strictEqual(sp.rows.length, (r[1] - r[0]) / 10, k);
+        assert.strictEqual(sp.rows[0].v0, r[0]);
+        assert.strictEqual(sp.rows[sp.rows.length - 1].totalMs, lg.ranges[k].ms, k + ': ' + sp.rows[sp.rows.length - 1].totalMs + ' vs ' + lg.ranges[k].ms);
+    }
+    // drag: t = sqrt(2 d / a), v = a t (constant 7 m/s2); 1/2 mile is past where the run ended
+    const dr = dragTimes(lg), by = (n) => dr.find((x) => x.name === n);
+    assert.deepStrictEqual(dr.map((x) => x.name), ['60 ft', '330 ft', '1/8 mile', '1000 ft', '1/4 mile']);
+    [['60 ft', 18.288], ['1/8 mile', 201.168], ['1/4 mile', 402.336]].forEach(([n, m]) => {
+        const tt = Math.sqrt(2 * m / 7);
+        assert.ok(Math.abs(by(n).ms - tt * 1000) <= 15, n + ': ' + by(n).ms + ' vs ' + Math.round(tt * 1000));
+        assert.ok(Math.abs(by(n).kmh - 7 * tt * 3.6) <= 1.5, n + ' speed ' + by(n).kmh);
+    });
+    // rolling: no drag distances (no start line)
+    assert.deepStrictEqual(dragTimes(drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0: 63 }).find((e) => e.type === 'run').run), []);
 });
 
 test('no altitude: times still, height / slope null', () => {

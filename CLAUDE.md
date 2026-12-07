@@ -590,14 +590,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 0.1.4 (2026-12-03): **driver names as Track Dash** (owner): Settings > Driver at the top (menus.js + names.js, same files
   as Track Dash's): who drives (`driverName`, was `driver`) + Driver 1-3 names with the on-screen keyboard (keys off over
   3 km/h); the name goes with each run. **Tricolour only on the first box** of the Run page (`draw.plain`, as Track Dash).
-- 0.1.8 (2026-12-07): **run detail** (owner): a tap on a History run opens its splits: 10 km/h blocks ONLY over the span of
-  the ranges the run timed (lowest range start to highest end; owner: no blocks outside a valid start-end, so a rolling
-  run from 63 to 215 km/h shows 100-110 .. 190-200). Per block: its time (BLOCK) and the time from the span's start
-  (ABSOLUTE). `perf.js splits(run, 10)` from the stored trace, so old runs too; from 0 = the run's start (after the
-  rollout when used, anchored to the stored 0-100), else the span start's crossing, as the range is timed. Green
-  ABSOLUTE = one of the run's ranges (0-100 at 100, 100-200 at 200 for a run from 100). Columns of 10, a bar per block
-  (share of the slowest). Back = the list, Graph = the Run page (the old tap). Preview `node tools/preview_perf.js`
-  (perf-2b / 2c). Tests: test_perf.js.
+- 0.1.8 (2026-12-07): **run summary + range detail** (owner: see the 100-200 time straight away). A tap on a History run =
+  its **summary**: every range it timed with time / distance / slope (green = history best, red = invalid by slope) |
+  **drag distances** it covered (`perf.js DRAG`: 60 ft, 330 ft, 1/8 mile, 1000 ft, 1/4 mile, 1/2 mile, 1 km, 1 mile) with
+  time and speed there, standing starts only, from the end of the 1 ft rollout when used (`dragTimes`). Graph = the
+  whole run on the Run page (the old tap). A tap on a range = its **detail**: 10 km/h blocks of that range only (owner: no
+  block outside a timed range), BLOCK = the block's time, ABSOLUTE = from the range's start (its end anchored to the
+  stored range time: the trace keeps speed to 0.1 km/h), a bar per block; right: speed / time of that range only
+  (`draw.rangeGraph`, y = v0-5 .. v1+5, a dot per block). Back: range -> summary -> list. All from the stored trace, so
+  old runs too. Preview `node tools/preview_perf.js` (perf-2b..2f). Tests: test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

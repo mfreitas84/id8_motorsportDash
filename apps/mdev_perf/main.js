@@ -6,8 +6,9 @@
  *            the run shown (green = best in the history, red = invalid by slope) | speed over time with the run's time,
  *            distance, height, slope and peak. The run shown: the one running (live), else the newest, else the one
  *            tapped in History.
- *   History  every run, kept until Clear history (pressed twice); best of each range in green; tap a run = its detail:
- *            10 km/h blocks with each block's time and the total up to its upper speed (0.1.8); Graph there = the Run page.
+ *   History  every run, kept until Clear history (pressed twice); best of each range in green; tap a run = its summary
+ *            (0.1.8: ranges with time / distance / slope, drag distances with time / speed; Graph = the Run page), tap a
+ *            range there = its 10 km/h blocks (BLOCK, ABSOLUTE) and its own speed / time graph.
  *   Save USB the history CSVs to <VIN>_logs/Performance/runs/ (also the App Manager's kind "Runs").
  *
  * USB GPS ONLY (owner, 0.1.2): the mdev-gps Store helper + the 10 Hz GPS (gps_bridge / a u-blox). Its Doppler speed
@@ -67,7 +68,7 @@ mgu.run({
         // Settings "Splash screen at start" (s, 0 = off), as Track Dash: read at the first frame, once per app start
         const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'PERFORMANCE');
 
-        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, toastMsg = '', toastT = 0;
+        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, detailRange = null, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
         let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
@@ -82,11 +83,12 @@ mgu.run({
 
         const act = {
             closePopup: () => { popupClosed = true; dbg.event('no USB GPS popup closed'); },
-            page: (i) => { page = i; scroll = 0; detailId = null; },
-            pick: (id) => { detailId = id; },                                // History: a run's 10 km/h splits (0.1.8)
-            back: () => { detailId = null; },
-            graph: (id) => { pickedId = id; detailId = null; page = 0; },  // ... and from there its graph on the Run page
-            clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; scroll = 0; toast('History cleared'); },
+            page: (i) => { page = i; scroll = 0; detailId = null; detailRange = null; },
+            pick: (id) => { detailId = id; detailRange = null; },             // History: a run's summary (0.1.8)
+            range: (k) => { detailRange = k; },                               // ... a range of it: blocks + graph
+            back: () => { if (detailRange) detailRange = null; else detailId = null; },
+            graph: (id) => { pickedId = id; detailId = null; detailRange = null; page = 0; },   // the whole run on the Run page
+            clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; detailRange = null; scroll = 0; toast('History cleared'); },
             saveUsb: () => {
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
@@ -184,9 +186,10 @@ mgu.run({
                     note: off ? 'Needs the USB GPS' : !dm && gpsState === 'nofix' ? 'USB GPS: waiting for a fix (open sky)' : null });
             } else {
                 const det = detailId && H.runs.find((r) => r.id === detailId);
-                if (det) draw.detail(cv, t, { run: det, limit: limit() }, act);
+                if (det && detailRange && det.ranges[detailRange]) draw.rangeDetail(cv, t, { run: det, key: detailRange, limit: limit(), best }, act);
+                else if (det) { detailRange = null; draw.summary(cv, t, { run: det, limit: limit(), best }, act); }
                 else {
-                    detailId = null;
+                    detailId = null; detailRange = null;
                     const m = { runs, best, scroll, pickedId, limit: limit() };
                     draw.history(cv, t, m, off ? { pick() {}, clear() {} } : act);
                     maxScroll = m.maxScroll || 0;

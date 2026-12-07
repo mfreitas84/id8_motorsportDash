@@ -55,8 +55,12 @@ const runs = hist.runs.slice().reverse(), best = hist.best();
 shot('perf-1-run.png', 0, (cv) => draw.run(cv, t, { kmh: 0, phase: 'ready', live: null, shown: hist.runs[hist.runs.length - 2], best, hz: 10, sats: 14 }));
 shot('perf-2-history.png', 1, (cv) => draw.history(cv, t, { runs, best, scroll: 0, pickedId: runs[1].id }, { pick() {}, clear() {} }));
 // a run's detail (0.1.8): 10 km/h blocks; a standing run to ~300 and a rolling one
-const nop = { back() {}, graph() {} };
-shot('perf-2b-detail.png', 1, (cv) => draw.detail(cv, t, { run: runs.find((r) => r.peak > 295) || runs[0] }, nop));
+const nop = { back() {}, graph() {}, range() {} };
+const long = runs.find((r) => r.peak > 295) || runs[0];
+shot('perf-2b-summary.png', 1, (cv) => draw.summary(cv, t, { run: long, best }, nop));
+shot('perf-2c-range-0-100.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '0-100', best }, nop));
+shot('perf-2d-range-100-200.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '100-200', best }, nop));
+shot('perf-2e-range-250-300.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '250-300', best }, nop));
 // a rolling run from 63 km/h to 215: only 100-200 timed, so blocks 100-110 .. 190-200
 {
     const m = new PerfMeter(); let v = 63 / 3.6, roll = null;
@@ -66,7 +70,7 @@ shot('perf-2b-detail.png', 1, (cv) => draw.detail(cv, t, { run: runs.find((r) =>
         const e = m.feed({ t: Date.UTC(2026, 11, 2, 18, 5) + i * 100, kmh: v * 3.6, alt: 80, src: 'usb', hz: 10, sats: 12 });
         if (e && e.type === 'run') roll = Object.assign(e.run, { driver: 'Driver 1', date: new Date(Date.UTC(2026, 11, 2, 18, 5)).toISOString() });
     }
-    shot('perf-2c-detail-rolling.png', 1, (cv) => draw.detail(cv, t, { run: roll }, nop));
+    shot('perf-2f-summary-rolling.png', 1, (cv) => draw.summary(cv, t, { run: roll, best }, nop));
 }
 shot('perf-3-empty.png', 0, (cv) => draw.run(cv, t, { kmh: null, phase: 'wait', live: null, shown: null, best: {}, hz: 10, sats: 9, note: 'USB GPS: waiting for a fix (open sky)' }));
 // no USB GPS (0.1.2): the popup, then grayed once closed (as main.js draws them)

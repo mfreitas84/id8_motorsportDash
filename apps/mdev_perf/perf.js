@@ -334,36 +334,55 @@ class History {
     }
 }
 
+/** A stored run's trace as objects: [{ t (ms from the run's start), kmh, d (m) }]. */
+const traceOf = (run) => (run && run.trace || []).map((q) => ({ t: q[0], kmh: q[1], d: q[2] }));
+
 /**
- * A run's speed in blocks of `step` km/h (0.1.8, owner: History > a run's detail), ONLY over the span of the ranges the
- * run timed (RANGES: from the lowest start to the highest end; e.g. a rolling run from 63 to 215 km/h timed only
- * 100-200, so its blocks are 100-110 .. 190-200). From its stored trace ([ms from the start, km/h, m, alt]), so every run
- * in the history has them, old ones too. Each block ends where the speed first rises through its upper speed
- * (interpolated, as the ranges); totalMs = from the span's start. From 0: the run's start (after the 1 ft rollout when
- * it used it, anchored to its stored 0-100), so the total at 100 is its 0-100. Else from the crossing of the span's start,
- * as the range is timed. Returns { from, to, rows: [{ v0, v1, ms, totalMs }] } (rows empty: nothing timed).
+ * Where a standing run starts in its trace: { t, d, i } at ms 0 (the timing's start), or after the 1 ft rollout when
+ * the run used it (anchored to its stored 0-100: the trace keeps distance to 0.1 m only). null: none.
  */
-function splits(run, step) {
+function standingStart(run, tr) {
+    const i0 = tr.findIndex((q) => q.t >= 0);
+    if (i0 < 0) return null;
+    let t0 = 0, d0 = tr[i0].d;
+    if (i0 > 0) { const a = tr[i0 - 1], b = tr[i0], f = (0 - a.t) / (b.t - a.t); d0 = a.d + f * (b.d - a.d); }
+    if (run.rollout) {
+        const r = run.ranges && run.ranges['0-100'], c100 = r && crossUp(tr, 100, Math.max(1, i0));
+        const tr0 = c100 ? c100.t - r.ms : atDist(tr, d0 + ROLLOUT_M);
+        if (tr0 !== null) { t0 = tr0; d0 = c100 ? distAt(tr, tr0) : d0 + ROLLOUT_M; }
+    }
+    return { t: t0, d: d0, i: Math.max(1, i0) };
+}
+/** Distance at time t (interpolated). */
+function distAt(tr, t) {
+    for (let i = 1; i < tr.length; i++) {
+        const a = tr[i - 1], b = tr[i];
+        if (b.t >= t) { const f = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0; return a.d + f * (b.d - a.d); }
+    }
+    return tr[tr.length - 1].d;
+}
+
+/**
+ * A run's speed in blocks of `step` km/h (0.1.8, owner: History > run > a range). range: [v0, v1] (one of RANGES the run
+ * timed); without it, the span of all its timed ranges. Never outside a timed range (owner). From the stored trace, so
+ * old runs too. Each block ends where the speed first rises through its upper speed (interpolated, as the ranges);
+ * totalMs ("ABSOLUTE") from the range's start, timed as the range is: from 0 = the run's start (standingStart), else
+ * where the speed first rises through v0. Returns { from, to, rows: [{ v0, v1, ms, totalMs, t (ms in the trace) }],
+ * startT } (rows empty: nothing timed).
+ */
+function splits(run, step, range) {
     step = step || 10;
-    const none = { from: null, to: null, rows: [] };
-    const tr = (run && run.trace || []).map((q) => ({ t: q[0], kmh: q[1], d: q[2] }));
+    const none = { from: null, to: null, rows: [], startT: null };
+    const tr = traceOf(run);
     const timed = RANGES.filter((r) => run && run.ranges && run.ranges[rangeKey(r)]);
     if (tr.length < 2 || !timed.length) return none;
-    const from = Math.min.apply(null, timed.map((r) => r[0])), to = Math.max.apply(null, timed.map((r) => r[1]));
+    const from = range ? range[0] : Math.min.apply(null, timed.map((r) => r[0]));
+    const to = range ? range[1] : Math.max.apply(null, timed.map((r) => r[1]));
     let start;
     if (from === 0) {
-        const i0 = tr.findIndex((q) => q.t >= 0);
-        if (i0 < 0) return none;
-        let t0 = 0;
-        if (run.rollout) {
-            // the stored 0-100 is exact (the trace keeps distance to 0.1 m only): start where it says, else from the trace
-            let dAt0 = tr[i0].d;
-            if (i0 > 0) { const a = tr[i0 - 1], b = tr[i0], f = (0 - a.t) / (b.t - a.t); dAt0 = a.d + f * (b.d - a.d); }
-            const r = run.ranges['0-100'], c100 = r && crossUp(tr, 100, Math.max(1, i0));
-            const tr0 = c100 ? c100.t - r.ms : atDist(tr, dAt0 + ROLLOUT_M);
-            if (tr0 !== null) t0 = tr0;
-        }
-        start = { v: 0, t: t0, i: Math.max(1, i0) };
+        start = run.standing ? standingStart(run, tr) : null;
+        if (!start) return none;
+        start.v = 0;
     } else {
         const c = crossUp(tr, from);
         if (!c) return none;
@@ -374,10 +393,43 @@ function splits(run, step) {
     for (let v = from + step; v <= to; v += step) {
         const c = crossUp(tr, v, prev.i);
         if (!c || c.t < prev.t) break;
-        rows.push({ v0: v - step, v1: v, ms: Math.round(c.t - prev.t), totalMs: Math.round(c.t - start.t) });
+        rows.push({ v0: v - step, v1: v, ms: Math.round(c.t - prev.t), totalMs: Math.round(c.t - start.t), t: c.t });
         prev = { v, t: c.t, i: c.i };
     }
-    return { from, to, rows };
+    // one range: its end anchored to its stored time (the trace keeps speed to 0.1 km/h: a crossing can move a few ms),
+    // so ABSOLUTE at its end is exactly the range's time
+    const x = range && run.ranges[rangeKey(range)], last = rows[rows.length - 1];
+    if (x && last && last.v1 === to && Math.abs(x.ms - last.totalMs) < 100) {
+        last.ms += x.ms - last.totalMs; last.t += x.ms - last.totalMs; last.totalMs = x.ms;
+    }
+    return { from, to, rows, startT: start.t };
 }
 
-module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+/** The drag-strip distances (owner, 0.1.8): name, metres. */
+const DRAG = [['60 ft', 18.288], ['330 ft', 100.584], ['1/8 mile', 201.168], ['1000 ft', 304.8], ['1/4 mile', 402.336],
+    ['1/2 mile', 804.672], ['1 km', 1000], ['1 mile', 1609.344]];
+
+/**
+ * A standing run's time and speed at each drag distance it covered: [{ name, m, ms, kmh }] (from the run's start, or
+ * from the end of the 1 ft rollout when it used it, as drag strips time it). A rolling run: [] (no start line).
+ */
+function dragTimes(run) {
+    const tr = traceOf(run);
+    if (!run || !run.standing || tr.length < 2) return [];
+    const s = standingStart(run, tr);
+    if (!s) return [];
+    const out = [];
+    for (const [name, m] of DRAG) {
+        const want = s.d + m;
+        let hit = null;
+        for (let i = 1; i < tr.length && !hit; i++) {
+            const a = tr[i - 1], b = tr[i];
+            if (b.t > s.t && b.d >= want && b.d > a.d) { const f = (want - a.d) / (b.d - a.d); hit = { t: a.t + f * (b.t - a.t), kmh: a.kmh + f * (b.kmh - a.kmh) }; }
+        }
+        if (!hit) break;
+        out.push({ name, m, ms: Math.round(hit.t - s.t), kmh: Math.round(hit.kmh * 10) / 10 });
+    }
+    return out;
+}
+
+module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
