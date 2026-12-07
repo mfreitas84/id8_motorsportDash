@@ -2,7 +2,8 @@
 /**
  * mdev_trackdash - track-day dashboard.
  *
- *   Header menu   DASH | LAPS | TRACKS | STATS | REC LOG / STOP LOG | SAVE USB   (+ the kit's Settings)
+ *   Header menu   DASH | LAPS | TRACKS | STATS   (+ the kit's Settings); REC LOG / STOP LOG and SAVE USB are buttons
+ *                 under the Dash's map (0.1.48; SAVE USB greyed while no stick is found)
  *   Dash          the track map with the car as a dot; coolant, oil, speed (gear in its corner); throttle (green),
  *                 brake (red) and steering bars; g long / lat. Under coolant / oil / speed / G: the highest value
  *                 since the screen was opened (stats.js ViewMax)
@@ -68,7 +69,6 @@ const SAMPLE_MS = 100;            // 10 Hz: dashboard model, dead reckoning, log
 const DEMO_AFTER_MS = 5000;
 const PAGES = ['Dash', 'Laps', 'Tracks', 'Stats'];
 const P_DASH = 0, P_LAPS = 1, P_TRACKS = 2, P_STATS = 3;
-const TAB_REC = 4, TAB_USB = 5;
 const LAP_POP_MS = 4000;          // a finished lap pops up this long (owner, 0.1.39)
 
 const { COLUMNS, logColumns } = require('./columns');
@@ -267,8 +267,6 @@ mgu.run({
             return listScroll !== was;
         });
         if (ctx.onTab) ctx.onTab((i) => {
-            if (i === TAB_REC) return act.toggleRec();
-            if (i === TAB_USB) return act.saveUsb();
             return act.page(i);
         });
         ctx.ui.onClick('BTN_PAGE', () => act.page((page + 1) % PAGES.length));
@@ -381,6 +379,7 @@ mgu.run({
         }, SAMPLE_MS);
 
         // ---- the screen ------------------------------------------------------------------------------
+        let usbSeen = { t: 0, s: { present: false, why: '' } };   // Dash: is a stick there (SAVE USB greyed when not)
         ctx.loop(SCREEN, 10, () => {
             const t = ctx.theme(), now = Date.now(), dm = !!demoWas;
             const cv = ctx.canvas(1600, 520).clear(t.bg);
@@ -392,9 +391,8 @@ mgu.run({
                 return ctx.ui.image('MAIN_GFX', cv);
             }
             const st = logger.status(), make = mk().view();
-            const recText = st.on ? 'Stop log' : 'Rec log';
             const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-            G.frame(cv, t, PAGES.concat([recText, 'Save USB']), page,
+            G.frame(cv, t, PAGES, page,
                 [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' }, st.on && { text: 'REC ' + mmss(now - st.since), color: t.crit },
                     make && make.state === 'rec' && { text: 'REC ' + make.kind.toUpperCase() + ' ' + (make.lengthM / 1000).toFixed(1) + ' km', color: t.crit }]);   // first = top right corner (the logo)
 
@@ -416,6 +414,9 @@ mgu.run({
             m.lap = timer.view(lapClock(timer, now));                  // Dash: the running lap and the previous one
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
             m.hold = page === P_DASH ? hold.view(now) : null;
+            if (page === P_DASH && now - usbSeen.t > 1000) usbSeen = { t: now, s: usb.status() };   // (a file read: once a second)
+            const us = usbSeen.s;
+            m.logBtns = { rec: st.on, usbOk: us.present && !us.why, usbWhy: us.why, toggleRec: act.toggleRec, saveUsb: act.saveUsb };
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
                 const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car' };

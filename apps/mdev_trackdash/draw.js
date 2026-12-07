@@ -55,6 +55,8 @@ function drawMap(cv, t, r, m) {
         cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
     }
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
+    // REC LOG / SAVE USB at the bottom of the map box (0.1.48, owner: out of the header, under the track)
+    if (m.logBtns) { area.h -= LOG_BTN_H + 10; logButtons(cv, t, { x: area.x, y: area.y + area.h + 10, w: area.w, h: LOG_BTN_H }, m.logBtns); }
     // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)
     if (m.lap) { area.h -= LAP_STRIP_H + 8; lapStrip(cv, t, { x: area.x, y: area.y + area.h + 8, w: area.w, h: LAP_STRIP_H }, m.lap); }
     const dot = m.pos;
@@ -96,6 +98,17 @@ function drawMap(cv, t, r, m) {
     const msg = GPS_TEXT[m.gpsState] || GPS_TEXT.nodata;
     cv.text(msg[0], area.x + area.w / 2, area.y + area.h / 2, 32, t.dim, { align: 'center', font: 'bold' });
     if (msg[1]) cv.text(msg[1], area.x + area.w / 2, area.y + area.h / 2 + 40, 22, t.dim, { align: 'center' });
+}
+
+/**
+ * Dash, the map box's bottom row: REC LOG (STOP LOG + red while recording) and SAVE USB, greyed while no stick is
+ * found (b.usbWhy says why; a tap on it does nothing). b = { rec, usbOk, usbWhy, toggleRec, saveUsb }.
+ */
+const LOG_BTN_H = 46;
+function logButtons(cv, t, r, b) {
+    const gap = 12, w = (r.w - gap) / 2;
+    G.button(cv, t, r.x, r.y, w, r.h, b.rec ? 'Stop log' : 'Rec log', b.toggleRec, b.rec ? { primary: true, color: t.crit, key: 'dash_rec' } : { color: t.crit, key: 'dash_rec' });
+    G.button(cv, t, r.x + w + gap, r.y, w, r.h, b.usbOk ? 'Save USB' : 'No USB stick', b.saveUsb, { busy: !b.usbOk, key: 'dash_usb' });
 }
 
 /** Dash, under the map: the running lap (big) and the best to compare with (owner, 0.1.39: not the previous one). lap = laps.js view(). */

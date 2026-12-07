@@ -165,7 +165,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   steering centred bar; coolant / oil / speed tiles; track map with the GPS dot.
 - Track line: **record once, reuse** — saved line when GPS detects a known track, live trail otherwise,
   New circuit / New stage on the Tracks page (0.1.33). Tracks in `data/tracks.json`, CanBusTrackAnalyser format + `line`.
-- Header menu: Dash · Tracks · Rec log · Save USB. Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
+- Header menu: Dash · Laps · Tracks · Stats (REC LOG / SAVE USB under the Dash map since 0.1.48). Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
 - Save USB: any time a stick is present (parked rule dropped 0.1.16 at the user's request: it only made them
   restart the car; the stick is rw just for the seconds a copy takes). Root helper = Store tool `tools/mdev-usb`
   (own code, not usb-rw.sh): rw only while `/dev/shm/mdev-usb/request` is fresh.
@@ -545,6 +545,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   own time, 0x401 = GPS speed; the rows then add no GPS frames (car GPS path unchanged: one fix per row, road speed).
   **Logging cost:** gps10 and gnss CSVs wrote each row with its own writeSync; now batched, one write a second, rest at
   stop / exit. All formats together ~4 KB/s (~15 MB/h). Tests: test_canlog.js.
+
+- 0.1.48 (2026-12-07, preview sent, waiting for the owner's ok; work branch only): **REC LOG / SAVE USB under the Dash map**
+  (owner) instead of header tabs (header = Dash / Laps / Tracks / Stats). `draw.logButtons`: two half-width 46 px buttons at
+  the bottom of the map box; STOP LOG solid red while recording; SAVE USB greyed "No USB stick" while `usb.status()` (read
+  once a second) finds none. The REC m:ss badge stays in the header. Preview: `node tools/preview_dash.js` (the kit preview
+  uses the software path, which leaves page buttons out).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
