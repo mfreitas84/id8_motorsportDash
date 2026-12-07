@@ -198,7 +198,7 @@ function history(cv, t, m, act) {
 /* ---------------- a run from History (0.1.8, owner) ---------------- */
 
 /** The run's header: panel with its date / driver, Back (and Graph), the info line with VALID / INVALID. Returns P. */
-function runHeader(cv, t, r, m, title, act, graphBtn) {
+function runHeader(cv, t, r, m, title, act, graphBtn, runTag) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, title);
     G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
@@ -207,8 +207,11 @@ function runHeader(cv, t, r, m, title, act, graphBtn) {
     const info = (r.standing ? 'Standing start' : 'Rolling start') + (r.rollout ? ' (1 ft rollout)' : '') + '    peak ' + Math.round(r.peak) + ' km/h    run '
         + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '') + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats);
     cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
-    const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : ok ? ['VALID', GREEN] : ['INVALID', RED];
-    cv.text(tag[0], P.x + 24 + cv.textWidth(info, 19, { literal: true }) + 24, P.y + 86, 17, tag[1], { font: 'bold', spacing: 1, literal: true });
+    // the WHOLE run's slope check (each range has its own: a steep 100-200 can be invalid in a run whose others are valid)
+    if (runTag) {
+        const tag = nochk ? ['SLOPE NOT CHECKED', t.dim] : ok ? ['WHOLE RUN VALID', GREEN] : ['WHOLE RUN INVALID', RED];
+        cv.text(tag[0], P.x + 24 + cv.textWidth(info, 19, { literal: true }) + 24, P.y + 86, 17, tag[1], { font: 'bold', spacing: 1, literal: true });
+    }
     return P;
 }
 const runTitle = (r) => 'Run ' + timeOf(r.date, true) + (r.driver ? '   ' + r.driver : '');
@@ -219,7 +222,7 @@ const runTitle = (r) => 'Run ' + timeOf(r.date, true) + (r.driver ? '   ' + r.dr
  * m = { run, limit, best }, act.back(), act.graph(id), act.range(key).
  */
 function summary(cv, t, m, act) {
-    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, true);
+    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, true, true);
     const y0 = P.y + 106, gap = 32, lw = Math.round((P.w - 48 - gap) * 0.54), rw = P.w - 48 - gap - lw;
     const lx = P.x + 24, rx = lx + lw + gap, yEnd = P.y + P.h - 10;
 
@@ -270,7 +273,7 @@ function summary(cv, t, m, act) {
  */
 function rangeDetail(cv, t, m, act) {
     const r = m.run, k = m.key, x = r.ranges[k], rg = RANGES.find((q) => rangeKey(q) === k);
-    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, false);
+    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, false, false);
     if (!x || !rg) return;
     const S = splits(r, 10, rg), rows = S.rows, y0 = P.y + 104, yEnd = P.y + P.h - 6;
     const ok = validOf(x, m.limit), b = m.best && m.best[k] && m.best[k].ranges[k], isBest = ok && b && x.ms <= b.ms;
@@ -279,8 +282,9 @@ function rangeDetail(cv, t, m, act) {
     cv.text(secs(x.ms), lx + 14, y0 + 50, 52, !ok ? RED : isBest ? GREEN : t.text, { font: 'num' });
     const tw = cv.textWidth(secs(x.ms), 52, { font: 'num' });
     cv.text('s', lx + 22 + tw, y0 + 50, 22, t.dim);
-    cv.text((typeof x.m === 'number' ? Math.round(x.m) + ' m' : '') + '    slope ' + signed(x.slope, 1, ' %') + (isBest ? '    BEST' : '') + (ok ? '' : '    INVALID'),
-        lx + 60 + tw, y0 + 46, 20, !ok ? RED : isBest ? GREEN : t.dim, { literal: true });
+    const chk = typeof x.slope !== 'number' ? '    SLOPE NOT CHECKED' : ok ? '    VALID' : '    INVALID';
+    cv.text((typeof x.m === 'number' ? Math.round(x.m) + ' m' : '') + '    slope ' + signed(x.slope, 1, ' %') + chk + (isBest ? '    BEST' : ''),
+        lx + 60 + tw, y0 + 46, 20, !ok ? RED : typeof x.slope === 'number' ? GREEN : t.dim, { literal: true });
     const ty = y0 + 70, cx = { speed: lx + 14, split: lx + lw * 0.62, total: lx + lw - 14 };
     cv.text('KM/H', cx.speed, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5 });
     cv.text('BLOCK  s', cx.split, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });

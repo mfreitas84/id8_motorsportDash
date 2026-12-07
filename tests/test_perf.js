@@ -142,6 +142,28 @@ test('range detail (0.1.8): blocks of one range, ABSOLUTE at its end = the range
     assert.deepStrictEqual(dragTimes(drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0: 63 }).find((e) => e.type === 'run').run), []);
 });
 
+test('slope per range (0.1.8 check): a 0-300 run steep downhill only in 100-200 -> 100-200 invalid, the rest valid', () => {
+    // 7 m/s2 to 310 km/h; altitude falls 3 % of the distance only while the speed is 100-200, else rises 0.5 %
+    const m = new PerfMeter(), dir = tmp();
+    let v = 0, d = 0, alt = 100, run = null;
+    for (let k = 0; k < 4000 && !run; k++) {
+        const t = k * 0.1, a = t < 2.05 ? 0 : v * 3.6 < 310 ? 7 : -9;
+        const v1 = Math.max(0, v + a * 0.1), step = (v + v1) / 2 * 0.1;
+        alt += step * (v * 3.6 >= 100 && v * 3.6 < 200 ? -0.03 : 0.005); v = v1; d += step;
+        const e = m.feed({ t: 1e12 + t * 1000, kmh: v * 3.6, alt, src: 'usb', hz: 10, sats: 12 });
+        if (e && e.type === 'run') run = e.run;
+    }
+    const { validOf } = require(path.join(APP, 'perf'));
+    assert.ok(run.ranges['100-200'].slope < -2.5, '100-200 slope ' + run.ranges['100-200'].slope);
+    assert.ok(!validOf(run.ranges['100-200'], -1));
+    ['0-100', '200-250', '250-300'].forEach((k) => assert.ok(validOf(run.ranges[k], -1), k + ' slope ' + run.ranges[k].slope));
+    // bests: the invalid range is never a best, the valid ones of the same run are
+    const h = new History(dir, quiet, { limit: () => -1 });
+    h.add(run, 'Driver 1');
+    const best = h.best();
+    assert.ok(!best['100-200'] && best['0-100'] === h.runs[0] && best['250-300'] === h.runs[0]);
+});
+
 test('no altitude: times still, height / slope null', () => {
     const run = drive(new PerfMeter(), { a: 10, vmax: 120, t0: 2, noAlt: true }).find((e) => e.type === 'run').run;
     assert.ok(run.ranges['0-100'].ms > 0);

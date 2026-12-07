@@ -598,7 +598,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   block outside a timed range), BLOCK = the block's time, ABSOLUTE = from the range's start (its end anchored to the
   stored range time: the trace keeps speed to 0.1 km/h), a bar per block; right: speed / time of that range only
   (`draw.rangeGraph`, y = v0-5 .. v1+5, a dot per block). Back: range -> summary -> list. All from the stored trace, so
-  old runs too. Preview `node tools/preview_perf.js` (perf-2b..2f). Tests: test_perf.js.
+  old runs too. **Slope is checked per range** (as since 0.1.1): a 0-300 run steep only in 100-200 has 100-200 invalid
+  (red, never a best) and the others valid; the summary's tag says WHOLE RUN VALID / INVALID, the range page shows only the
+  range's own. Preview `node tools/preview_perf.js` (perf-2b..2h). Tests: test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
