@@ -433,7 +433,7 @@ mgu.run({
             if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
             if (lapPop && now - lapPop.t > LAP_POP_MS) lapPop = null;
-            holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.mapRect ? m.mapRect : null;
+            holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };
                 drawOverlay(cv, t, al, area);

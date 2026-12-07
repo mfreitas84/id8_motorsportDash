@@ -556,6 +556,28 @@ test('hold: 2 s on the map fires once; a short tap, a slide or outside does noth
     assert.strictEqual(h.touch(1, 300, 300, 0, null), false, 'no area now (overlay, saved track, splash)');
 });
 
+test('hold area stops above the REC LOG button, so a tap on the button reaches it (0.1.49)', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const orig = G.button; let btn = null;
+    G.button = function (cv, th, x, y, w, h, label) { if (/log/i.test(label)) btn = { x, y, w, h }; return orig.apply(this, arguments); };
+    try {
+        const r = new Recorder(1600, 520); r.own = true;
+        const d = { coolant: 90, oil: 100, speed: 120, gear: 3, throttle: 50, steer: 0, gLong: 0, gLat: 0 };
+        const m = { d, demo: true, src: {}, settings: { coolWarn: 110, oilWarn: 130, steerRange: 540, rightBox: 'g' }, tyres: {}, act: {},
+            pos: null, trail: { points: () => [], lengthM: () => 0 }, mapTitle: 'Test', max: {}, gear: '3', logBtns: { rec: false, toggleRec() {} } };
+        draw.dash(r, t, m);
+        assert.ok(btn, 'the REC LOG button is drawn');
+        const hr = m.holdRect;
+        assert.ok(hr.y + hr.h < btn.y, 'hold area ends above the button: ' + (hr.y + hr.h) + ' < ' + btn.y);
+        const { Hold } = require(path.join(APP, 'hold'));
+        assert.strictEqual(new Hold().touch(1, btn.x + btn.w / 2, btn.y + btn.h / 2, 0, hr), false, 'a tap on the button is not taken');
+    } finally { G.button = orig; }
+});
+
 // ---- logger -----------------------------------------------------------------------------------------
 test('Recorder: the rows counted before stop are right with any log format (0.1.28 "0 rows" fix)', () => {
     const { FrameLogger } = require(path.join(APP, 'canlog'));

@@ -223,7 +223,10 @@ function plain(cv, t, x, y) {
 function dash(cv, t, m) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
     const mapW = Math.round(W * 0.42);
-    m.mapRect = { x: sp.x0, y: top, w: mapW, h: bottom - top };      // (main.js: press and hold here clears the trail)
+    m.mapRect = { x: sp.x0, y: top, w: mapW, h: bottom - top };
+    // where press and hold clears the trail (main.js): the map box above the REC LOG button, so a tap on the button
+    // reaches it (0.1.49: the hold took every touch that began in the box, the button's too)
+    m.holdRect = m.logBtns ? { x: m.mapRect.x, y: m.mapRect.y, w: m.mapRect.w, h: m.mapRect.h - LOG_BTN_H - 20 } : m.mapRect;
     drawMap(cv, t, m.mapRect, m);
     if (m.hold) holdRing(cv, t, m.mapRect, m.hold);
 

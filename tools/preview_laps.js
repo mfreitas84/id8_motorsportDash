@@ -34,7 +34,7 @@ const act = { clearSession() {} };
 const shot = (name, v, pop) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats', 'REC LOG', 'SAVE USB'], 1, [{ text: 'v0.1.39', color: 'dim' }]);
+    G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 1, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
     draw.laps(r, t, v, act);
     if (pop) draw.lapPopup(r, t, { lap: pop.lap, kind: 'lap' }, pop.s, { x0: 0, x1: 1600, top: 46, bottom: 512 });
     const cv = new Canvas(1600, 520);

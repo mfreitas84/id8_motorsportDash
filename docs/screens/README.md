@@ -1,0 +1,199 @@
+# Screens
+
+Every app's screens with demo / made-up data (no car, no SDK), made by `node tools/screens.js`.
+GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
+page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
+
+## Track Dash 0.1.49 (`apps/mdev_trackdash`)
+
+**Splash at the app start (Settings: Splash screen at start)**  
+![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
+
+**Dash (demo car on the demo circuit, lap timing)**  
+![Dash (demo car on the demo circuit, lap timing)](mdev_trackdash/01-dash.png)
+
+**Dash while REC LOG records (STOP LOG, REC timer in the header)**  
+![Dash while REC LOG records (STOP LOG, REC timer in the header)](mdev_trackdash/02-dash-recording.png)
+
+**Dash page (software path: page buttons left out)**  
+![Dash page (software path: page buttons left out)](mdev_trackdash/10-page-dash.png)
+
+**Laps page (software path: page buttons left out)**  
+![Laps page (software path: page buttons left out)](mdev_trackdash/11-page-laps.png)
+
+**Tracks page (software path: page buttons left out)**  
+![Tracks page (software path: page buttons left out)](mdev_trackdash/12-page-tracks.png)
+
+**Stats page (software path: page buttons left out)**  
+![Stats page (software path: page buttons left out)](mdev_trackdash/13-page-stats.png)
+
+**Dash with the Tyres box on the right (Settings: Dash right box)**  
+![Dash with the Tyres box on the right (Settings: Dash right box)](mdev_trackdash/15-dash-tyres.png)
+
+**Coolant / oil tiles over their Settings limits (amber; red from +8 / +10 degC)**  
+![Coolant / oil tiles over their Settings limits (amber; red from +8 / +10 degC)](mdev_trackdash/16-dash-temps-over-limit.png)
+
+**Laps page before the first lap**  
+![Laps page before the first lap](mdev_trackdash/2-laps-empty.png)
+
+**Laps page: a session of laps, best green**  
+![Laps page: a session of laps, best green](mdev_trackdash/2-laps-page.png)
+
+**Lap popup: car GPS lap (approx)**  
+![Lap popup: car GPS lap (approx)](mdev_trackdash/2-popup-approx.png)
+
+**Lap popup: session best**  
+![Lap popup: session best](mdev_trackdash/2-popup-best.png)
+
+**Lap popup: slower lap**  
+![Lap popup: slower lap](mdev_trackdash/2-popup-slower.png)
+
+**Lap popup: new track best**  
+![Lap popup: new track best](mdev_trackdash/2-popup-track-best.png)
+
+**Warning overlay: coolant**  
+![Warning overlay: coolant](mdev_trackdash/3-overlay-1-coolant.png)
+
+**Warning overlay: oil**  
+![Warning overlay: oil](mdev_trackdash/3-overlay-2-oil.png)
+
+**Warning overlay: cold**  
+![Warning overlay: cold](mdev_trackdash/3-overlay-3-cold.png)
+
+**Warning overlay: tyreHot**  
+![Warning overlay: tyreHot](mdev_trackdash/3-overlay-4-tyreHot.png)
+
+**Warning overlay: tyrePress**  
+![Warning overlay: tyrePress](mdev_trackdash/3-overlay-5-tyrePress.png)
+
+**Warning overlay: blue**  
+![Warning overlay: blue](mdev_trackdash/3-overlay-color-blue.png)
+
+**Warning overlay: gray**  
+![Warning overlay: gray](mdev_trackdash/3-overlay-color-gray.png)
+
+**Warning overlay: green**  
+![Warning overlay: green](mdev_trackdash/3-overlay-color-green.png)
+
+**Warning overlay: red**  
+![Warning overlay: red](mdev_trackdash/3-overlay-color-red.png)
+
+**Warning overlay: yellow**  
+![Warning overlay: yellow](mdev_trackdash/3-overlay-color-yellow.png)
+
+**Settings > GPS diagnostics: car GPS and USB GPS with a fix**  
+![Settings > GPS diagnostics: car GPS and USB GPS with a fix](mdev_trackdash/4-gps-diag-1-both.png)
+
+**Settings > GPS diagnostics: no fix yet**  
+![Settings > GPS diagnostics: no fix yet](mdev_trackdash/4-gps-diag-2-nofix.png)
+
+**Settings: main**  
+![Settings: main](mdev_trackdash/5-settings-1-main.png)
+
+**Settings: main bottom**  
+![Settings: main bottom](mdev_trackdash/5-settings-2-main-bottom.png)
+
+**Settings: tyres**  
+![Settings: tyres](mdev_trackdash/5-settings-3-tyres.png)
+
+**Settings: log values**  
+![Settings: log values](mdev_trackdash/5-settings-5-log-values.png)
+
+**Settings: stats values**  
+![Settings: stats values](mdev_trackdash/5-settings-7-stats-values.png)
+
+**Settings: stats values bottom**  
+![Settings: stats values bottom](mdev_trackdash/5-settings-8-stats-values-bottom.png)
+
+**Settings: driver**  
+![Settings: driver](mdev_trackdash/5-settings-menu-1-driver.png)
+
+**Settings: keyboard**  
+![Settings: keyboard](mdev_trackdash/5-settings-menu-2-keyboard.png)
+
+**Settings: warnings**  
+![Settings: warnings](mdev_trackdash/5-settings-menu-3-warnings.png)
+
+**Settings: warning coolant**  
+![Settings: warning coolant](mdev_trackdash/5-settings-menu-4-warning-coolant.png)
+
+## Performance 0.1.8 (`apps/mdev_perf`)
+
+**Run page: the newest run, its ranges and graph**  
+![Run page: the newest run, its ranges and graph](mdev_perf/perf-1-run.png)
+
+**History: every run, best of each range green**  
+![History: every run, best of each range green](mdev_perf/perf-2-history.png)
+
+**Run summary: ranges (time / distance / slope) and drag distances**  
+![Run summary: ranges (time / distance / slope) and drag distances](mdev_perf/perf-2b-summary.png)
+
+**Run summary with Graph: the whole run instead of the distances**  
+![Run summary with Graph: the whole run instead of the distances](mdev_perf/perf-2b2-summary-graph.png)
+
+**Range detail 0-100: 10 km/h blocks and its graph**  
+![Range detail 0-100: 10 km/h blocks and its graph](mdev_perf/perf-2c-range-0-100.png)
+
+**Range detail 100-200**  
+![Range detail 100-200](mdev_perf/perf-2d-range-100-200.png)
+
+**Range detail 250-300**  
+![Range detail 250-300](mdev_perf/perf-2e-range-250-300.png)
+
+**Summary of a rolling run (only 100-200 timed)**  
+![Summary of a rolling run (only 100-200 timed)](mdev_perf/perf-2f-summary-rolling.png)
+
+**PARTIAL run: 100-200 downhill, the other ranges valid**  
+![PARTIAL run: 100-200 downhill, the other ranges valid](mdev_perf/perf-2g-summary-mixed-slope.png)
+
+**A valid range inside a PARTIAL run**  
+![A valid range inside a PARTIAL run](mdev_perf/perf-2h-range-valid-in-invalid-run.png)
+
+**Run page before the first run**  
+![Run page before the first run](mdev_perf/perf-3-empty.png)
+
+**No USB GPS: the popup**  
+![No USB GPS: the popup](mdev_perf/perf-4-nogps-popup.png)
+
+**No USB GPS: pages grayed until it is detected**  
+![No USB GPS: pages grayed until it is detected](mdev_perf/perf-5-nogps-grayed.png)
+
+**Settings: main**  
+![Settings: main](mdev_perf/6-settings-1-main.png)
+
+**Settings: main bottom**  
+![Settings: main bottom](mdev_perf/6-settings-2-main-bottom.png)
+
+**Settings: runs**  
+![Settings: runs](mdev_perf/6-settings-3-runs.png)
+
+**Settings: driver**  
+![Settings: driver](mdev_perf/6-settings-menu-1-driver.png)
+
+**Settings: keyboard**  
+![Settings: keyboard](mdev_perf/6-settings-menu-2-keyboard.png)
+
+## App Manager 0.1.6 (`apps/mdev_manager`)
+
+**Apps: our apps, state, memory, CPU, Stop / Resume**  
+![Apps: our apps, state, memory, CPU, Stop / Resume](mdev_manager/1-manager-1-apps.png)
+
+**Logs: apps x kinds, files, Copy to USB / Delete**  
+![Logs: apps x kinds, files, Copy to USB / Delete](mdev_manager/1-manager-2-logs.png)
+
+**Read page (no file opened in the preview)**  
+![Read page (no file opened in the preview)](mdev_manager/1-manager-3-read.png)
+
+**USB: car folders on the stick (made-up VINs), apps, files**  
+![USB: car folders on the stick (made-up VINs), apps, files](mdev_manager/1-manager-4-usb.png)
+
+## Exhaust Flap 0.1.5 (`apps/mdev_flap`)
+
+**Exhaust Flap (software path, demo)**  
+![Exhaust Flap (software path, demo)](mdev_flap/00-page-exhaust-flap.png)
+
+**Settings: main**  
+![Settings: main](mdev_flap/5-settings-1-main.png)
+
+**Settings: main bottom**  
+![Settings: main bottom](mdev_flap/5-settings-2-main-bottom.png)

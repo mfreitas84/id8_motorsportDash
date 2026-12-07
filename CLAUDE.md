@@ -554,6 +554,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   for the software path. Previews: `node tools/preview_dash.js` (the kit preview's software path leaves page buttons out),
   `node tools/preview_settings.js` (Save to USB stand-in row).
 
+- 0.1.49 (2026-12-07): **REC LOG button did nothing** (owner): the 2 s trail hold (`hold.js`) took every touch that began in
+  the map box, the button's too. Now the hold area is `m.holdRect` = the box above the button (draw.dash); test in
+  test_trackdash.js. **Screens gallery** in git: `node tools/screens.js` -> `docs/screens/<app>/*.png` + README index
+  (every app, demo / made-up data; runs the other apps' previews meanwhile so the App Manager shows them live, with
+  seeded made-up logs). Re-run after a visual change.
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,
