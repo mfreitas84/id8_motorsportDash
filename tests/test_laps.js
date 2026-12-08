@@ -186,13 +186,14 @@ test('lap path (1.0.1): the session best lap keeps its path with speed and G; ke
     for (let i = 0; i < n; i++) {
         const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
         lt.feed(1e12 + i * 100, p[0], p[1], 'usb');
-        lt.sample(p[0], p[1], 180 + (i % 10), 0.8);
+        lt.sample(p[0], p[1], 180 + (i % 10), 0.8, -0.7, 0.4);
     }
     const tr = lt.traceOf('test_ring');
     assert.ok(tr, 'path kept');
     assert.strictEqual(tr.ms, lt.sessionView().tracks[0].sessionBest);
     assert.ok(tr.pts.length > 300 && tr.pts.length < 400, 'about one lap at 10 Hz: ' + tr.pts.length);
-    assert.strictEqual(tr.pts[0].length, 4);
+    assert.strictEqual(tr.pts[0].length, 6);
+    assert.deepStrictEqual(tr.pts[0].slice(3), [0.8, -0.7, 0.4], 'total, lateral, longitudinal G');
     assert.ok(tr.pts.every((q) => q[2] >= 180 && q[2] <= 189 && q[3] === 0.8));
     assert.strictEqual(lt.traceOf('nope'), null);
     const b = new LapTimer(dir, quiet);

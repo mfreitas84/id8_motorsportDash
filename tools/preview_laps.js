@@ -67,13 +67,17 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
     }
     const pts = est.line.map((q, i) => {
         const j = (i + 1) % n, along = (v[j] * v[j] - v[i] * v[i]) / (2 * Math.max(0.5, seg(i))) / 9.81, lat = v[i] * v[i] / rad[i] / 9.81;
-        return [q[0], q[1], Math.round(v[i] * 36) / 10, Math.round(Math.hypot(lat, along) * 100) / 100];
+        const cr = (xy[(i + 1) % n][0] - xy[i][0]) * (xy[(i + 2) % n][1] - xy[(i + 1) % n][1]) - (xy[(i + 1) % n][1] - xy[i][1]) * (xy[(i + 2) % n][0] - xy[(i + 1) % n][0]);
+        const r2 = (x) => Math.round(x * 100) / 100;
+        return [q[0], q[1], Math.round(v[i] * 36) / 10, r2(Math.hypot(lat, along)), r2(cr >= 0 ? lat : -lat), r2(along)];
     });
     const trace = { run: 2, lap: 2, ms: best, driver: 'Driver 1', pts };
     const lv = (colour, open) => ({ session, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open });
     shot('layout-white.png', lv('white'));
     shot('layout-speed.png', lv('speed'));
     shot('layout-g.png', lv('g'));
+    shot('layout-glat.png', lv('glat'));
+    shot('layout-glong.png', lv('glong'));
     shot('layout-menu-open.png', lv('speed', true));
 }
 console.log('laps previews in ' + outDir);

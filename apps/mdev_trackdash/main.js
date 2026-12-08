@@ -347,10 +347,10 @@ mgu.run({
             if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
             else if (ll && !carNoFix) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));   // no fix: timing waits for it
             timer.note(gpsHz, gpsSats, d.speed);
-            // the lap's path with speed and combined G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
+            // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
-            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot));
-            else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot);
+            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong));
+            else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with

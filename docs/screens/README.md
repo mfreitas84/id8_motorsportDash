@@ -39,8 +39,14 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page: a session of laps, best green**  
 ![Laps page: a session of laps, best green](mdev_trackdash/2-laps-page.png)
 
-**Laps page: track layout coloured by G**  
-![Laps page: track layout coloured by G](mdev_trackdash/2-layout-g.png)
+**Laps page: track layout coloured by total G**  
+![Laps page: track layout coloured by total G](mdev_trackdash/2-layout-g.png)
+
+**Laps page: track layout coloured by lateral G**  
+![Laps page: track layout coloured by lateral G](mdev_trackdash/2-layout-glat.png)
+
+**Laps page: track layout coloured by longitudinal G**  
+![Laps page: track layout coloured by longitudinal G](mdev_trackdash/2-layout-glong.png)
 
 **Laps page: track layout colour drop-down**  
 ![Laps page: track layout colour drop-down](mdev_trackdash/2-layout-menu-open.png)

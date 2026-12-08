@@ -824,13 +824,16 @@ test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, s
     const s1 = labels(lv);
     assert.ok(/Best laps/.test(s1) && /Speed/.test(s1) && !/White/.test(s1), 'layout view: Best laps + colour button, menu shut: ' + s1);
     const s2 = labels(Object.assign({}, lv, { colourOpen: true }));
-    ['White', 'Speed', 'G'].forEach((c) => assert.ok(s2.split('|').indexOf(c) >= 0, 'menu lists ' + c));
+    ['White', 'Speed', 'Total G', 'Lat G', 'Long G'].forEach((c) => assert.ok(s2.split('|').indexOf(c) >= 0, 'menu lists ' + c));
     labels(Object.assign({}, lv, { colour: 'g', trace: null }));                       // no path yet: draws, no throw
     assert.strictEqual(draw.ramp(0).toLowerCase() !== draw.ramp(1).toLowerCase(), true);
-    assert.deepStrictEqual(draw.LAYOUT_COLOURS.map((c) => c[0]), ['white', 'speed', 'g']);
+    assert.deepStrictEqual(draw.LAYOUT_COLOURS.map((c) => c[0]), ['white', 'speed', 'g', 'glat', 'glong']);
+    assert.ok(/^#ff/.test(draw.longRamp(-1)) && draw.longRamp(1) !== draw.longRamp(-1) && draw.longRamp(0) === '#464a52', 'Long G: braking red, 0 grey, accel green');
+    ['glat', 'glong'].forEach((c) => labels(Object.assign({}, lv, { colour: c })));           // old 4-value paths: no throw
     const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     const st = app.settings.find((x) => x.key === 'lapColour');
     assert.ok(st && st.hidden && st.default === 'white');
+    assert.deepStrictEqual(st.options.map((o) => o[0]), draw.LAYOUT_COLOURS.map((c) => c[0]));
 });
 
 function fakeLink(sent) {

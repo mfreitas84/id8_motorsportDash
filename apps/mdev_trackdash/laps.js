@@ -29,12 +29,12 @@
  *
  *   laps.json { "best": { "<trackId>": { "ms", "date", "driver", "src" } },
  *               "session": { "id", "started", "runs", "laps": [{ "track", "name", "run", "lap", "ms", "date", "src", "approx", "driver" }],
- *                            "traces": { "<trackId>": { "run", "lap", "ms", "driver", "pts": [[lat, lon, kmh, g]] } } } }
+ *                            "traces": { "<trackId>": { "run", "lap", "ms", "driver", "pts": [[lat, lon, kmh, g, gLat, gLong]] } } } }
  *
  *   const lt = new LapTimer(dataDir, log, { driver: () => 'Driver 1' });
  *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
  *   lt.feed(ts, lat, lon, 'usb');      // every fix
- *   lt.sample(lat, lon, kmh, g);        // every sample: the lap's path (the session best's is kept: traceOf(id))
+ *   lt.sample(lat, lon, kmh, g, gLat, gLong);       // every sample: the lap's path (the session best's is kept: traceOf(id))
  *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, ... } or null
  *   lt.sessionView()                    // Laps page
  *   lt.clearSession()
@@ -213,14 +213,15 @@ class LapTimer {
 
     /**
      * The running lap's path (1.0.1, owner: the Laps page's track layout coloured by speed or G): a position with the
-     * car's speed (km/h) and combined G, every sample while a lap runs. Kept for the session's best lap of each track
-     * (session.traces[trackId] = { run, lap, ms, pts: [[lat, lon, kmh, g]] }), in laps.json until Clear session.
+     * car's speed (km/h), total G, lateral G and longitudinal G (+ = accelerating), every sample while a lap runs. Kept
+     * for the session's best lap of each track (session.traces[trackId] = { run, lap, ms, pts: [[lat, lon, kmh, g,
+     * gLat, gLong]] }), in laps.json until Clear session.
      */
-    sample(lat, lon, kmh, g) {
+    sample(lat, lon, kmh, g, gLat, gLong) {
         if (this.lapStart === null || !this.trace || typeof lat !== 'number' || typeof lon !== 'number') return;
         if (this.trace.length >= TRACE_MAX) return;
         const r = (x, k) => (typeof x === 'number' && isFinite(x) ? Math.round(x * k) / k : null);
-        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100)]);
+        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100), r(gLat, 100), r(gLong, 100)]);
     }
 
     /** The session's best lap path on a track (sample()), or null. */
