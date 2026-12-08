@@ -28,11 +28,13 @@
  * called every sample.
  *
  *   laps.json { "best": { "<trackId>": { "ms", "date", "driver", "src" } },
- *               "session": { "id", "started", "runs", "laps": [{ "track", "name", "run", "lap", "ms", "date", "src", "approx", "driver" }] } }
+ *               "session": { "id", "started", "runs", "laps": [{ "track", "name", "run", "lap", "ms", "date", "src", "approx", "driver" }],
+ *                            "traces": { "<trackId>": { "run", "lap", "ms", "driver", "pts": [[lat, lon, kmh, g]] } } } }
  *
  *   const lt = new LapTimer(dataDir, log, { driver: () => 'Driver 1' });
  *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
  *   lt.feed(ts, lat, lon, 'usb');      // every fix
+ *   lt.sample(lat, lon, kmh, g);        // every sample: the lap's path (the session best's is kept: traceOf(id))
  *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, ... } or null
  *   lt.sessionView()                    // Laps page
  *   lt.clearSession()
@@ -47,6 +49,7 @@ const MAX_GAP_MS = 2500;         // ... or this far apart in time
 const MIN_LAP_S = 20;
 const ABANDON_MS = 5 * 60000;    // a lap running this long without a crossing (pits, parked): stopped
 const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
+const TRACE_MAX = 9000;         // points of one lap path (15 min at 10 Hz): sample() stops there
 
 /** Where segment p0->p1 crosses gate a->b (local [x, y]): { f (0..1 along p0->p1), side (+1 / -1) } or null. */
 function crossing(p0, p1, a, b, ext) {
@@ -205,7 +208,23 @@ class LapTimer {
         if (!this.run) { this.data.session.runs = (this.data.session.runs || 0) + 1; this.run = this.data.session.runs; }
         this.lapStart = tc; this.lapSrc = src;
         this.q = { hzSum: 0, n: 0, sats: null, vmax: null };
+        this.trace = [];
     }
+
+    /**
+     * The running lap's path (1.0.1, owner: the Laps page's track layout coloured by speed or G): a position with the
+     * car's speed (km/h) and combined G, every sample while a lap runs. Kept for the session's best lap of each track
+     * (session.traces[trackId] = { run, lap, ms, pts: [[lat, lon, kmh, g]] }), in laps.json until Clear session.
+     */
+    sample(lat, lon, kmh, g) {
+        if (this.lapStart === null || !this.trace || typeof lat !== 'number' || typeof lon !== 'number') return;
+        if (this.trace.length >= TRACE_MAX) return;
+        const r = (x, k) => (typeof x === 'number' && isFinite(x) ? Math.round(x * k) / k : null);
+        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100)]);
+    }
+
+    /** The session's best lap path on a track (sample()), or null. */
+    traceOf(id) { const T = this.data.session.traces; return (T && T[id]) || null; }
 
     /** The GPS's fix rate (Hz), satellites and the car's speed (km/h) now (null: unknown); every sample while a lap runs. */
     note(hz, sats, kmh) {
@@ -245,11 +264,17 @@ class LapTimer {
         const approx = src !== 'usb' || this.lapSrc !== src;
         const S = this.data.session, id = this.track.id;
         this.lapN++;
+        const sbWas = this._sessionBests()[id];
         const lap = { track: id, name: this.track.name || id, run: this.run, lap: this.lapN, ms: Math.round(ms),
             date: new Date().toISOString(), src, approx, driver: this.driver() || '',
             gps_hz: this.q && this.q.n ? Math.round(this.q.hzSum / this.q.n * 10) / 10 : null, gps_sats_min: this.q ? this.q.sats : null,
             vmax: this.q && this.q.vmax !== null ? Math.round(this.q.vmax) : null };
         S.laps.push(lap);
+        // the session's new best on this track: keep its path for the Laps page's track layout
+        if ((!sbWas || lap.ms < sbWas.ms) && this.trace && this.trace.length >= 10) {
+            S.traces = S.traces || {};
+            S.traces[id] = { run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, pts: this.trace.slice() };
+        }
         if (S.laps.length > SESSION_MAX) S.laps = S.laps.slice(-SESSION_MAX);
         const prevBest = this.data.best[id];
         // a car-timed lap is the best only against another car-timed one; a USB GPS lap also replaces a car-timed best

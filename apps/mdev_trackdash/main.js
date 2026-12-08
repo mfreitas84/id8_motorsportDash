@@ -146,6 +146,7 @@ mgu.run({
         let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
         let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
         let lapScroll = 0, lapMax = 0;                             // Laps page list
+        let lapLayout = false, colourOpen = false;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -233,6 +234,9 @@ mgu.run({
                 selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
+            layout: () => { lapLayout = !lapLayout; colourOpen = false; },                     // Laps: Layout <-> Best laps
+            colourMenu: () => { colourOpen = !colourOpen; },
+            colour: (c) => { S.set('lapColour', c); colourOpen = false; },                     // White / Speed / G (kept)
             clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapPop = null; toast('Lap session cleared (track bests kept)'); },
             closeLapPop: () => { lapPop = null; },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
@@ -343,6 +347,10 @@ mgu.run({
             if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
             else if (ll && !carNoFix) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));   // no fix: timing waits for it
             timer.note(gpsHz, gpsSats, d.speed);
+            // the lap's path with speed and combined G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
+            const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
+            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot));
+            else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with
@@ -421,6 +429,12 @@ mgu.run({
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
                 const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car' };
+                if (lapLayout) {
+                    // the track shown: the one here, else the session's first; its best lap's path for the colours
+                    const id = track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;
+                    Object.assign(lv, { layout: true, colourOpen, colour: S.get('lapColour') || 'white',
+                        layoutTrack: track && track.id === id ? track : id ? store().get(id) : null, trace: id ? timer.traceOf(id) : null });
+                }
                 draw.laps(cv, t, lv, act); lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
             else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }

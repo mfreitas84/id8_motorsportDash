@@ -178,6 +178,29 @@ const dm = (deg, w) => { const a = Math.abs(deg), d = Math.floor(a), m = (a - d)
 const rmc = (time, lat, lon, kn, crs) => cs('GNRMC,' + time + ',A,' + dm(lat, 2) + ',' + (lat < 0 ? 'S' : 'N') + ',' + dm(lon, 3) + ',' + (lon < 0 ? 'W' : 'E') + ',' + kn + ',' + crs + ',021226,,,A');
 const gga = (time, lat, lon) => cs('GNGGA,' + time + ',' + dm(lat, 2) + ',' + (lat < 0 ? 'S' : 'N') + ',' + dm(lon, 3) + ',' + (lon < 0 ? 'W' : 'E') + ',1,09,1.10,12.3,M,50.0,M,,');
 
+test('lap path (1.0.1): the session best lap keeps its path with speed and G; kept over a restart, gone with Clear session', () => {
+    const dir = tmp();
+    const lt = new LapTimer(dir, quiet);
+    lt.setTrack(TRACK);
+    const n = Math.round(2.2 * LAP_S * 10) + 30;
+    for (let i = 0; i < n; i++) {
+        const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
+        lt.feed(1e12 + i * 100, p[0], p[1], 'usb');
+        lt.sample(p[0], p[1], 180 + (i % 10), 0.8);
+    }
+    const tr = lt.traceOf('test_ring');
+    assert.ok(tr, 'path kept');
+    assert.strictEqual(tr.ms, lt.sessionView().tracks[0].sessionBest);
+    assert.ok(tr.pts.length > 300 && tr.pts.length < 400, 'about one lap at 10 Hz: ' + tr.pts.length);
+    assert.strictEqual(tr.pts[0].length, 4);
+    assert.ok(tr.pts.every((q) => q[2] >= 180 && q[2] <= 189 && q[3] === 0.8));
+    assert.strictEqual(lt.traceOf('nope'), null);
+    const b = new LapTimer(dir, quiet);
+    assert.ok(b.traceOf('test_ring'), 'kept in laps.json');
+    b.clearSession();
+    assert.strictEqual(b.traceOf('test_ring'), null);
+});
+
 test('NMEA: checksum, coordinates, UTC time', () => {
     const l = rmc('101500.20', 40.5, -20.25, '50.0', '90.0');
     assert.ok(checksumOk(l));

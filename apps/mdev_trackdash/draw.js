@@ -574,9 +574,11 @@ function laps(cv, t, v, act) {
         if (cv.own) cv.scroll = { y: y0, bar: { x: bx - 4, y: y0, w: 14, h: bh0 } };
     }
 
-    // right: the best laps, the lap running, Clear session
-    const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, 'Best laps');
+    // right: the best laps, the lap running, Clear session; or the track layout (1.0.1, owner: the button switches)
+    const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Best laps');
     plain(cv, t, rx, top);
+    G.button(cv, t, R.x + R.w - 194, R.y + 8, 174, 46, v.layout ? 'Best laps' : 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
+    if (v.layout) return layoutBox(cv, t, R, v, act);
     let y = R.y + 76;
     const tw = R.w - 48;
     if (!S.tracks.length) { cv.text('None yet.', R.x + 24, y + 10, 22, t.dim); y += 40; }
@@ -594,6 +596,91 @@ function laps(cv, t, v, act) {
     cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
         R.x + 24, by - 14, 17, t.dim, { literal: true });
     G.button(cv, t, R.x + 24, by, R.w - 48, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
+}
+
+/* ---------------- Laps page: the track layout (1.0.1, owner) ---------------- */
+
+const LAYOUT_COLOURS = [['white', 'White'], ['speed', 'Speed'], ['g', 'G']];
+/** Slow / low (0) to fast / high (1): blue, cyan, green, yellow, red. */
+const RAMP = [[0, [40, 110, 255]], [0.25, [0, 200, 230]], [0.5, [50, 205, 80]], [0.75, [255, 214, 10]], [1, [255, 60, 50]]];
+function ramp(f) {
+    f = Math.max(0, Math.min(1, f));
+    for (let i = 1; i < RAMP.length; i++) {
+        if (f <= RAMP[i][0]) {
+            const a = RAMP[i - 1], b = RAMP[i], k = (f - a[0]) / (b[0] - a[0]);
+            const c = a[1].map((x, j) => Math.round(x + (b[1][j] - x) * k));
+            return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+        }
+    }
+    return '#ff3c32';
+}
+const BUCKETS = 16;               // colours drawn: the path is cut where its colour bucket changes (few polylines)
+
+/**
+ * The Laps page's right box in layout mode: the session's track drawn white (its saved line, else the best lap's path),
+ * or the best lap's path coloured by speed or by combined G (low blue .. high red, scaled to that lap's own range),
+ * with a legend; colour picked in a small drop-down under the button (v.colour, v.colourOpen; act.colourMenu(),
+ * act.colour(key)). v.layoutTrack = the track (with its line, if any), v.trace = laps.traceOf(id).
+ */
+function layoutBox(cv, t, R, v, act) {
+    const tr = v.layoutTrack, T = v.trace, mode = v.colour || 'white';
+    const area = { x: R.x + 20, y: R.y + 64, w: R.w - 40, h: R.h - 64 - 58 };
+    const line = tr && tr.line && tr.line.length > 2 ? tr.line : null;
+    const pts = T && T.pts ? T.pts.filter((p) => typeof p[0] === 'number' && typeof p[1] === 'number') : [];
+    const base = line || (pts.length > 1 ? pts.map((p) => [p[0], p[1]]) : null);
+    if (!base) {
+        cv.text('No layout yet', area.x + area.w / 2, area.y + area.h / 2 - 6, 28, t.dim, { align: 'center', font: 'bold' });
+        cv.text(tr ? 'Drive a lap of ' + tr.name + ': its path shows here.' : 'Laps are timed on a saved circuit or stage.', area.x + area.w / 2, area.y + area.h / 2 + 30, 19, t.dim, { align: 'center', literal: true });
+    } else {
+        const pl = geo.plane(base[0]);
+        const xy = base.map((p) => pl.xy(p)), map = fitter(xy.concat(pts.map((p) => pl.xy([p[0], p[1]]))), area, 16);
+        const closed = !(tr && tr.type === 'stage');
+        const val = (p) => (mode === 'speed' ? p[2] : mode === 'g' ? p[3] : null);
+        const vals = mode === 'white' ? [] : pts.map(val).filter((x) => typeof x === 'number');
+        if (mode === 'white' || vals.length < 2) {
+            const sp2 = xy.map(map); if (closed && line) sp2.push(sp2[0]);
+            cv.polyline(sp2, 9, G.withAlpha(t.text, 0.16));
+            cv.polyline(sp2, 3, G.withAlpha(t.text, 0.85));
+            if (mode !== 'white') cv.text('No ' + (mode === 'g' ? 'G' : 'speed') + ' samples in this lap', area.x + area.w / 2, area.y + area.h - 4, 17, t.dim, { align: 'center' });
+        } else {
+            // the best lap's own path, cut into runs of one colour bucket
+            if (line) { const ghost = xy.map(map); if (closed) ghost.push(ghost[0]); cv.polyline(ghost, 9, G.withAlpha(t.text, 0.10)); }
+            const lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), rng = Math.max(1e-6, hi - lo);
+            const bucket = (p) => { const x = val(p); return typeof x === 'number' ? Math.min(BUCKETS - 1, Math.floor((x - lo) / rng * BUCKETS)) : null; };
+            let run = [], b0 = null;
+            const flush = () => { if (run.length > 1 && b0 !== null) cv.polyline(run, 4, ramp((b0 + 0.5) / BUCKETS)); };
+            pts.forEach((p) => {
+                const q = map(pl.xy([p[0], p[1]])), b = bucket(p);
+                if (b !== b0 && run.length) { const last = run[run.length - 1]; flush(); run = [last]; }
+                b0 = b === null ? b0 : b; run.push(q);
+            });
+            flush();
+            // legend: the ramp with the lap's low / high
+            const lx = area.x, ly = R.y + R.h - 46, lw = Math.min(260, area.w * 0.5);
+            for (let i = 0; i < 26; i++) cv.fillRect(lx + i * lw / 26, ly, lw / 26 + 1, 10, ramp(i / 25));
+            const fmt = (x) => (mode === 'speed' ? Math.round(x) + ' km/h' : x.toFixed(2) + ' g');
+            cv.text(fmt(lo), lx, ly + 30, 16, t.dim, { literal: true });
+            cv.text(fmt(hi), lx + lw, ly + 30, 16, t.dim, { align: 'right', literal: true });
+        }
+        if (tr && tr.start_finish && closed) {
+            const a = map(pl.xy(tr.start_finish.a)), b = map(pl.xy(tr.start_finish.b));
+            cv.line(a[0], a[1], b[0], b[1], 4, t.accent);
+        }
+    }
+    // the lap shown, bottom right
+    const info = T ? 'Session best  ' + lapText(T.ms) + '   run ' + T.run + ' lap ' + T.lap + (T.driver ? '   ' + T.driver : '') : tr ? tr.name : '';
+    cv.text(info, R.x + R.w - 20, R.y + R.h - 16, 17, t.dim, { align: 'right', literal: true });
+    // colour: a small drop-down under the button (the list over the map while open)
+    const cur = (LAYOUT_COLOURS.find((c) => c[0] === mode) || LAYOUT_COLOURS[0])[1];
+    const dx = R.x + R.w - 194, dy = R.y + 60, dw = 174, dh = 38;
+    G.button(cv, t, dx, dy, dw, dh, 'Colour: ' + cur + (v.colourOpen ? '  ^' : '  v'), act.colourMenu || (() => {}), { key: 'laps_colour' });
+    if (v.colourOpen) {
+        cv.roundRect(dx - 4, dy + dh + 2, dw + 8, LAYOUT_COLOURS.length * (dh + 4) + 6, 10, G.withAlpha('#000000', 0.88));
+        LAYOUT_COLOURS.forEach((c, i) => {
+            G.button(cv, t, dx, dy + dh + 6 + i * (dh + 4), dw, dh, c[1], () => (act.colour || (() => {}))(c[0]),
+                c[0] === mode ? { primary: true, key: 'laps_colour_' + c[0] } : { key: 'laps_colour_' + c[0] });
+        });
+    }
 }
 
 /**
@@ -680,4 +767,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+module.exports = { ramp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

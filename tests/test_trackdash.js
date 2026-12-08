@@ -807,6 +807,32 @@ test('SC: boost (0.01 bar) and gearbox oil (raw - 48)', () => {
 });
 
 /** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */
+test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, speed / G ramp', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const orig = G.button;
+    const labels = (v) => { const out = []; G.button = function (cv, th, x, y, w, h, label) { out.push(String(label)); return orig.apply(this, arguments); };
+        try { const r = new Recorder(1600, 520); r.own = true; draw.laps(r, t, v, new Proxy({}, { get: () => () => {} })); } finally { G.button = orig; }
+        return out.join('|'); };
+    const session = { laps: [], tracks: [], count: 0, runs: 0, started: '2026-12-08T10:00:00Z' };
+    assert.ok(/Layout/.test(labels({ session })), 'Best laps view: Layout button');
+    const pts = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; pts.push([40 + Math.sin(a) * 0.003, -20 + Math.cos(a) * 0.004, 80 + i * 2, i / 40]); }
+    const lv = { session, layout: true, colour: 'speed', colourOpen: false, layoutTrack: null, trace: { run: 1, lap: 2, ms: 90000, pts } };
+    const s1 = labels(lv);
+    assert.ok(/Best laps/.test(s1) && /Speed/.test(s1) && !/White/.test(s1), 'layout view: Best laps + colour button, menu shut: ' + s1);
+    const s2 = labels(Object.assign({}, lv, { colourOpen: true }));
+    ['White', 'Speed', 'G'].forEach((c) => assert.ok(s2.split('|').indexOf(c) >= 0, 'menu lists ' + c));
+    labels(Object.assign({}, lv, { colour: 'g', trace: null }));                       // no path yet: draws, no throw
+    assert.strictEqual(draw.ramp(0).toLowerCase() !== draw.ramp(1).toLowerCase(), true);
+    assert.deepStrictEqual(draw.LAYOUT_COLOURS.map((c) => c[0]), ['white', 'speed', 'g']);
+    const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const st = app.settings.find((x) => x.key === 'lapColour');
+    assert.ok(st && st.hidden && st.default === 'white');
+});
+
 function fakeLink(sent) {
     return {
         error: null, init: async () => {}, cancel() {},

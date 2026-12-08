@@ -563,6 +563,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - **1.0.0 (2026-12-07): release** (owner: 0.1.49 works on the car). Track Dash and Performance both 1.0.0 (same code as
   0.1.49 / 0.1.8). Exhaust Flap 1.0.0 (was 0.1.6 in review): the header gets the mini logo at its right end beside the version, as the other
   apps (`brand.js`, `logo.js`, `logo_mini.js` = the same files, test_perf checks).
+- 1.0.1 (2026-12-08, preview sent, waiting for the owner's ok): **Laps page track layout** (owner). The right box's button
+  Layout <-> Best laps (same button, other text); in layout mode a "Colour: ..." drop-down below it: White (the track line),
+  Speed or G (combined, hypot of lateral / longitudinal), blue -> red scaled to that lap's own min / max, legend under the
+  map. Path = `LapTimer.sample(lat, lon, kmh, g)` while a lap runs (USB GPS fixes, else the 10 Hz position; not with car
+  no-fix), the session best's kept per track in laps.json `session.traces` (`traceOf(id)`) until Clear session; laps
+  driven before 1.0.1 have no path (White only). Track = the one now, else the session's first. Hidden setting
+  `lapColour`. Preview `node tools/preview_laps.js` (layout-*.png, a made-up Estoril lap).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

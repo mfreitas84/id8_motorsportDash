@@ -47,4 +47,33 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
 [['popup-best', mk(2, 2, 101420), session], ['popup-slower', mk(3, 2, 101990), session],
     ['popup-track-best', mk(2, 2, 100500, { trackBest: true }), tb], ['popup-approx', mk(3, 1, 102980, { approx: true }), session]]
     .forEach(([n, lap, s]) => shot(n + '.png', { session, gps: 'usb' }, { lap, s }));
+// track layout (1.0.1): a made-up best lap on Estoril (public outline from trackdb.js): speed from each corner's radius
+// (1.4 g at the limit, 250 km/h tops, braking / accelerating 1.0 / 0.6 g between), G = lateral + longitudinal
+{
+    const geo = require(path.join(root, 'apps/mdev_trackdash/geo'));
+    const est = require(path.join(root, 'apps/mdev_trackdash/trackdb')).tracks.find((x) => x.id === 'estoril');
+    const pl = geo.plane(est.line[0]), xy = est.line.map((q) => pl.xy(q)), n = xy.length;
+    const rad = xy.map((q, i) => {
+        const a = xy[(i - 6 + n) % n], c = xy[(i + 6) % n];
+        const ab = Math.hypot(q[0] - a[0], q[1] - a[1]), bc = Math.hypot(c[0] - q[0], c[1] - q[1]), ac = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const area2 = Math.abs((q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0]));
+        return area2 < 1e-6 ? 1e5 : (ab * bc * ac) / (2 * area2);
+    });
+    let v = rad.map((r) => Math.min(250 / 3.6, Math.sqrt(1.4 * 9.81 * r)));
+    const seg = (i) => Math.hypot(xy[(i + 1) % n][0] - xy[i][0], xy[(i + 1) % n][1] - xy[i][1]);
+    for (let k = 0; k < 3; k++) {
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; v[j] = Math.min(v[j], Math.sqrt(v[i] * v[i] + 2 * 0.6 * 9.81 * seg(i))); }
+        for (let i = n - 1; i >= 0; i--) { const j = (i + 1) % n; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * 1.0 * 9.81 * seg(i))); }
+    }
+    const pts = est.line.map((q, i) => {
+        const j = (i + 1) % n, along = (v[j] * v[j] - v[i] * v[i]) / (2 * Math.max(0.5, seg(i))) / 9.81, lat = v[i] * v[i] / rad[i] / 9.81;
+        return [q[0], q[1], Math.round(v[i] * 36) / 10, Math.round(Math.hypot(lat, along) * 100) / 100];
+    });
+    const trace = { run: 2, lap: 2, ms: best, driver: 'Driver 1', pts };
+    const lv = (colour, open) => ({ session, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open });
+    shot('layout-white.png', lv('white'));
+    shot('layout-speed.png', lv('speed'));
+    shot('layout-g.png', lv('g'));
+    shot('layout-menu-open.png', lv('speed', true));
+}
 console.log('laps previews in ' + outDir);
