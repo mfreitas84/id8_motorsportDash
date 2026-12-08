@@ -580,7 +580,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   colour change. Not on the Dash map (glance while driving; it has the 2 s hold).
 - 1.0.3 (2026-12-08): the solid backing behind the layout's Best laps button cut the panel's white header line (owner);
   now it starts below it (y + 5).
-- 1.0.4 (2026-12-08, preview sent, waiting for the owner's ok): **overlay CSV for video tools** (`overlay_csv.js`; button renamed from Export video, owner: misleading; owner: export for video
+- 1.0.4 (2026-12-08, merged): **overlay CSV for video tools** (`overlay_csv.js`; button renamed from Export video, owner: misleading; owner: export for video
   tools from the Laps page). A row per position while a timed track is detected (USB GPS fixes at their UTC time, else the
   10 Hz position on the head unit's clock; not in the demo) to `data/overlay/overlay_<lap session id>.csv` (Clear session = new
   file): utc ms + ISO, lat / lon, speed, run, lap (0 = out / in lap), "lap start" 1 on each lap's first row, lap time,
