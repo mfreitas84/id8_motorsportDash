@@ -614,6 +614,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   valid, PARTIAL (yellow, "PARTIAL: 4 OF 5 VALID") some, INVALID (red) none, SLOPE NOT CHECKED (no altitude). Used on the
   Run page tag, History SLOPE colour, the summary, the run-saved toast and runs.csv (`valid` = 1 only when all valid / not
   checked, new `status` column); the whole run's own slope no longer decides. The range page shows only the range's own. Preview `node tools/preview_perf.js` (perf-2b..2h). Tests: test_perf.js.
+- 1.0.1 (2026-12-08): the run header no longer starts with "Standing start" / "Rolling start" (owner: read as the page's
+  title; "1 ft rollout" moved to the line's end). **Range Compare** (owner): on a range's detail, Compare (next to Back)
+  lists the other History runs that timed that range (`draw.compareList`: fastest first, time, vs this, slope; scrolls);
+  a tap puts that run on the graph in amber (its own range start at 0) and its BLOCK / ABSOLUTE times beside this run's
+  in amber, legend with its time and the difference; the button reads Reset (picking or compared), which goes back to
+  this run alone. Back / another range also resets. Preview perf-2e2 / perf-2e3; test in test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

@@ -117,7 +117,7 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Settings: warning coolant**  
 ![Settings: warning coolant](mdev_trackdash/5-settings-menu-4-warning-coolant.png)
 
-## Performance 1.0.0 (`apps/mdev_perf`)
+## Performance 1.0.1 (`apps/mdev_perf`)
 
 **Run page: the newest run, its ranges and graph**  
 ![Run page: the newest run, its ranges and graph](mdev_perf/perf-1-run.png)
@@ -139,6 +139,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Range detail 250-300**  
 ![Range detail 250-300](mdev_perf/perf-2e-range-250-300.png)
+
+**Range Compare: the other runs with this range, fastest first**  
+![Range Compare: the other runs with this range, fastest first](mdev_perf/perf-2e2-compare-pick.png)
+
+**Range compared with another run (amber): graph and BLOCK / ABSOLUTE side by side**  
+![Range compared with another run (amber): graph and BLOCK / ABSOLUTE side by side](mdev_perf/perf-2e3-compare.png)
 
 **Summary of a rolling run (only 100-200 timed)**  
 ![Summary of a rolling run (only 100-200 timed)](mdev_perf/perf-2f-summary-rolling.png)

@@ -285,4 +285,47 @@ test('shared files are the same as in the other apps (GPS feed, logo)', () => {
     assert.ok(!/TASU|Tasu/.test(JSON.stringify(spec.signals)), 'read-only: no diagnostic link');
 });
 
+test('range Compare (1.0.1): other runs with the range, fastest first; compared times beside each block; Reset; no "Standing start"', () => {
+    const Module = require('module'), resolve = Module._resolveFilename;   // the app's ./kit/ = kit/runtime
+    Module._resolveFilename = function (req, parent, ...rest) {
+        if (req.indexOf('./kit/') === 0) req = path.join(ROOT, 'kit', 'runtime', req.slice(6));
+        return resolve.call(this, req, parent, ...rest);
+    };
+    const draw = require(path.join(APP, 'draw'));
+    const runOf = (a, id) => Object.assign(drive(new PerfMeter(), { a, vmax: 215, t0: 2.03 }).find((e) => e.type === 'run').run, { id, date: '2026-12-02T10:00:00Z' });
+    const me = runOf(7, 'me'), fast = runOf(8, 'fast'), slow = runOf(5, 'slow'), short = drive(new PerfMeter(), { a: 7, vmax: 120, t0: 2.03 }).find((e) => e.type === 'run').run;
+    short.id = 'short';
+    assert.deepStrictEqual(draw.compareList([me, slow, fast, short], me, '100-200').map((r) => r.id), ['fast', 'slow'], 'not itself, not without the range, fastest first');
+    // a canvas that keeps what was written (text, colour) and the targets
+    const page = () => {
+        const texts = [], targets = [];
+        const cv = new Proxy({ w: 1600, h: 520, own: true, span: null, place: null, chrome: null, extra: 0, textScale: 1 }, { get: (o, k) => (k in o ? o[k] : k === 'text' ? (s, x, y, size, c) => texts.push([String(s), c])
+            : k === 'textWidth' ? (s) => String(s).length * 10 : k === 'target' ? (x, y, w, h, fn, key) => targets.push({ key, fn }) : () => undefined) });
+        return { cv, texts, targets, has: (re) => texts.some((q) => re.test(q[0])) };
+    };
+    const t = { text: '#fff', dim: '#888', accent: '#1c69d4', crit: '#f00', bg: '#000' };
+    const calls = [], act = { back() {}, compare: () => calls.push('compare'), cmp: (id) => calls.push(id) };
+    const G = require(path.join(ROOT, 'kit', 'runtime', 'gauges')), orig = G.button, labels = [];
+    G.button = function (cv, th, x, y, w, h, label, fn) { labels.push(label); return orig.apply(this, arguments); };
+    try {
+        let p = page();
+        draw.rangeDetail(p.cv, t, { run: me, key: '100-200', runs: [me, fast, slow], best: {} }, act);
+        assert.ok(labels.indexOf('Compare') >= 0 && !p.has(/Standing start|Rolling start/), 'Compare next to Back; no start type in the header');
+        labels.length = 0; p = page();
+        draw.rangeDetail(p.cv, t, { run: me, key: '100-200', runs: [me, fast, slow], best: {}, picking: true }, act);
+        assert.ok(labels.indexOf('Reset') >= 0, 'picking: the button reads Reset');
+        const pick = p.targets.filter((q) => /^cmp_/.test(q.key));
+        assert.deepStrictEqual(pick.map((q) => q.key), ['cmp_fast', 'cmp_slow']);
+        pick[1].fn(); assert.strictEqual(calls.pop(), 'slow');
+        labels.length = 0; p = page();
+        draw.rangeDetail(p.cv, t, { run: me, key: '100-200', runs: [me, fast, slow], best: {}, cmp: slow }, act);
+        assert.ok(labels.indexOf('Reset') >= 0, 'compared: Reset');
+        const amber = p.texts.filter((q) => q[1] === '#ffb020').map((q) => q[0]);
+        const sp = splits(slow, 10, [100, 200]).rows;
+        assert.strictEqual(sp.length, 10);
+        sp.forEach((q) => { assert.ok(amber.indexOf((q.ms / 1000).toFixed(2)) >= 0, 'block ' + q.v0); assert.ok(amber.indexOf((q.totalMs / 1000).toFixed(2)) >= 0, 'absolute ' + q.v0); });
+        assert.strictEqual((sp[9].totalMs / 1000).toFixed(2), (slow.ranges['100-200'].ms / 1000).toFixed(2), 'its last ABSOLUTE = its range time');
+    } finally { G.button = orig; }
+});
+
 console.log(passed + ' passed');

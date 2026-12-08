@@ -202,14 +202,18 @@ function history(cv, t, m, act) {
 
 /* ---------------- a run from History (0.1.8, owner) ---------------- */
 
-/** The run's header: panel with its date / driver, Back (and Graph), the info line (+ VALID / PARTIAL / INVALID). Returns P. */
-function runHeader(cv, t, r, m, title, act, graphBtn, runTag, graphOn) {
+/**
+ * The run's header: panel with its date / driver, Back and a second button next to it (btn = { label, fn, key, busy }:
+ * Graph / Distances on the summary, Compare / Reset on a range), the info line (+ VALID / PARTIAL / INVALID). Returns P.
+ * (1.0.1, owner: no "Standing start" / "Rolling start" in it: it read as the page's title.)
+ */
+function runHeader(cv, t, r, m, title, act, btn, runTag) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, title);
     G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
-    if (graphBtn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, graphOn ? 'Distances' : 'Graph', act.graph, { key: 'det_graph' });
-    const info = (r.standing ? 'Standing start' : 'Rolling start') + (r.rollout ? ' (1 ft rollout)' : '') + '    peak ' + Math.round(r.peak) + ' km/h    run '
-        + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '') + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats);
+    if (btn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, btn.label, btn.fn, { key: btn.key, busy: !!btn.busy });
+    const info = 'peak ' + Math.round(r.peak) + ' km/h    run ' + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '')
+        + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats) + (r.rollout ? '    1 ft rollout' : '');
     cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
     // the run's status from its ranges (VALID all / PARTIAL some / INVALID none; each range has its own slope check)
     if (runTag) {
@@ -227,7 +231,7 @@ const runTitle = (r) => 'Run ' + timeOf(r.date, true) + (r.driver ? '   ' + r.dr
  * m = { run, limit, best, graph }, act.back(), act.graph() (switch), act.range(key).
  */
 function summary(cv, t, m, act) {
-    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, true, true, !!m.graph);
+    const r = m.run, P = runHeader(cv, t, r, m, runTitle(r), act, { label: m.graph ? 'Distances' : 'Graph', fn: act.graph, key: 'det_graph' }, true);
     const y0 = P.y + 106, gap = 32, lw = Math.round((P.w - 48 - gap) * 0.54), rw = P.w - 48 - gap - lw;
     const lx = P.x + 24, rx = lx + lw + gap, yEnd = P.y + P.h - 10;
 
@@ -276,17 +280,35 @@ function summary(cv, t, m, act) {
     else if (r.rollout) cv.text('From the end of the 1 ft rollout, as a drag strip times it.', rx + 14, yEnd - 2, 15, t.dim);
 }
 
+/** A time difference in s with its sign ("+0.17", "-0.05"; under 5 ms "0.00"). */
+const diffS = (d) => (Math.abs(d) < 5 ? '0.00' : (d > 0 ? '+' : '-') + (Math.abs(d) / 1000).toFixed(2));
+
+/** Other History runs that timed range k (not run r), fastest first: what Compare offers. */
+function compareList(runs, r, k) {
+    return (runs || []).filter((q) => q && q.id !== r.id && q.ranges && q.ranges[k]).sort((a, b) => a.ranges[k].ms - b.ranges[k].ms);
+}
+
 /**
  * One range of a run: its 10 km/h blocks (BLOCK = the block's time, ABSOLUTE = from the range's start; perf.js splits)
  * with a bar per block (share of the slowest) | speed over time of that range only, a dot per block's end.
- * m = { run, key, limit, best }, act.back() (to the summary).
+ * Compare (1.0.1, owner): the button next to Back lists the other History runs that timed this range (m.picking); one
+ * picked (m.cmp) goes on the graph in amber and beside each BLOCK / ABSOLUTE time; the button then reads Reset.
+ * m = { run, key, limit, best, runs, picking, cmp, scroll }, act.back() (to the summary), act.compare() (Compare / Reset),
+ * act.cmp(id). Sets m.maxScroll (px) while picking.
  */
 function rangeDetail(cv, t, m, act) {
     const r = m.run, k = m.key, x = r.ranges[k], rg = RANGES.find((q) => rangeKey(q) === k);
-    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, false, false);
+    const others = compareList(m.runs, r, k), cmp = m.cmp && m.cmp.ranges && m.cmp.ranges[k] ? m.cmp : null;
+    const btn = { label: cmp || m.picking ? 'Reset' : 'Compare', fn: act.compare || (() => {}), key: 'det_compare', busy: !others.length && !cmp && !m.picking };
+    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, btn, false);
     if (!x || !rg) return;
-    const S = splits(r, 10, rg), rows = S.rows, y0 = P.y + 104, yEnd = P.y + P.h - 6;
+    const y0 = P.y + 104, yEnd = P.y + P.h - 6;
+    if (m.picking) return comparePicker(cv, t, m, act, P, others, x, y0, yEnd);
+    const S = splits(r, 10, rg), rows = S.rows;
     const ok = validOf(x, m.limit), b = m.best && m.best[k] && m.best[k].ranges[k], isBest = ok && b && x.ms <= b.ms;
+    const C = cmp ? splits(cmp, 10, rg) : null, cx0 = cmp ? cmp.ranges[k] : null;
+    const crow = {};
+    if (C) C.rows.forEach((q) => { crow[q.v0] = q; });
     // left: the range's figures, then its blocks
     const lw = 560, lx = P.x + 24;
     cv.text(secs(x.ms), lx + 14, y0 + 50, 52, !ok ? RED : isBest ? GREEN : t.text, { font: 'num' });
@@ -295,30 +317,92 @@ function rangeDetail(cv, t, m, act) {
     const chk = typeof x.slope !== 'number' ? '    SLOPE NOT CHECKED' : ok ? '    VALID' : '    INVALID';
     cv.text((typeof x.m === 'number' ? Math.round(x.m) + ' m' : '') + '    slope ' + signed(x.slope, 1, ' %') + chk + (isBest ? '    BEST' : ''),
         lx + 60 + tw, y0 + 46, 20, !ok ? RED : typeof x.slope === 'number' ? GREEN : t.dim, { literal: true });
-    const ty = y0 + 70, cx = { speed: lx + 14, split: lx + lw * 0.62, total: lx + lw - 14 };
+    const ty = y0 + 70, BLUE = t.accent || '#1c69d4';
+    // compared: each time column has this run's value and the other run's (amber) beside it; the bars go half height
+    const cx = cmp ? { speed: lx + 14, split: lx + lw * 0.53, splitC: lx + lw * 0.67, total: lx + lw * 0.86, totalC: lx + lw - 6 }
+        : { speed: lx + 14, split: lx + lw * 0.62, total: lx + lw - 14 };
     cv.text('KM/H', cx.speed, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5 });
-    cv.text('BLOCK  s', cx.split, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
-    cv.text('ABSOLUTE  s', cx.total, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
-    const rh = (yEnd - ty - 30) / 10, slow = rows.length ? Math.max.apply(null, rows.map((q) => q.ms)) : 1;
+    cv.text('BLOCK  s', cmp ? cx.splitC : cx.split, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+    cv.text('ABSOLUTE  s', cmp ? cx.totalC : cx.total, ty + 20, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+    const rh = (yEnd - ty - 30) / 10, all = rows.map((q) => q.ms).concat(C ? C.rows.map((q) => q.ms) : []);
+    const slow = all.length ? Math.max.apply(null, all) : 1;
     rows.forEach((q, j) => {
-        const y = ty + 30 + j * rh, mid = y + rh / 2 + 7;
+        const y = ty + 30 + j * rh, mid = y + rh / 2 + 7, o = crow[q.v0];
         if (j % 2 === 0) cv.roundRect(lx, y + 2, lw, rh - 4, 6, G.withAlpha('#ffffff', 0.035));
         cv.text(q.v0 + '-' + q.v1, cx.speed, mid, 19, t.text, { font: 'num' });
-        const bx0 = lx + lw * 0.26, bx1 = cx.split - 66, bw = Math.max(4, (bx1 - bx0) * (q.ms / slow));
-        cv.roundRect(bx0, mid - 13, bx1 - bx0, 9, 4.5, G.withAlpha('#ffffff', 0.05));
-        cv.roundRect(bx0, mid - 13, bw, 9, 4.5, G.withAlpha(t.accent || '#1c69d4', 0.75));
+        const bx0 = lx + (cmp ? lw * 0.21 : lw * 0.26), bx1 = (cmp ? cx.split - 60 : cx.split - 66), full = bx1 - bx0;
+        if (cmp) {
+            cv.roundRect(bx0, mid - 15, Math.max(4, full * (q.ms / slow)), 5, 2.5, G.withAlpha(BLUE, 0.85));
+            if (o) cv.roundRect(bx0, mid - 8, Math.max(4, full * (o.ms / slow)), 5, 2.5, G.withAlpha(AMBER, 0.85));
+            cv.text(secs(q.ms), cx.split, mid, 20, t.text, { font: 'num', align: 'right' });
+            cv.text(o ? secs(o.ms) : '--', cx.splitC, mid, 20, o ? AMBER : t.dim, { font: 'num', align: 'right' });
+            cv.text(secs(q.totalMs), cx.total, mid, 20, j === rows.length - 1 ? (!ok ? RED : isBest ? GREEN : t.text) : t.text, { font: 'num', align: 'right' });
+            cv.text(o ? secs(o.totalMs) : '--', cx.totalC, mid, 20, o ? AMBER : t.dim, { font: 'num', align: 'right' });
+            return;
+        }
+        cv.roundRect(bx0, mid - 13, full, 9, 4.5, G.withAlpha('#ffffff', 0.05));
+        cv.roundRect(bx0, mid - 13, Math.max(4, full * (q.ms / slow)), 9, 4.5, G.withAlpha(BLUE, 0.75));
         cv.text(secs(q.ms), cx.split, mid, 21, t.text, { font: 'num', align: 'right' });
         cv.text(secs(q.totalMs), cx.total, mid, 21, j === rows.length - 1 ? (!ok ? RED : isBest ? GREEN : t.text) : t.text, { font: 'num', align: 'right' });
     });
-    // right: speed over time, this range only
-    const gx = lx + lw + 40, area = { x: gx + 50, y: y0 + 10, w: P.x + P.w - 30 - gx - 50, h: yEnd - y0 - 50 };
-    rangeGraph(cv, t, area, r, S, rg);
+    // right: speed over time, this range only (+ the compared run, amber, with a legend over the graph)
+    const gx = lx + lw + 40, gw = P.x + P.w - 30 - gx;
+    let gy = y0 + 10;
+    if (cmp) {
+        const d = cx0.ms - x.ms, okC = validOf(cx0, m.limit);
+        cv.roundRect(gx + 50, y0 + 4, 22, 6, 3, BLUE);
+        cv.text('This run  ' + secs(x.ms) + ' s', gx + 80, y0 + 12, 17, t.text, { literal: true });
+        const lx2 = gx + 80 + cv.textWidth('This run  ' + secs(x.ms) + ' s', 17, { literal: true }) + 36;
+        cv.roundRect(lx2, y0 + 4, 22, 6, 3, AMBER);
+        cv.text(runTitle(cmp) + '  ' + secs(cx0.ms) + ' s  (' + diffS(d) + ')' + (okC ? '' : '  INVALID'),
+            lx2 + 30, y0 + 12, 17, okC ? AMBER : RED, { literal: true });
+        gy += 26;
+    }
+    const area = { x: gx + 50, y: gy, w: gw - 50, h: yEnd - gy - 40 };
+    rangeGraph(cv, t, area, r, S, rg, cmp ? { run: cmp, S: C } : null);
+}
+
+/** Compare: the other History runs with this range (fastest first, scrolls), a tap = compare with it. */
+function comparePicker(cv, t, m, act, P, others, x, y0, yEnd) {
+    const lx = P.x + 24, w = P.w - 48;
+    cv.text('Compare with another run of ' + m.key + ' km/h  (fastest first).  Reset goes back.', lx + 14, y0 + 14, 18, t.dim, { literal: true });
+    const c = { date: lx + 14, driver: lx + 260, time: lx + 640, diff: lx + 800, slope: lx + 960, gps: lx + 1000 };
+    const hy = y0 + 46;
+    cv.text('DATE', c.date, hy, 14, t.dim, { font: 'bold', spacing: 1.5 });
+    cv.text('DRIVER', c.driver, hy, 14, t.dim, { font: 'bold', spacing: 1.5 });
+    cv.text('TIME  s', c.time, hy, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+    cv.text('VS THIS', c.diff, hy, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+    cv.text('SLOPE', c.slope, hy, 14, t.dim, { font: 'bold', spacing: 1.5, align: 'right' });
+    const ROW = 46, ly = hy + 10, fit = Math.max(1, Math.floor((yEnd - ly) / ROW));
+    const first = Math.max(0, Math.min(Math.max(0, others.length - fit), Math.floor((m.scroll || 0) / ROW)));
+    m.maxScroll = Math.max(0, others.length - fit) * ROW;
+    const rw = w - (others.length > fit ? 18 : 0);
+    others.slice(first, first + fit).forEach((q, j) => {
+        const y = ly + j * ROW, mid = y + ROW / 2 + 8, qx = q.ranges[m.key], ok = validOf(qx, m.limit), d = qx.ms - x.ms;
+        cv.roundRect(lx, y + 3, rw, ROW - 6, 8, G.withAlpha('#ffffff', (first + j) % 2 ? 0.035 : 0.06));
+        cv.text(timeOf(q.date, true), c.date, mid, 21, t.text, { font: 'num', literal: true });
+        cv.text(q.driver || '-', c.driver, mid, 21, t.text, { literal: true });
+        cv.text(secs(qx.ms), c.time, mid, 24, ok ? t.text : RED, { font: 'num', align: 'right' });
+        cv.text(diffS(d), c.diff, mid, 21, d <= -5 ? GREEN : d >= 5 ? RED : t.dim, { font: 'num', align: 'right' });
+        cv.text(signed(qx.slope, 1, ' %'), c.slope, mid, 19, typeof qx.slope !== 'number' ? t.dim : ok ? t.text : RED, { font: 'num', align: 'right', literal: true });
+        cv.text(gpsLine(q.hz, q.sats), c.gps, mid, 17, t.dim, { literal: true });
+        cv.text('>', lx + rw - 16, mid - 2, 26, t.dim, { align: 'right', font: 'bold' });
+        if (cv.own && cv.target) cv.target(lx, y + 3, rw, ROW - 6, () => act.cmp(q.id), 'cmp_' + q.id, 8);
+    });
+    if (others.length > fit) {
+        const bx = lx + w - 8, bh0 = fit * ROW - 8, bh = Math.max(30, bh0 * fit / others.length), by = ly + (bh0 - bh) * (first / (others.length - fit));
+        cv.roundRect(bx, ly, 6, bh0, 3, G.withAlpha(t.text, 0.08));
+        cv.roundRect(bx, by, 6, bh, 3, G.withAlpha(t.text, 0.45));
+        if (cv.own) cv.scroll = { y: ly, bar: { x: bx - 4, y: ly, w: 14, h: bh0 } };
+    }
 }
 
 /** Speed (y, v0 - 5 .. v1 + 5 km/h) over time (x, from the range's start) for one range; a dot at each block's end. */
-function rangeGraph(cv, t, a, r, S, rg) {
+function rangeGraph(cv, t, a, r, S, rg, cmp) {
     if (S.startT === null || !S.rows.length) return;
-    const t0 = S.startT, tEnd = S.rows[S.rows.length - 1].t, span = Math.max(500, tEnd - t0);
+    const okC = cmp && cmp.S && cmp.S.startT !== null && cmp.S.rows.length;
+    const cEnd = okC ? cmp.S.rows[cmp.S.rows.length - 1].t - cmp.S.startT : 0;
+    const t0 = S.startT, tEnd = S.rows[S.rows.length - 1].t, span = Math.max(500, tEnd - t0, cEnd);
     const tMax = span * 1.04, vLo = Math.max(0, rg[0] - 5), vHi = rg[1] + 5;
     const X = (ms) => a.x + (ms / tMax) * a.w, Y = (v) => a.y + a.h - ((v - vLo) / (vHi - vLo)) * a.h;
     const faint = G.withAlpha(t.text, 0.12), axis = G.withAlpha(t.text, 0.35);
@@ -341,6 +425,14 @@ function rangeGraph(cv, t, a, r, S, rg) {
     if (cv.fillUnder) cv.fillUnder(pts, a.y + a.h, G.withAlpha(t.accent || '#1c69d4', 0.16));
     cv.polyline(pts, 3, t.accent || '#1c69d4');
     S.rows.forEach((q) => cv.circle(X(q.t - t0), Y(q.v1), 4, '#ffffff'));
+    // the compared run (1.0.1): its own range start at 0 too, amber, no fill
+    if (okC) {
+        const c0 = cmp.S.startT, c1 = cmp.S.rows[cmp.S.rows.length - 1].t, cp = [[X(0), Y(rg[0])]];
+        traceOf(cmp.run).forEach((q) => { if (q.t >= c0 && q.t <= c1) cp.push([X(q.t - c0), Y(Math.max(vLo, Math.min(vHi, q.kmh)))]); });
+        cp.push([X(c1 - c0), Y(rg[1])]);
+        cv.polyline(cp, 3, AMBER);
+        cmp.S.rows.forEach((q) => cv.circle(X(q.t - c0), Y(q.v1), 3.5, AMBER));
+    }
 }
 
 /**
@@ -380,4 +472,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center', literal: true });
 }
 
-module.exports = { run, history, summary, rangeDetail, graph, toast, gray, noGps, span, gpsLine, timeOf };
+module.exports = { run, history, summary, rangeDetail, compareList, graph, toast, gray, noGps, span, gpsLine, timeOf };

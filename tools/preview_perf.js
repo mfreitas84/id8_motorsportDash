@@ -62,6 +62,24 @@ shot('perf-2b2-summary-graph.png', 1, (cv) => draw.summary(cv, t, { run: long, b
 shot('perf-2c-range-0-100.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '0-100', best }, nop));
 shot('perf-2d-range-100-200.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '100-200', best }, nop));
 shot('perf-2e-range-250-300.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '250-300', best }, nop));
+// Compare (1.0.1): the list of other runs with 100-200, then one of them on the graph and beside each time
+// (the made-up runs are near alike in 100-200: a less powerful one, 2 days later, to compare with)
+const slower = (() => {
+    const m = new PerfMeter(); let v = 0, run = null, braking = false;
+    for (let i = 0; i < 3000 && !run; i++) {
+        const tt = i * 0.1; if (v * 3.6 >= 240) braking = true;
+        const a = braking ? -9 : tt > 2.05 ? Math.min(8.6, 215 / Math.max(1, v)) - 2.5e-4 * v * v : 0;
+        v = Math.max(0, v + a * 0.1);
+        const e = m.feed({ t: Date.UTC(2026, 11, 4, 16, 40) + i * 100, kmh: v * 3.6, alt: 80 + i * 0.01, src: 'usb', hz: 10, sats: 13 });
+        if (e && e.type === 'run') run = e.run;
+    }
+    run.id += '_slow'; run.date = new Date(Date.UTC(2026, 11, 4, 16, 40)).toISOString(); run.driver = 'Driver 2';
+    return run;
+})();
+const cmpRuns = hist.runs.concat([slower]);
+const cnop = Object.assign({ compare() {}, cmp() {} }, nop), other = slower;
+shot('perf-2e2-compare-pick.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '100-200', best, runs: cmpRuns, picking: true }, cnop));
+shot('perf-2e3-compare.png', 1, (cv) => draw.rangeDetail(cv, t, { run: long, key: '100-200', best, runs: cmpRuns, cmp: other }, cnop));
 // a rolling run from 63 km/h to 215: only 100-200 timed, so blocks 100-110 .. 190-200
 {
     const m = new PerfMeter(); let v = 63 / 3.6, roll = null;

@@ -125,7 +125,8 @@ if (APPS.includes('mdev_perf')) {
         'perf-2b-summary': 'Run summary: ranges (time / distance / slope) and drag distances',
         'perf-2b2-summary-graph': 'Run summary with Graph: the whole run instead of the distances',
         'perf-2c-range-0-100': 'Range detail 0-100: 10 km/h blocks and its graph', 'perf-2d-range-100-200': 'Range detail 100-200',
-        'perf-2e-range-250-300': 'Range detail 250-300', 'perf-2f-summary-rolling': 'Summary of a rolling run (only 100-200 timed)',
+        'perf-2e-range-250-300': 'Range detail 250-300', 'perf-2e2-compare-pick': 'Range Compare: the other runs with this range, fastest first',
+        'perf-2e3-compare': 'Range compared with another run (amber): graph and BLOCK / ABSOLUTE side by side', 'perf-2f-summary-rolling': 'Summary of a rolling run (only 100-200 timed)',
         'perf-2g-summary-mixed-slope': 'PARTIAL run: 100-200 downhill, the other ranges valid',
         'perf-2h-range-valid-in-invalid-run': 'A valid range inside a PARTIAL run', 'perf-3-empty': 'Run page before the first run',
         'perf-4-nogps-popup': 'No USB GPS: the popup', 'perf-5-nogps-grayed': 'No USB GPS: pages grayed until it is detected' });

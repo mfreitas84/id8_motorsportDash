@@ -69,7 +69,7 @@ mgu.run({
         // Settings "Splash screen at start" (s, 0 = off), as Track Dash: read at the first frame, once per app start
         const splash = new Splash(() => { const v = S.get('splashS'); return (typeof v === 'number' ? v : 4) * 1000; }, 'PERFORMANCE');
 
-        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, detailRange = null, sumGraph = false, toastMsg = '', toastT = 0;
+        let page = 0, scroll = 0, maxScroll = 0, pickedId = null, detailId = null, detailRange = null, sumGraph = false, cmpId = null, cmpPick = false, toastMsg = '', toastT = 0;
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
         let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
@@ -84,10 +84,13 @@ mgu.run({
 
         const act = {
             closePopup: () => { popupClosed = true; dbg.event('no USB GPS popup closed'); },
-            page: (i) => { page = i; scroll = 0; detailId = null; detailRange = null; },
+            page: (i) => { page = i; scroll = 0; detailId = null; detailRange = null; cmpId = null; cmpPick = false; },
             pick: (id) => { detailId = id; detailRange = null; sumGraph = false; },   // History: a run's summary (0.1.8)
-            range: (k) => { detailRange = k; },                               // ... a range of it: blocks + graph
-            back: () => { if (detailRange) detailRange = null; else detailId = null; },
+            range: (k) => { detailRange = k; cmpId = null; cmpPick = false; },  // ... a range of it: blocks + graph
+            back: () => { cmpId = null; cmpPick = false; if (detailRange) detailRange = null; else detailId = null; },
+            // a range's Compare (1.0.1): the list of other runs with it; Reset (same button) = back to this run alone
+            compare: () => { if (cmpId || cmpPick) { cmpId = null; cmpPick = false; } else { cmpPick = true; scroll = 0; } },
+            cmp: (id) => { cmpId = id; cmpPick = false; },
             graph: () => { sumGraph = !sumGraph; },                          // summary: whole-run graph <-> drag distances
             clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; detailRange = null; scroll = 0; toast('History cleared'); },
             saveUsb: () => {
@@ -105,7 +108,7 @@ mgu.run({
         const press = (fn) => (...a) => (popupUp() ? act.closePopup() : fn(...a));
         if (ctx.onTab) ctx.onTab(press((i) => (i === TAB_USB ? act.saveUsb() : act.page(i))));
         if (ctx.onScroll) ctx.onScroll((dy) => {
-            if (page !== 1 || detailId || (locked && !demoWas)) return false;
+            if (page !== 1 || (detailId && !cmpPick) || (locked && !demoWas)) return false;
             const was = scroll; scroll = Math.max(0, Math.min(maxScroll, scroll + dy)); return scroll !== was;
         });
         ctx.ui.onClick('BTN_PAGE', press(() => act.page((page + 1) % PAGES.length)));
@@ -187,7 +190,13 @@ mgu.run({
                     note: off ? 'Needs the USB GPS' : !dm && gpsState === 'nofix' ? 'USB GPS: waiting for a fix (open sky)' : null });
             } else {
                 const det = detailId && H.runs.find((r) => r.id === detailId);
-                if (det && detailRange && det.ranges[detailRange]) draw.rangeDetail(cv, t, { run: det, key: detailRange, limit: limit(), best }, act);
+                if (det && detailRange && det.ranges[detailRange]) {
+                    const cmp = cmpId && H.runs.find((r) => r.id === cmpId) || null;
+                    if (cmpId && !cmp) cmpId = null;
+                    const m = { run: det, key: detailRange, limit: limit(), best, runs: H.runs, picking: cmpPick, cmp, scroll };
+                    draw.rangeDetail(cv, t, m, act);
+                    if (cmpPick) maxScroll = m.maxScroll || 0;
+                }
                 else if (det) { detailRange = null; draw.summary(cv, t, { run: det, limit: limit(), best, graph: sumGraph }, act); }
                 else {
                     detailId = null; detailRange = null;
