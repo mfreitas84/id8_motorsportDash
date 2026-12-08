@@ -2,7 +2,7 @@
   "id": "mdev_perf",
   "title": "Performance",
   "description": "USB GPS (10 Hz) acceleration times 0-100, 100-200, 200-250, 200-300, 250-300 km/h with a speed / time graph, distance, height and slope; run history until cleared",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "vendor": "mdev",
   "loggingId": "MD05",
   "iconGlyph": "flag",

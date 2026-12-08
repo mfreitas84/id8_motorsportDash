@@ -141,7 +141,7 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Settings: warning coolant**  
 ![Settings: warning coolant](mdev_trackdash/5-settings-menu-4-warning-coolant.png)
 
-## Performance 1.0.2 (`apps/mdev_perf`)
+## Performance 1.0.3 (`apps/mdev_perf`)
 
 **Run page: the newest run, its ranges and graph**  
 ![Run page: the newest run, its ranges and graph](mdev_perf/perf-1-run.png)

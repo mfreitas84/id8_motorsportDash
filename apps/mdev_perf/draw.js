@@ -8,7 +8,7 @@
  *   rangeDetail(...)    one range of it: 10 km/h blocks (BLOCK, ABSOLUTE) | speed over time of that range
  */
 const G = require('./kit/gauges');
-const { RANGES, rangeKey, validOf, splits, dragTimes, traceOf, runStatus } = require('./perf');
+const { RANGES, rangeKey, validOf, splits, dragTimes, traceOf, runStatus, maxAccelG } = require('./perf');
 
 const GREEN = '#2ecc40';
 const AMBER = '#ffb020';
@@ -208,12 +208,12 @@ function history(cv, t, m, act) {
  * Graph / Distances on the summary, Compare / Reset on a range), the info line (+ VALID / PARTIAL / INVALID). Returns P.
  * (1.0.1, owner: no "Standing start" / "Rolling start" in it: it read as the page's title.)
  */
-function runHeader(cv, t, r, m, title, act, btn, runTag) {
+function runHeader(cv, t, r, m, title, act, btn, runTag, infoText) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0;
     const P = G.panel(cv, t, sp.x0, top, W, bottom - top, title);
     G.button(cv, t, P.x + P.w - 190, P.y + 8, 170, 46, 'Back', act.back, { key: 'det_back' });
     if (btn) G.button(cv, t, P.x + P.w - 380, P.y + 8, 170, 46, btn.label, btn.fn, { key: btn.key, busy: !!btn.busy });
-    const info = 'peak ' + Math.round(r.peak) + ' km/h    run ' + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '')
+    const info = infoText !== undefined ? infoText : 'peak ' + Math.round(r.peak) + ' km/h    run ' + secs(r.runMs) + ' s    ' + (r.distM !== null ? Math.round(r.distM) + ' m' : '')
         + '    slope ' + signed(r.slope, 1, ' %') + '    ' + gpsLine(r.hz, r.sats) + (r.rollout ? '    1 ft rollout' : '');
     cv.text(info, P.x + 24, P.y + 86, 19, t.dim, { literal: true });
     // the run's status from its ranges (VALID all / PARTIAL some / INVALID none; each range has its own slope check)
@@ -304,7 +304,11 @@ function rangeDetail(cv, t, m, act) {
     const r = m.run, k = m.key, x = r.ranges[k], rg = RANGES.find((q) => rangeKey(q) === k);
     const others = compareList(m.runs, r, k), cmp = m.cmp && m.cmp.ranges && m.cmp.ranges[k] ? m.cmp : null;
     const btn = { label: cmp || m.picking ? 'Reset' : 'Compare', fn: act.compare || (() => {}), key: 'det_compare', busy: !others.length && !cmp && !m.picking };
-    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, btn, false);
+    // the range's own line below has its time, distance, slope and status: the header keeps the GPS and the range's
+    // highest acceleration only (owner, 1.0.3; the whole run's peak / time / distance / slope were confusing here)
+    const ag = rg ? maxAccelG(r, rg[0], rg[1]) : null;
+    const P = runHeader(cv, t, r, m, k + ' km/h      ' + runTitle(r), act, btn, false,
+        [gpsLine(r.hz, r.sats), ag !== null ? 'max accel ' + ag.toFixed(2) + ' g' : ''].filter(Boolean).join('    '));
     if (!x || !rg) return;
     const y0 = P.y + 104, yEnd = P.y + P.h - 6;
     if (m.picking) return comparePicker(cv, t, m, act, P, others, x, y0, yEnd);

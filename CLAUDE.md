@@ -644,6 +644,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   240 for 250-300) with that value still ahead, at the interpolated crossing (`perf.js rollStart`); already above it (e.g.
   steady at 95) = from the 2 s window's low. Higher ranges come with the same run. An acceleration from 60 starts at 90;
   one that never reaches 90 is no run. Standing starts unchanged.
+- 1.0.3 (2026-12-08): the **range detail header** no longer shows the whole run's peak / run time / distance / slope (owner:
+  not relevant there, the range's own line has them): GPS Hz + sats and **max accel x.xx g** over that range
+  (`perf.js maxAccelG`: GPS speed slope over +-2 samples, only points inside the range). Run summary header unchanged.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

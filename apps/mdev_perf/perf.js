@@ -173,6 +173,29 @@ function rollStart(pts, kmh) {
     return null;
 }
 
+/**
+ * The highest longitudinal acceleration (g) over a range of a stored run (owner, 1.0.3: shown on the range detail):
+ * from the GPS speed, each point's slope over +-2 samples (~0.4 s at 10 Hz: one sample's speed noise would swing it),
+ * using only the points between where the speed first reaches v0 and where it first reaches v1. null: too few points.
+ */
+const ACCEL_HALF = 2;
+function maxAccelG(run, v0, v1) {
+    const tr = (run && run.trace) || [];
+    const i0 = tr.findIndex((q) => q[1] >= v0);
+    if (i0 < 0) return null;
+    let i1 = tr.findIndex((q, i) => i >= i0 && q[1] >= v1);
+    if (i1 < 0) i1 = tr.length - 1;
+    let best = null;
+    for (let i = i0; i <= i1; i++) {
+        const a = tr[Math.max(i0, i - ACCEL_HALF)], b = tr[Math.min(i1, i + ACCEL_HALF)];      // inside the range only
+        const dt = (b[0] - a[0]) / 1000;
+        if (dt <= 0) continue;
+        const g = ((b[1] - a[1]) / 3.6) / dt / 9.81;
+        if (best === null || g > best) best = g;
+    }
+    return best === null ? null : Math.round(best * 100) / 100;
+}
+
 class PerfMeter {
     /** opts.rollout: () => true / false (Settings "Rollout 1 ft"). */
     constructor(opts) {
@@ -477,4 +500,4 @@ function dragTimes(run) {
     return out;
 }
 
-module.exports = { PerfMeter, History, analyse, rollStart, crossUp, altAt, splits, runStatus, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+module.exports = { PerfMeter, History, analyse, rollStart, maxAccelG, crossUp, altAt, splits, runStatus, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

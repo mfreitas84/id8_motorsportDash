@@ -10,7 +10,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_perf');
-const { PerfMeter, History, analyse, splits, dragTimes, RANGES, SUM_COLS, rollStart } = require(path.join(APP, 'perf'));
+const { PerfMeter, History, analyse, splits, dragTimes, RANGES, SUM_COLS, rollStart, maxAccelG } = require(path.join(APP, 'perf'));
 const { Demo } = require(path.join(APP, 'demo'));
 
 let passed = 0;
@@ -110,6 +110,14 @@ test('rolling start (1.0.2, owner): the run starts 10 km/h under a range low, no
     assert.strictEqual(rollStart([P(60, 0), P(70, 500)], 70), null);
     const st = rollStart([P(80, 0), P(85, 100), P(95, 200)], 95);
     assert.deepStrictEqual([st[0].kmh, st[0].t, st.length], [90, 150, 2]);
+});
+
+test('max acceleration over a range (1.0.3): constant 6 m/s2 = 0.61 g; only inside the range', () => {
+    const run = drive(new PerfMeter(), { a: 6, vmax: 215, t0: 5.04, v0: 63 }).find((e) => e.type === 'run').run;
+    assert.ok(Math.abs(maxAccelG(run, 100, 200) - 6 / 9.81) < 0.02, String(maxAccelG(run, 100, 200)));
+    const tr = [[0, 90, 0], [100, 95, 0], [200, 100, 0], [300, 102, 0], [400, 104, 0], [500, 106, 0], [600, 108, 0], [700, 110, 0], [800, 140, 0], [900, 141, 0]];
+    assert.ok(maxAccelG({ trace: tr }, 100, 110) < 2.5, 'the jump after 110 not counted at full');
+    assert.strictEqual(maxAccelG({ trace: [] }, 100, 200), null);
 });
 
 test('rollout 1 ft takes the first 0.3048 m off 0-100', () => {
