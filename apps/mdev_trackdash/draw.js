@@ -9,6 +9,7 @@
 const G = require('./kit/gauges');
 const geo = require('./geo');
 const { lapText, deltaText } = require('./laps');
+const { clipPolyline, MAX_Z } = require('./zoom');
 
 const GREEN = '#2ecc40', RED = '#ff3b30';
 
@@ -577,8 +578,8 @@ function laps(cv, t, v, act) {
     // right: the best laps, the lap running, Clear session; or the track layout (1.0.1, owner: the button switches)
     const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Best laps');
     plain(cv, t, rx, top);
-    G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, v.layout ? 'Best laps' : 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
-    if (v.layout) return layoutBox(cv, t, R, v, act);
+    if (v.layout) return layoutBox(cv, t, R, v, act);                 // (draws its Best laps button over the map)
+    G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
     let y = R.y + 76;
     const tw = R.w - 48;
     if (!S.tracks.length) { cv.text('None yet.', R.x + 24, y + 10, 22, t.dim); y += 40; }
@@ -620,7 +621,13 @@ function ramp(f) {
     }
     return '#ff3c32';
 }
-const BUCKETS = 16;               // colours drawn: the path is cut where its colour bucket changes (few polylines)
+const BUCKETS = 16;
+/** a over b at k (hex colours): what a translucent fill looks like on its background. */
+function mixHex(a, b, k) {
+    const h = (s) => [1, 3, 5].map((i) => parseInt(String(s).slice(i, i + 2), 16) || 0);
+    const A = h(a), B = h(b);
+    return '#' + A.map((x, i) => Math.round(x + (B[i] - x) * k).toString(16).padStart(2, '0')).join('');
+}               // colours drawn: the path is cut where its colour bucket changes (few polylines)
 
 /**
  * The Laps page's right box in layout mode: the session's track drawn white (its saved line, else the best lap's path),
@@ -630,29 +637,35 @@ const BUCKETS = 16;               // colours drawn: the path is cut where its co
  * act.colour(key)). v.layoutTrack = the track (with its line, if any), v.trace = laps.traceOf(id).
  */
 function layoutBox(cv, t, R, v, act) {
-    const tr = v.layoutTrack, T = v.trace, mode = v.colour || 'white';
+    const tr = v.layoutTrack, T = v.trace, mode = v.colour || 'white', Z = v.zoom || null;
     const area = { x: R.x + 20, y: R.y + 64, w: R.w - 40, h: R.h - 64 - 58 };
     const line = tr && tr.line && tr.line.length > 2 ? tr.line : null;
     const pts = T && T.pts ? T.pts.filter((p) => typeof p[0] === 'number' && typeof p[1] === 'number') : [];
     const base = line || (pts.length > 1 ? pts.map((p) => [p[0], p[1]]) : null);
+    // every line is cut to the box (zoomed, the map runs past it): software path too, where the kit's clip does nothing
+    const box = { x: R.x + 2, y: R.y + 58, w: R.w - 4, h: R.h - 58 - 52 };
+    const poly = (p, w, c) => clipPolyline(p, box).forEach((run) => cv.polyline(run, w, c));
+    if (cv.clip) cv.clip(box.x, box.y, box.w, box.h);
     if (!base) {
         cv.text('No layout yet', area.x + area.w / 2, area.y + area.h / 2 - 6, 28, t.dim, { align: 'center', font: 'bold' });
         cv.text(tr ? 'Drive a lap of ' + tr.name + ': its path shows here.' : 'Laps are timed on a saved circuit or stage.', area.x + area.w / 2, area.y + area.h / 2 + 30, 19, t.dim, { align: 'center', literal: true });
     } else {
         const pl = geo.plane(base[0]);
-        const xy = base.map((p) => pl.xy(p)), map = fitter(xy.concat(pts.map((p) => pl.xy([p[0], p[1]]))), area, 16);
+        const xy = base.map((p) => pl.xy(p)), map1 = fitter(xy.concat(pts.map((p) => pl.xy([p[0], p[1]]))), area, 16);
+        const map = Z ? Z.wrap(map1, area) : map1;
         const closed = !(tr && tr.type === 'stage');
         const IDX = { speed: 2, g: 3, glat: 4, glong: 5 }, LONG = mode === 'glong';
         const val = (p) => { const x = p[IDX[mode]]; return typeof x !== 'number' ? null : mode === 'glat' ? Math.abs(x) : x; };
         const vals = mode === 'white' ? [] : pts.map(val).filter((x) => typeof x === 'number');
+        const wz = Z && Z.zoomed ? Math.min(2, 1 + (Z.z - 1) * 0.25) : 1;             // lines a little thicker zoomed in
         if (mode === 'white' || vals.length < 2) {
             const sp2 = xy.map(map); if (closed && line) sp2.push(sp2[0]);
-            cv.polyline(sp2, 9, G.withAlpha(t.text, 0.16));
-            cv.polyline(sp2, 3, G.withAlpha(t.text, 0.85));
+            poly(sp2, 9 * wz, G.withAlpha(t.text, 0.16));
+            poly(sp2, 3 * wz, G.withAlpha(t.text, 0.85));
             if (mode !== 'white') cv.text('No ' + (LAYOUT_COLOURS.find((c) => c[0] === mode) || ['', mode])[1] + ' samples in this lap', area.x + area.w / 2, area.y + area.h - 4, 17, t.dim, { align: 'center' });
         } else {
             // the best lap's own path, cut into runs of one colour bucket
-            if (line) { const ghost = xy.map(map); if (closed) ghost.push(ghost[0]); cv.polyline(ghost, 9, G.withAlpha(t.text, 0.10)); }
+            if (line) { const ghost = xy.map(map); if (closed) ghost.push(ghost[0]); poly(ghost, 9 * wz, G.withAlpha(t.text, 0.10)); }
             const lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), rng = Math.max(1e-6, hi - lo);
             // Long G: each side scaled to its own peak (braking and accelerating differ a lot), 0 = the middle bucket
             const H2 = BUCKETS / 2, bneg = Math.max(1e-6, -Math.min(0, lo)), bpos = Math.max(1e-6, Math.max(0, hi));
@@ -663,13 +676,14 @@ function layoutBox(cv, t, R, v, act) {
             };
             const colourOf = (b) => (LONG ? longRamp(b / H2) : ramp((b + 0.5) / BUCKETS));
             let run = [], b0 = null;
-            const flush = () => { if (run.length > 1 && b0 !== null) cv.polyline(run, 4, colourOf(b0)); };
+            const flush = () => { if (run.length > 1 && b0 !== null) poly(run, 4 * wz, colourOf(b0)); };
             pts.forEach((p) => {
                 const q = map(pl.xy([p[0], p[1]])), b = bucket(p);
                 if (b !== b0 && run.length) { const last = run[run.length - 1]; flush(); run = [last]; }
                 b0 = b === null ? b0 : b; run.push(q);
             });
             flush();
+            if (cv.noclip) cv.noclip();
             // legend: the ramp with the lap's low / high
             const lx = area.x, ly = R.y + R.h - 46, lw = Math.min(260, area.w * 0.5);
             for (let i = 0; i < 26; i++) cv.fillRect(lx + i * lw / 26, ly, lw / 26 + 1, 10, LONG ? longRamp(i / 12.5 - 1) : ramp(i / 25));
@@ -682,19 +696,33 @@ function layoutBox(cv, t, R, v, act) {
                 cv.text(fmt(lo), lx, ly + 30, 16, t.dim, { literal: true });
                 cv.text(fmt(hi), lx + lw, ly + 30, 16, t.dim, { align: 'right', literal: true });
             }
+            if (cv.clip) cv.clip(box.x, box.y, box.w, box.h);
         }
-        if (tr && tr.start_finish && closed) {
-            const a = map(pl.xy(tr.start_finish.a)), b = map(pl.xy(tr.start_finish.b));
-            cv.line(a[0], a[1], b[0], b[1], 4, t.accent);
-        }
+        if (tr && tr.start_finish && closed) poly([map(pl.xy(tr.start_finish.a)), map(pl.xy(tr.start_finish.b))], 4, t.accent);
     }
+    if (cv.noclip) cv.noclip();
     // the lap shown, bottom right
     const info = T ? 'Session best  ' + lapText(T.ms) + '   run ' + T.run + ' lap ' + T.lap + (T.driver ? '   ' + T.driver : '') : tr ? tr.name : '';
     cv.text(info, R.x + R.w - 20, R.y + R.h - 16, 17, t.dim, { align: 'right', literal: true });
     // colour: a small drop-down under the button (the list over the map while open)
     const cur = (LAYOUT_COLOURS.find((c) => c[0] === mode) || LAYOUT_COLOURS[0])[1];
     const dx = R.x + R.w - 214, dy = R.y + 60, dw = 194, dh = 38;
-    G.button(cv, t, dx, dy, dw, dh, 'Colour: ' + cur + (v.colourOpen ? '  ^' : '  v'), act.colourMenu || (() => {}), { key: 'laps_colour' });
+    v.zoomRect = base ? box : null;                       // main.js: where a drag / double tap is the zoom's
+    v.zoomSkip = [{ x: R.x + R.w - 214, y: R.y + 8, w: 194, h: 46 }, { x: dx, y: dy, w: dw, h: dh }];
+    // buttons over the map: a backing in the panel's own colour, so a zoomed line doesn't show through them
+    const back = mixHex(t.bg, '#b4bccc', 0.07), backing = (x, y, w, h) => cv.roundRect(x - 6, y - 6, w + 12, h + 12, 12, back);
+    backing(dx, R.y + 8, dw, dy + dh - R.y - 8);
+    G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Best laps', act.layout || (() => {}), { key: 'laps_layout' });
+    // zoom (1.0.2): + / - / Fit at the box's right edge, above the info line; a double tap on the map, a drag moves it
+    if (base && Z && !v.colourOpen) {
+        const zw = 64, zh = 46, zx = R.x + R.w - 20 - zw, zy = area.y + area.h - 3 * (zh + 6) + 6;
+        backing(zx, zy, zw, 3 * zh + 12);
+        G.button(cv, t, zx, zy, zw, zh, '+', act.zoomIn || (() => {}), { key: 'laps_zoom_in', busy: Z.z >= MAX_Z });
+        G.button(cv, t, zx, zy + zh + 6, zw, zh, '-', act.zoomOut || (() => {}), { key: 'laps_zoom_out', busy: !Z.zoomed });
+        G.button(cv, t, zx, zy + 2 * (zh + 6), zw, zh, 'Fit', act.zoomFit || (() => {}), { key: 'laps_zoom_fit', busy: !Z.zoomed });
+        v.zoomSkip.push({ x: zx, y: zy, w: zw, h: 3 * zh + 12 });
+        cv.text(Z.zoomed ? (Z.z + 'x  drag to move') : 'Double tap to zoom', zx - 12, zy + 3 * zh + 4, 15, t.dim, { align: 'right', literal: true });
+    }
     if (v.colourOpen) {
         cv.roundRect(dx - 4, dy + dh + 2, dw + 8, LAYOUT_COLOURS.length * (dh + 4) + 6, 10, G.withAlpha('#000000', 0.88));
         LAYOUT_COLOURS.forEach((c, i) => {
@@ -702,6 +730,7 @@ function layoutBox(cv, t, R, v, act) {
                 c[0] === mode ? { primary: true, key: 'laps_colour_' + c[0] } : { key: 'laps_colour_' + c[0] });
         });
     }
+    G.button(cv, t, dx, dy, dw, dh, 'Colour: ' + cur + (v.colourOpen ? '  ^' : '  v'), act.colourMenu || (() => {}), { key: 'laps_colour' });
 }
 
 /**

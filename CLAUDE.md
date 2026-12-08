@@ -571,6 +571,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   no-fix), the session best's kept per track in laps.json `session.traces` (`traceOf(id)`) until Clear session; laps
   driven before 1.0.1 have no path (White only). Track = the one now, else the session's first. Hidden setting
   `lapColour`. Preview `node tools/preview_laps.js` (layout-*.png, a made-up Estoril lap).
+- 1.0.2 (2026-12-08): **track layout zoom** (`zoom.js` MapZoom; owner took the suggestion). The car gives apps ONE finger
+  (kit ctx.onTouch phase / x / y), so no pinch: double tap = 2x centred on the spot, again 4x, again whole map; + / - / Fit
+  at the box's right edge (1x .. 8x); a drag moves the map while zoomed (any point can reach the centre, never off the box).
+  main.js routes ctx.onTouch to the Dash hold or the zoom (`zoomRect` / `zoomSkip` = button rects left to the kit; off while
+  the colour menu, a lap popup or a warning shows). Lines cut to the box by `clipPolyline` (the software path ignores
+  cv.clip); buttons over the map get a backing in the panel's colour. Zoom resets on Layout / another track, kept over a
+  colour change. Not on the Dash map (glance while driving; it has the 2 s hold).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

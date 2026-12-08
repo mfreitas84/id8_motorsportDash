@@ -72,12 +72,21 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
         return [q[0], q[1], Math.round(v[i] * 36) / 10, r2(Math.hypot(lat, along)), r2(cr >= 0 ? lat : -lat), r2(along)];
     });
     const trace = { run: 2, lap: 2, ms: best, driver: 'Driver 1', pts };
-    const lv = (colour, open) => ({ session, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open });
+    const { MapZoom } = require(path.join(root, 'apps/mdev_trackdash/zoom'));
+    const zoom = new MapZoom();
+    const lv = (colour, open) => ({ session, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open, zoom });
     shot('layout-white.png', lv('white'));
     shot('layout-speed.png', lv('speed'));
     shot('layout-g.png', lv('g'));
     shot('layout-glat.png', lv('glat'));
     shot('layout-glong.png', lv('glong'));
     shot('layout-menu-open.png', lv('speed', true));
+    // zoom (1.0.2): a double tap on the hairpin (bottom left of the outline) = 2x there, + = 4x, then a drag
+    const tap = (x, y, t0) => { zoom.touch(1, x, y, t0, { x: 0, y: 0, w: 1600, h: 520 }); zoom.touch(3, x, y, t0 + 80); };
+    tap(1240, 415, 1000); tap(1240, 415, 1200);
+    shot('layout-zoom-2x.png', lv('glong'));
+    zoom.zoomIn();
+    shot('layout-zoom-4x.png', lv('speed'));
+    zoom.fit();
 }
 console.log('laps previews in ' + outDir);

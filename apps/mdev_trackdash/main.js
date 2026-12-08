@@ -47,6 +47,7 @@ const { Splash } = require('./splash');              // #UNDER2 logo, 4 s at the
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
 const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
+const { MapZoom } = require('./zoom');                 // Laps page track layout: double tap / + - zoom, drag to move
 const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)
 const { Maker } = require('./maker');               // Tracks page: New circuit / New stage
 const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's other GPS sources (listen + log only)
@@ -146,7 +147,7 @@ mgu.run({
         let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
         let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
         let lapScroll = 0, lapMax = 0;                             // Laps page list
-        let lapLayout = false, colourOpen = false;                // Laps page: track layout instead of Best laps (1.0.1)
+        let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -234,8 +235,9 @@ mgu.run({
                 selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
-            layout: () => { lapLayout = !lapLayout; colourOpen = false; },                     // Laps: Layout <-> Best laps
+            layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
             colourMenu: () => { colourOpen = !colourOpen; },
+            zoomIn: () => zoom.zoomIn(), zoomOut: () => zoom.zoomOut(), zoomFit: () => zoom.fit(),      // Laps: track layout zoom
             colour: (c) => { S.set('lapColour', c); colourOpen = false; },                     // White / Speed / G (kept)
             clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapPop = null; toast('Lap session cleared (track bests kept)'); },
             closeLapPop: () => { lapPop = null; },
@@ -261,7 +263,18 @@ mgu.run({
         // the trail is what the map shows (no saved track line), with nothing over the page; the rect is last frame's
         const hold = new Hold({ ms: 2000 });
         let holdRect = null;
-        if (ctx.onTouch) ctx.onTouch((phase, x, y) => hold.touch(phase, x, y, Date.now(), holdRect));
+        // Laps page track layout: a double tap zooms, a drag moves the map (zoom.js; one finger only on the car, no pinch)
+        const zoom = new MapZoom();
+        let zoomRect = null, zoomSkip = [], touchBy = null;
+        if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
+            const now = Date.now();
+            if (phase === 1) {
+                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zoom.touch(1, x, y, now, zoomRect, zoomSkip) ? zoom : null;
+                return !!touchBy;
+            }
+            const by = touchBy; if (phase === 3) touchBy = null;
+            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by === zoom ? zoom.touch(phase, x, y, now, zoomRect, zoomSkip) : false;
+        });
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
             if (page === P_LAPS) {
@@ -432,10 +445,11 @@ mgu.run({
                 if (lapLayout) {
                     // the track shown: the one here, else the session's first; its best lap's path for the colours
                     const id = track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;
-                    Object.assign(lv, { layout: true, colourOpen, colour: S.get('lapColour') || 'white',
+                    if (id !== zoomTrack) { zoom.fit(); zoomTrack = id; }                   // another track: whole map again
+                    Object.assign(lv, { layout: true, colourOpen, colour: S.get('lapColour') || 'white', zoom,
                         layoutTrack: track && track.id === id ? track : id ? store().get(id) : null, trace: id ? timer.traceOf(id) : null });
                 }
-                draw.laps(cv, t, lv, act); lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
+                draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
             else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
             else draw.stats(cv, t, {
@@ -447,6 +461,8 @@ mgu.run({
             if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
             if (lapPop && now - lapPop.t > LAP_POP_MS) lapPop = null;
+            zoomRect = page === P_LAPS && lapLayout && !colourOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
+            zoomSkip = (lastLv && lastLv.zoomSkip) || [];
             holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };

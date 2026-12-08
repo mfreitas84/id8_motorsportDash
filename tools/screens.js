@@ -101,7 +101,8 @@ if (APPS.includes('mdev_trackdash')) {
         'popup-approx': 'Lap popup: car GPS lap (approx)',
         'layout-white': 'Laps page: track layout, white', 'layout-speed': 'Laps page: track layout coloured by speed',
         'layout-g': 'Laps page: track layout coloured by total G',
-        'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down' });
+        'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down',
+        'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x' });
     // warning overlays over the Dash
     const po = path.join(TMP, 'td-overlay');
     const dashPng = path.join(right.replace('-tyres', '-kit'), 'main_gfx-0.png');

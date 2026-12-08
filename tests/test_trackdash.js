@@ -836,6 +836,52 @@ test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, s
     assert.deepStrictEqual(st.options.map((o) => o[0]), draw.LAYOUT_COLOURS.map((c) => c[0]));
 });
 
+test('track layout zoom (1.0.2): double tap 2x / 4x / whole, + - Fit, drag moves, buttons left to the kit, lines cut to the box', () => {
+    const { MapZoom, clipPolyline, MAX_Z } = require(path.join(APP, 'zoom'));
+    const area = { x: 900, y: 150, w: 600, h: 300 }, R = { x: 880, y: 100, w: 640, h: 400 }, id = (p) => p;
+    const z = new MapZoom(); z.wrap(id, area);
+    const tap = (x, y, t0) => { z.touch(1, x, y, t0, R); return z.touch(3, x, y, t0 + 80, R); };
+    assert.strictEqual(tap(1000, 200, 0), true); assert.strictEqual(z.z, 1, 'one tap: nothing');
+    assert.strictEqual(tap(1000, 200, 250), 'double'); assert.strictEqual(z.z, 2);
+    const c = z.wrap(id, area)([1000, 200]);
+    assert.deepStrictEqual(c, [1200, 300], 'the tapped spot comes to the centre');
+    tap(1200, 300, 2000); tap(1200, 300, 2200); assert.strictEqual(z.z, 4);
+    tap(1200, 300, 4000); tap(1200, 300, 4200); assert.strictEqual(z.z, 1, 'third double tap: whole map');
+    tap(1000, 200, 6000); tap(1400, 400, 6200); assert.strictEqual(z.z, 1, 'two taps far apart are not a double tap');
+    z.zoomIn(); z.zoomIn(); z.zoomIn(); z.zoomIn(); assert.strictEqual(z.z, MAX_Z);
+    z.zoomOut(); assert.strictEqual(z.z, MAX_Z / 2);
+    const before = z.f.slice();
+    z.touch(1, 1200, 300, 9000, R); z.touch(2, 1240, 300, 9050, R); z.touch(2, 1280, 300, 9100, R); z.touch(3, 1280, 300, 9150, R);
+    assert.ok(Math.abs(z.f[0] - (before[0] - 80 / z.z)) < 1e-9, 'a drag moves the map with the finger');
+    z.touch(1, 1200, 300, 9500, R); z.touch(2, -5000, 300, 9550, R); z.touch(3, -5000, 300, 9600, R);
+    assert.strictEqual(z.f[0], area.x + area.w, 'never dragged off the box');
+    z.fit(); assert.strictEqual(z.zoomed, false); assert.strictEqual(z.wrap(id, area), id);
+    assert.strictEqual(z.touch(1, 10, 10, 0, R), false, 'outside the box: the kit keeps it');
+    assert.strictEqual(z.touch(1, 1000, 200, 0, R, [{ x: 990, y: 190, w: 30, h: 30 }]), false, 'on a button: the kit keeps it');
+    assert.strictEqual(z.touch(1, 1000, 200, 0, null), false, 'no box now (menu open, popup, other page)');
+    const runs = clipPolyline([[0, 0], [10, 0], [10, 10], [-10, 10]], { x: 2, y: -1, w: 6, h: 20 });
+    assert.deepStrictEqual(runs, [[[2, 0], [8, 0]], [[8, 10], [2, 10]]]);
+    // drawn: + / - / Fit only in layout mode with a map, not while the colour menu is open; buttons in zoomSkip
+    const draw = require(path.join(APP, 'draw'));
+    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const orig = G.button;
+    const run = (v) => { const out = []; G.button = function (cv, th, x, y, w, h, label) { out.push(String(label)); return orig.apply(this, arguments); };
+        try { const r = new Recorder(1600, 520); r.own = true; draw.laps(r, t, v, new Proxy({}, { get: () => () => {} })); } finally { G.button = orig; }
+        return out; };
+    const pts = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; pts.push([40 + Math.sin(a) * 0.003, -20 + Math.cos(a) * 0.004, 100, 1, 0.5, -0.5]); }
+    const zz = new MapZoom();
+    const v = { session: { laps: [], tracks: [], count: 0, runs: 0, started: '2026-12-08' }, layout: true, colour: 'speed', zoom: zz, trace: { run: 1, lap: 1, ms: 60000, pts } };
+    const l1 = run(v);
+    assert.ok(['+', '-', 'Fit', 'Best laps'].every((x) => l1.indexOf(x) >= 0), l1.join('|'));
+    assert.ok(v.zoomRect && v.zoomSkip.length === 3, 'map box and three button areas');
+    zz.zoomIn(); run(v);                                                        // zoomed: draws, no throw
+    const v2 = Object.assign({}, v, { colourOpen: true });
+    assert.ok(run(v2).indexOf('+') < 0, 'menu open: no zoom buttons under it');
+});
+
 function fakeLink(sent) {
     return {
         error: null, init: async () => {}, cancel() {},
