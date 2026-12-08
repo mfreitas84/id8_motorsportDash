@@ -710,7 +710,8 @@ function layoutBox(cv, t, R, v, act) {
     v.zoomRect = base ? box : null;                       // main.js: where a drag / double tap is the zoom's
     v.zoomSkip = [{ x: R.x + R.w - 214, y: R.y + 8, w: 194, h: 46 }, { x: dx, y: dy, w: dw, h: dh }];
     // buttons over the map: a backing in the panel's own colour, so a zoomed line doesn't show through them
-    const back = mixHex(t.bg, '#b4bccc', 0.07), backing = (x, y, w, h) => cv.roundRect(x - 6, y - 6, w + 12, h + 12, 12, back);
+    const back = mixHex(t.bg, '#b4bccc', 0.07);
+    const backing = (x, y, w, h) => { const y0 = Math.max(R.y + 5, y - 6); cv.roundRect(x - 6, y0, w + 12, y + h + 6 - y0, 12, back); };   // never over the header line (y + 2)
     backing(dx, R.y + 8, dw, dy + dh - R.y - 8);
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Best laps', act.layout || (() => {}), { key: 'laps_layout' });
     // zoom (1.0.2): + / - / Fit at the box's right edge, above the info line; a double tap on the map, a drag moves it

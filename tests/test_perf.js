@@ -10,7 +10,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const APP = path.join(ROOT, 'apps', 'mdev_perf');
-const { PerfMeter, History, analyse, splits, dragTimes, RANGES, SUM_COLS } = require(path.join(APP, 'perf'));
+const { PerfMeter, History, analyse, splits, dragTimes, RANGES, SUM_COLS, rollStart } = require(path.join(APP, 'perf'));
 const { Demo } = require(path.join(APP, 'demo'));
 
 let passed = 0;
@@ -85,6 +85,31 @@ test('rolling start: 100-200 timed, no 0-100', () => {
     const run = drive(new PerfMeter(), { a: 6, vmax: 210, t0: 5, v0: 60 }).find((e) => e.type === 'run').run;
     assert.ok(!run.standing && !run.ranges['0-100']);
     assert.ok(Math.abs(run.ranges['100-200'].ms - 4630) <= 12, run.ranges['100-200'].ms);
+});
+
+test('rolling start (1.0.2, owner): the run starts 10 km/h under a range low, not at any speed', () => {
+    const go = (v0, vmax) => drive(new PerfMeter(), { a: 6, vmax, t0: 5.04, v0 });
+    // from 63: the run (and its graph) starts at 90, not at 68; every range above comes with it
+    const r1 = go(63, 310).find((e) => e.type === 'run').run;
+    assert.ok(Math.abs(r1.trace[0][1] - 90) < 0.05, 'starts at ' + r1.trace[0][1]);
+    assert.strictEqual(r1.trace[0][0], 0);
+    ['100-200', '200-250', '200-300', '250-300'].forEach((k) => assert.ok(r1.ranges[k], k));
+    assert.ok(Math.abs(r1.ranges['100-200'].ms - 4630) <= 12);
+    // steady at 95 (already within 10 of 100): from 95
+    const r2 = go(95, 210).find((e) => e.type === 'run').run;
+    assert.ok(Math.abs(r2.trace[0][1] - 95) < 0.6, 'starts at ' + r2.trace[0][1]);
+    // from 150: waits for 190 (200-x), not 155
+    const r3 = go(150, 260).find((e) => e.type === 'run').run;
+    assert.ok(Math.abs(r3.trace[0][1] - 190) < 0.05, 'starts at ' + r3.trace[0][1]);
+    assert.ok(r3.ranges['200-250'] && !r3.ranges['100-200']);
+    // 40 -> 85: never within 10 of a range low = no run, no start
+    const e4 = go(40, 85);
+    assert.ok(!e4.some((e) => e.type === 'start' || e.type === 'run'), JSON.stringify(e4));
+    // rollStart itself
+    const P = (kmh, t) => ({ t, kmh, alt: null });
+    assert.strictEqual(rollStart([P(60, 0), P(70, 500)], 70), null);
+    const st = rollStart([P(80, 0), P(85, 100), P(95, 200)], 95);
+    assert.deepStrictEqual([st[0].kmh, st[0].t, st.length], [90, 150, 2]);
 });
 
 test('rollout 1 ft takes the first 0.3048 m off 0-100', () => {

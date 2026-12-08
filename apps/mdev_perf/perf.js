@@ -16,7 +16,11 @@
  *     line meets 0: a straight line through the samples between 2 and 25 km/h, extrapolated (the car left somewhere
  *     between two samples, and the first metres creep below any GPS's noise);
  *     with Rollout on, 0-xxx times start once the car has moved 1 ft (0.3048 m), as drag strips do.
- *   - rolling: the speed rose 5 km/h within the last 2 s: from the lowest sample of those 2 s.
+ *   - rolling: the speed rose 5 km/h within the last 2 s, AND it is at most 10 km/h under a range's low value (owner,
+ *     1.0.2: 90 for 100-x, 190 for 200-x, 240 for 250-300) with that value still ahead: it starts where the speed rose
+ *     through that point (interpolated; from the 2 s window's lowest sample when it was already above it). Faster
+ *     ranges come with the same run (a run from 90 times 100-200, 200-250, ... too). An acceleration from 60 starts at
+ *     90, not at 65; one that ends under 90 is no run.
  * It ends when the speed falls 5 km/h below its peak (lift / brake), after 3 s with no new peak (a top speed held),
  * on a gap in samples (> 1.5 s), or after 120 s. The run's time and distance go to where it first came within
  * 1 km/h of its top speed.
@@ -35,6 +39,8 @@ const STILL_KMH = 1;             // below this the car stands
 const STILL_MS = 1000;           // ... for this long: a standing start is armed
 const ROLL_KMH = 5;              // a rolling run: +5 km/h within ROLL_MS
 const ROLL_MS = 2000;
+const ROLL_LEAD_KMH = 10;        // a rolling run starts this far under a range's low value (owner, 1.0.2)
+const ROLL_LOWS = Array.from(new Set(RANGES.map((r) => r[0]).filter((v) => v > 0))).sort((a, b) => a - b);   // 100, 200, 250
 const END_DROP_KMH = 5;          // the run ends this far under its peak
 const GAP_MS = 1500;
 const MAX_RUN_MS = 120000;
@@ -143,6 +149,30 @@ function analyse(tr, standing, rollout) {
     return { ranges: out, startT: s.t, peakKmh: r1(top), peakT: tr[peak].t, total: segment(tr, s.t, s.d, tr[peak].t, tr[peak].d) };
 }
 
+/**
+ * A rolling run's first points (owner, 1.0.2): pts = the window from its lowest sample to now. The lowest range low L
+ * still ahead (L > the window's low) with the speed now at least L - 10: the run starts where the speed rose through
+ * L - 10 (a point interpolated there), or at the window's low when that was already above L - 10. null: no range
+ * close enough yet (the run waits; it may start on a later sample).
+ */
+function rollStart(pts, kmh) {
+    const lowK = pts[0].kmh;
+    const L = ROLL_LOWS.find((v) => v > lowK && kmh >= v - ROLL_LEAD_KMH);
+    if (L === undefined) return null;
+    const A = L - ROLL_LEAD_KMH;
+    if (lowK >= A) return pts;
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (a.kmh < A && b.kmh >= A) {
+            const f = (A - a.kmh) / (b.kmh - a.kmh);
+            const alt = a.alt !== null && b.alt !== null ? a.alt + f * (b.alt - a.alt) : f < 0.5 ? a.alt : b.alt;
+            const at = { t: a.t + f * (b.t - a.t), kmh: A, alt };
+            return b.kmh === A ? pts.slice(i) : [at].concat(pts.slice(i));
+        }
+    }
+    return null;
+}
+
 class PerfMeter {
     /** opts.rollout: () => true / false (Settings "Rollout 1 ft"). */
     constructor(opts) {
@@ -181,8 +211,8 @@ class PerfMeter {
             }
             const low = this.win.reduce((m, q) => (q.kmh < m.kmh ? q : m), this.win[0]);
             if (kmh >= STILL_KMH && low && kmh - low.kmh >= ROLL_KMH && !this.ready) {
-                this._begin(false, this.win.slice(this.win.indexOf(low)), s);
-                return ev || { type: 'start', standing: false };
+                const pts = rollStart(this.win.slice(this.win.indexOf(low)), kmh);
+                if (pts) { this._begin(false, pts, s); return ev || { type: 'start', standing: false }; }
             }
             return ev;
         }
@@ -447,4 +477,4 @@ function dragTimes(run) {
     return out;
 }
 
-module.exports = { PerfMeter, History, analyse, crossUp, altAt, splits, runStatus, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };
+module.exports = { PerfMeter, History, analyse, rollStart, crossUp, altAt, splits, runStatus, dragTimes, traceOf, DRAG, RANGES, rangeKey, SUM_COLS, validOf, DEFAULT_SLOPE_LIMIT };

@@ -578,6 +578,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   the colour menu, a lap popup or a warning shows). Lines cut to the box by `clipPolyline` (the software path ignores
   cv.clip); buttons over the map get a backing in the panel's colour. Zoom resets on Layout / another track, kept over a
   colour change. Not on the Dash map (glance while driving; it has the 2 s hold).
+- 1.0.3 (2026-12-08): the solid backing behind the layout's Best laps button cut the panel's white header line (owner);
+  now it starts below it (y + 5).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
@@ -637,6 +639,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   this run alone. Back / another range also resets. **Blue** (owner): a block where the compared run is faster than this one (by >= 5 ms, `draw.fasterBlock`) has its BLOCK
   time and bar in blue (`FASTER` #3d9bff) and its piece of the compared line in the graph blue too; ABSOLUTE blue where the compared run is ahead at that speed (its time from the range's start
   lower by >= 5 ms); legend "compared run faster". Preview perf-2e2 / perf-2e3; test in test_perf.js.
+- 1.0.2 (2026-12-08): **rolling start only near a range** (owner: the run and graph started at any steady speed, far from
+  any range). Rule: a rolling run starts 10 km/h under a range's low value (`ROLL_LEAD_KMH`; 90 for 100-x, 190 for 200-x,
+  240 for 250-300) with that value still ahead, at the interpolated crossing (`perf.js rollStart`); already above it (e.g.
+  steady at 95) = from the 2 s window's low. Higher ranges come with the same run. An acceleration from 60 starts at 90;
+  one that never reaches 90 is no run. Standing starts unchanged.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
