@@ -610,9 +610,9 @@ function laps(cv, t, v, act) {
     // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
     cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
         R.x + 24, by - 14, 17, t.dim, { literal: true });
-    // Export video (1.0.4): the overlay CSVs for video tools to the USB stick (video.js); grey until one is recorded
+    // Export overlay (1.0.4): the overlay CSVs for video tools to the USB stick (overlay_csv.js); grey until one is recorded
     const bw = (R.w - 48 - 12) / 2;
-    G.button(cv, t, R.x + 24, by, bw, 54, 'Export video', act.exportVideo || (() => {}), { busy: !v.videoFiles, key: 'laps_video' });
+    G.button(cv, t, R.x + 24, by, bw, 54, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
     G.button(cv, t, R.x + 24 + bw + 12, by, bw, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
 }
 

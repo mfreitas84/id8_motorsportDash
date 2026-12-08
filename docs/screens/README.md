@@ -42,8 +42,8 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page before the first lap**  
 ![Laps page before the first lap](mdev_trackdash/2-laps-empty.png)
 
-**Laps page: a session of laps, best green, Export video / Clear session**  
-![Laps page: a session of laps, best green, Export video / Clear session](mdev_trackdash/2-laps-page.png)
+**Laps page: a session of laps, best green, Export overlay / Clear session**  
+![Laps page: a session of laps, best green, Export overlay / Clear session](mdev_trackdash/2-laps-page.png)
 
 **Laps page: track layout coloured by total G**  
 ![Laps page: track layout coloured by total G](mdev_trackdash/2-layout-g.png)

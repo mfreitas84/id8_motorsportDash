@@ -98,7 +98,7 @@ if (APPS.includes('mdev_trackdash')) {
     // laps page + lap popups (GPU path)
     const pl = path.join(TMP, 'td-laps');
     run('node', ['tools/preview_laps.js', pl], true);
-    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green, Export video / Clear session', 'laps-empty': 'Laps page before the first lap',
+    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green, Export overlay / Clear session', 'laps-empty': 'Laps page before the first lap',
         'popup-best': 'Lap popup: session best', 'popup-slower': 'Lap popup: slower lap', 'popup-track-best': 'Lap popup: new track best',
         'popup-approx': 'Lap popup: car GPS lap (approx)',
         'layout-white': 'Laps page: track layout, white', 'layout-speed': 'Laps page: track layout coloured by speed',

@@ -41,7 +41,7 @@ const shot = (name, v, pop) => {
     rec.play(r.words(), cv);
     fs.writeFileSync(path.join(outDir, name), cv.png());
 };
-shot('laps-page.png', { session, gps: 'usb', videoFiles: 1 });
+shot('laps-page.png', { session, gps: 'usb', overlayFiles: 1 });
 shot('laps-empty.png', { session: { id: 's2', started: '2026-12-02T12:00:00Z', runs: 0, count: 0, laps: [], tracks: [] }, gps: 'car', track: { name: 'Estoril' } });
 const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.tracks[0], { sessionBest: 100500 })] });
 [['popup-best', mk(2, 2, 101420), session], ['popup-slower', mk(3, 2, 101990), session],
