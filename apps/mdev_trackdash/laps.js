@@ -15,7 +15,8 @@
  * car moves ~4 m per fix at 150 km/h, and the time is good to a few hundredths of a second.
  *
  * A circuit lap needs at least the track's min_lap_s (else 20 s): no double count when the car wobbles on the
- * line. The direction of the first crossing is the direction of the lap; crossings the other way are ignored.
+ * line. There is no upper limit on a lap's time (slow / cool-down laps are timed); a lap is dropped only when the car
+ * stands still for 2 min (pits, parked) or after 60 min. The direction of the first crossing is the direction of the lap; crossings the other way are ignored.
  *
  * SESSION (owner, 2026-12-02): every timed lap of every run goes into the session until "Clear session" (Laps
  * page). A run = one visit to a track (timing starts at its first crossing). The session is kept in
@@ -54,7 +55,11 @@ const GATE_EXT_M = 6;            // the gate, this much longer at each end
 const MAX_SEG_M = 120;           // two positions further apart than this (a gap, a jump): no crossing between them
 const MAX_GAP_MS = 2500;         // ... or this far apart in time
 const MIN_LAP_S = 20;
-const ABANDON_MS = 5 * 60000;    // a lap running this long without a crossing (pits, parked): stopped
+// A lap is dropped only when the car stood still (pits, parked: STOP_MS within STOP_M of one spot) or after LAP_MAX_MS.
+// No limit on how slow a lap may be (1.0.4, owner: cool-down laps; the 5 min limit before dropped every Nordschleife lap).
+const STOP_MS = 2 * 60000;
+const STOP_M = 15;
+const LAP_MAX_MS = 60 * 60000;
 const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
 const TRACE_MAX = 9000;
 const PATH_STEP_M = 4;           // the prediction path: a point every this many metres (~1200 a 4.6 km lap)
@@ -166,6 +171,7 @@ class LapTimer {
     /** This visit starts afresh (no lap running). */
     reset() {
         this.prev = null;               // { ts, p: [x, y], src }
+        this.still = null;              // { p, ts }: where the car last moved (the stood-still check)
         this.dir = 0;                   // +1 / -1: the lap's direction across the start / finish (0 = none yet)
         this.lapStart = null;           // ts of the running lap's start (null: out-lap / not started)
         this.lapSrc = null;
@@ -211,7 +217,10 @@ class LapTimer {
             if (cf) event = this._finish(at(cf), src);                  // the finish gate, either way across
             else if (cs) { this._start(at(cs), src); this.dir = cs.side; this.done = null; event = { type: 'start' }; }
         }
-        if (this.lapStart !== null && ts - this.lapStart > ABANDON_MS) this._abort('no crossing for 5 min');
+        // standing still: where the car is now vs where it last moved (an anchor moved on every STOP_M)
+        if (!this.still || Math.hypot(p[0] - this.still.p[0], p[1] - this.still.p[1]) > STOP_M) this.still = { p, ts };
+        if (this.lapStart !== null && ts - this.still.ts > STOP_MS) this._abort('stood still for 2 min');
+        else if (this.lapStart !== null && ts - this.lapStart > LAP_MAX_MS) this._abort('no crossing for 60 min');
         if (this.lapStart !== null && ts >= this.lapStart) this._follow(ts, lat, lon, p);
         return event;
     }

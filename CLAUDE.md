@@ -601,6 +601,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   there, predicted = ref lap + delta; ref chosen at each lap's start. Dash strip: LAP | PREDICTED | VS TRACK BEST / VS
   <DRIVER> delta (green ahead, red behind); without a prediction the old LAP | BEST. Previews `node tools/preview_dash.js`
   (dash-predict-*), test_laps.js / test_overlay_csv.js.
+  **No upper lap limit** (owner: cool-down laps): the 0.1.39 rule "no crossing for 5 min = lap dropped" also dropped every
+  lap longer than 5 min (all of the Nordschleife). Now a lap is dropped only when the car stands still 2 min within 15 m
+  (pits, parked: `STOP_MS` / `STOP_M`) or after 60 min (`LAP_MAX_MS`); slow laps are timed and kept.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

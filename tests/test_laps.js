@@ -337,4 +337,22 @@ test('prediction (1.0.4): reference lap path, delta and predicted lap, track bes
     assert.ok(lt2.data.refs.test_ring.drivers['Driver 1'] && lt2.data.refs.test_ring.all.driver === 'Driver 2');
 });
 
+test('no upper limit on a slow lap (cool-down, Nordschleife); a lap is dropped only after standing still 2 min', () => {
+    const lt = new LapTimer(null, null, {});
+    lt.setTrack(TRACK);
+    // a fast lap then a very slow one: 5 m/s = 377 s a lap (> the old 5 min limit)
+    let a = -0.05, ts = 1e12;
+    const go = (v, until) => { const ev = []; for (;;) { ts += 100; a += (0.1 * v) / R; const p = ll(R * Math.cos(a), R * Math.sin(a)); const e = lt.feed(ts, p[0], p[1], 'usb'); if (e) ev.push(e); if (until(e)) return ev; } };
+    go(50, (e) => e && e.type === 'start');
+    go(50, (e) => e && e.type === 'lap');
+    const slow = go(5, (e) => e && e.type === 'lap');
+    assert.ok(Math.abs(slow[slow.length - 1].ms - 2 * Math.PI * R / 5 * 1000) < 300, 'slow lap ' + slow[slow.length - 1].ms);
+    // standing still on the track for > 2 min: the running lap is dropped; driving on, the next crossing starts afresh
+    const here = ll(R * Math.cos(a), R * Math.sin(a));
+    for (let i = 0; i < 1300; i++) { ts += 100; lt.feed(ts, here[0] + (i % 2) * 1e-6, here[1], 'usb'); }
+    assert.strictEqual(lt.lapStart, null);
+    const after = go(50, (e) => e !== null);
+    assert.strictEqual(after[0].type, 'start');
+});
+
 console.log(passed + ' passed');
