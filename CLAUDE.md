@@ -604,6 +604,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   **No upper lap limit** (owner: cool-down laps): the 0.1.39 rule "no crossing for 5 min = lap dropped" also dropped every
   lap longer than 5 min (all of the Nordschleife). Now a lap is dropped only when the car stands still 2 min within 15 m
   (pits, parked: `STOP_MS` / `STOP_M`) or after 60 min (`LAP_MAX_MS`); slow laps are timed and kept.
+  **Standing still 2 min also ends the run** (owner: no manual reset between outings): the next crossing starts a new run
+  (run 2, 3 ... in the same session; laps count from 1 again), as leaving the track and coming back. Session unchanged
+  (only Clear session).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

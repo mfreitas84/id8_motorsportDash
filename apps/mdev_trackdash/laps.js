@@ -16,7 +16,8 @@
  *
  * A circuit lap needs at least the track's min_lap_s (else 20 s): no double count when the car wobbles on the
  * line. There is no upper limit on a lap's time (slow / cool-down laps are timed); a lap is dropped only when the car
- * stands still for 2 min (pits, parked) or after 60 min. The direction of the first crossing is the direction of the lap; crossings the other way are ignored.
+ * stands still for 2 min (pits, parked) or after 60 min. Standing still 2 min also ENDS THE RUN: the next crossing starts
+ * a new run (run 2, 3, ... in the session), as leaving the track and coming back does. The direction of the first crossing is the direction of the lap; crossings the other way are ignored.
  *
  * SESSION (owner, 2026-12-02): every timed lap of every run goes into the session until "Clear session" (Laps
  * page). A run = one visit to a track (timing starts at its first crossing). The session is kept in
@@ -219,8 +220,18 @@ class LapTimer {
         }
         // standing still: where the car is now vs where it last moved (an anchor moved on every STOP_M)
         if (!this.still || Math.hypot(p[0] - this.still.p[0], p[1] - this.still.p[1]) > STOP_M) this.still = { p, ts };
-        if (this.lapStart !== null && ts - this.still.ts > STOP_MS) this._abort('stood still for 2 min');
-        else if (this.lapStart !== null && ts - this.lapStart > LAP_MAX_MS) this._abort('no crossing for 60 min');
+        // stood still 2 min (pits, paddock): the running lap is dropped and the next outing is a NEW RUN (1.0.4, owner:
+        // no manual reset between outings); the next crossing starts it, in whatever direction
+        if (ts - this.still.ts > STOP_MS && (this.lapStart !== null || this.run)) {
+            this._abort('stood still for 2 min');
+            if (this.run) this.log.info('laps: run ' + this.run + ' ended (stood still 2 min)');
+            const keep = this.still;
+            this.reset();
+            this.still = keep;
+            this.prev = { ts, p, src };
+            return null;
+        }
+        if (this.lapStart !== null && ts - this.lapStart > LAP_MAX_MS) this._abort('no crossing for 60 min');
         if (this.lapStart !== null && ts >= this.lapStart) this._follow(ts, lat, lon, p);
         return event;
     }
