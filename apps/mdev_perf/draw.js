@@ -349,14 +349,17 @@ function rangeDetail(cv, t, m, act) {
     const gx = lx + lw + 40, gw = P.x + P.w - 30 - gx;
     let gy = y0 + 10;
     if (cmp) {
-        const d = cx0.ms - x.ms, okC = validOf(cx0, m.limit);
+        // the legend: this run, then the compared one in yellow with its range's distance, slope and status (1.0.1, owner)
+        const d = cx0.ms - x.ms, okC = validOf(cx0, m.limit), lo = { literal: true };
         cv.roundRect(gx + 50, y0 + 4, 22, 6, 3, BLUE);
-        cv.text('This run  ' + secs(x.ms) + ' s', gx + 80, y0 + 12, 17, t.text, { literal: true });
-        const lx2 = gx + 80 + cv.textWidth('This run  ' + secs(x.ms) + ' s', 17, { literal: true }) + 36;
-        cv.roundRect(lx2, y0 + 4, 22, 6, 3, AMBER);
-        cv.text(runTitle(cmp) + '  ' + secs(cx0.ms) + ' s  (' + diffS(d) + ')' + (okC ? '' : '  INVALID'),
-            lx2 + 30, y0 + 12, 17, okC ? AMBER : RED, { literal: true });
-        gy += 26;
+        cv.text('This run  ' + secs(x.ms) + ' s', gx + 80, y0 + 12, 17, t.text, lo);
+        cv.roundRect(gx + 50, y0 + 30, 22, 6, 3, AMBER);
+        const head = runTitle(cmp) + '   ' + secs(cx0.ms) + ' s  (' + diffS(d) + ')   '
+            + (typeof cx0.m === 'number' ? Math.round(cx0.m) + ' m   ' : '') + 'slope ' + signed(cx0.slope, 1, ' %') + '   ';
+        cv.text(head, gx + 80, y0 + 38, 17, YELLOW, lo);
+        const st = typeof cx0.slope !== 'number' ? 'SLOPE NOT CHECKED' : okC ? 'VALID' : 'INVALID';
+        cv.text(st, gx + 80 + cv.textWidth(head, 17, lo), y0 + 38, 17, okC ? YELLOW : RED, { literal: true, font: 'bold' });
+        gy += 52;
     }
     const area = { x: gx + 50, y: gy, w: gw - 50, h: yEnd - gy - 40 };
     rangeGraph(cv, t, area, r, S, rg, cmp ? { run: cmp, S: C } : null);

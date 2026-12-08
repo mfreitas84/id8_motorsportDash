@@ -618,7 +618,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   title; "1 ft rollout" moved to the line's end). **Range Compare** (owner): on a range's detail, Compare (next to Back)
   lists the other History runs that timed that range (`draw.compareList`: fastest first, time, vs this, slope; scrolls);
   a tap puts that run on the graph in amber (its own range start at 0) and its BLOCK / ABSOLUTE times beside this run's
-  in amber, legend with its time and the difference; the button reads Reset (picking or compared), which goes back to
+  in amber, legend (yellow) with its time, the difference, its distance, slope and VALID / INVALID; the button reads Reset (picking or compared), which goes back to
   this run alone. Back / another range also resets. Preview perf-2e2 / perf-2e3; test in test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
