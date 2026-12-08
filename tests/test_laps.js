@@ -289,4 +289,52 @@ test('mdev-gps helper: reads the first USB serial port into nmea.txt, status JSO
     assert.ok(comp.some((c) => c.id === 'mdev-gps' && c.path === 'tools/mdev-gps'), 'mgu-repo.json lists the helper');
 });
 
+test('prediction (1.0.4): reference lap path, delta and predicted lap, track best or the selected driver', () => {
+    const dir = tmp();
+    let who = 'Driver 1', mode = 'track';
+    const lt = new LapTimer(dir, null, { driver: () => who, ref: () => mode });
+    lt.setTrack(TRACK);
+    // drives at v m/s per lap (vs: one speed a lap), 10 Hz; returns the views seen, by lap number running
+    let a = -0.05, ts = 1e12;
+    const run = (vs) => {
+        const seen = [];
+        let lapIdx = 0;
+        while (lapIdx < vs.length) {
+            const v = vs[lapIdx];
+            ts += 100; a += (0.1 * v) / R;
+            const p = ll(R * Math.cos(a), R * Math.sin(a));
+            const e = lt.feed(ts, p[0], p[1], 'usb');
+            if (e && e.type === 'lap') lapIdx++;
+            const w = lt.view(ts);
+            seen.push(Object.assign({ lapIdx }, w));
+        }
+        return seen;
+    };
+    run([50, 50]);                         // out lap to the line, then a 50 m/s lap (the reference)
+    assert.ok(lt.data.refs.test_ring.all && lt.data.refs.test_ring.drivers['Driver 1']);
+    const ref = lt.data.refs.test_ring.all;
+    assert.ok(Math.abs(ref.ms - LAP_S * 1000) < 30 && ref.pts.length > 300);
+    // a slower lap (45 m/s): behind and growing; at half the lap ~ half the loss; predicted ~ the lap it becomes
+    const seen = run([45]);
+    const lapMs = lt.last.ms, loss = lapMs - ref.ms;
+    const half = seen.find((w) => w.pred && w.curMs > lapMs / 2);
+    assert.ok(Math.abs(half.pred.deltaMs - loss / 2) < 120, 'half-way delta ' + half.pred.deltaMs + ' vs ' + loss / 2);
+    const end = seen.filter((w) => w.pred && w.lapIdx === 0).pop();
+    assert.ok(Math.abs(end.pred.predMs - lapMs) < 150, 'predicted ' + end.pred.predMs + ' vs ' + lapMs);
+    assert.ok(end.pred.deltaMs > 0 && end.pred.refMs === ref.ms && end.pred.refDriver === 'Driver 1');
+    assert.strictEqual(lt.data.refs.test_ring.all.ms, ref.ms);                 // the slower lap did not replace it
+    // another driver, prediction against the selected driver's best: none yet = no prediction
+    mode = 'driver'; who = 'Driver 3';
+    assert.strictEqual(lt._ref(), null);                                      // no lap of theirs yet: no prediction
+    who = 'Driver 2';                                                         // (read at the next lap's start)
+    const d2 = run([40, 52]);
+    assert.ok(d2.some((w) => w.lapIdx === 1 && w.pred && w.pred.refDriver === 'Driver 2'));
+    assert.ok(lt.data.refs.test_ring.drivers['Driver 2'].ms < ref.ms);         // 52 m/s: Driver 2's best and ...
+    assert.strictEqual(lt.data.refs.test_ring.all.driver, 'Driver 2');        // ... the track's
+    // kept for good: a new timer reads them back, Clear session keeps them
+    lt.clearSession();
+    const lt2 = new LapTimer(dir, null, { driver: () => 'Driver 1' });
+    assert.ok(lt2.data.refs.test_ring.drivers['Driver 1'] && lt2.data.refs.test_ring.all.driver === 'Driver 2');
+});
+
 console.log(passed + ' passed');

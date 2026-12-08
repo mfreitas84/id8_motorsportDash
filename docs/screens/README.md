@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.3 (`apps/mdev_trackdash`)
+## Track Dash 1.0.4 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -14,6 +14,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Dash while REC LOG records (STOP LOG, REC timer in the header)**  
 ![Dash while REC LOG records (STOP LOG, REC timer in the header)](mdev_trackdash/02-dash-recording.png)
+
+**Dash lap prediction: ahead of the track best (green)**  
+![Dash lap prediction: ahead of the track best (green)](mdev_trackdash/03-dash-predict-ahead.png)
+
+**Dash lap prediction: behind the selected driver's best (red)**  
+![Dash lap prediction: behind the selected driver's best (red)](mdev_trackdash/04-dash-predict-behind.png)
 
 **Dash page (software path: page buttons left out)**  
 ![Dash page (software path: page buttons left out)](mdev_trackdash/10-page-dash.png)
@@ -36,8 +42,8 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page before the first lap**  
 ![Laps page before the first lap](mdev_trackdash/2-laps-empty.png)
 
-**Laps page: a session of laps, best green**  
-![Laps page: a session of laps, best green](mdev_trackdash/2-laps-page.png)
+**Laps page: a session of laps, best green, Export video / Clear session**  
+![Laps page: a session of laps, best green, Export video / Clear session](mdev_trackdash/2-laps-page.png)
 
 **Laps page: track layout coloured by total G**  
 ![Laps page: track layout coloured by total G](mdev_trackdash/2-layout-g.png)

@@ -580,6 +580,22 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   colour change. Not on the Dash map (glance while driving; it has the 2 s hold).
 - 1.0.3 (2026-12-08): the solid backing behind the layout's Best laps button cut the panel's white header line (owner);
   now it starts below it (y + 5).
+- 1.0.4 (2026-12-08, preview sent, waiting for the owner's ok): **video overlay CSV** (`video.js`, owner: export for video
+  tools from the Laps page). A row per position while a timed track is detected (USB GPS fixes at their UTC time, else the
+  10 Hz position on the head unit's clock; not in the demo) to `data/video/video_<lap session id>.csv` (Clear session = new
+  file): utc ms + ISO, lat / lon, speed, run, lap (0 = out / in lap), "lap start" 1 on each lap's first row, lap time,
+  G lat / long / total, throttle, brake % + on, steering, rpm, gear, temps, IAT, boost, gps src, driver, track; headers with
+  the unit in brackets. Batched 1/s, ~4 MB / h of track time. Laps page bottom: **Export video** (grey until a file exists)
+  beside Clear session -> `<VIN>_logs/Track Dash/video/`. Not in Save to USB / App Manager. The exact header names Telemetry
+  Overlay's Custom CSV / RaceRender expect are NOT checked (map the columns in the tool if needed).
+  **Lap prediction** (owner): Settings "Lap prediction on the Dash" (default on) and "Predict against" = Track best (any
+  driver) / Best of the selected driver (Settings > Driver; none yet = no prediction). Every lap keeps its path in time
+  (a point / 4 m); the fastest with a path = `laps.json refs[track].all`, each driver's = `refs[track].drivers[name]`, kept for
+  good (Clear session too), same usb-over-car rule as the bests; laps before 1.0.4 have no path. Running lap: each position
+  matched to the reference's nearest segment (near the last match, else anywhere; > 40 m off = none) -> delta = now - ref time
+  there, predicted = ref lap + delta; ref chosen at each lap's start. Dash strip: LAP | PREDICTED | VS TRACK BEST / VS
+  <DRIVER> delta (green ahead, red behind); without a prediction the old LAP | BEST. Previews `node tools/preview_dash.js`
+  (dash-predict-*), test_laps.js / test_video.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

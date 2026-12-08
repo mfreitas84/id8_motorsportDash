@@ -44,7 +44,7 @@ const shot = (name, b) => {
         tyres: {}, act: {}, pos: here, heading: 90, fixAge: 100, gpsState: 'ok', gpsNoFix: false, track,
         trail: { points: () => [], lengthM: () => 0 }, mapTitle: track.name, gpsHz: 10, gpsSats: 12, brakePct: 0, brakeNote: null,
         raw: null, max: { coolant: d.coolant, oil: d.oil, speed: d.speed, g: 0.9 }, gear: String(d.gear),
-        lap: { kind: 'lap', running: true, curMs: 18100, bestMs: 61240, bestEver: false },
+        lap: Object.assign({ kind: 'lap', running: true, curMs: 18100, bestMs: 61240, bestEver: false }, b.lap || {}),
         logBtns: { rec: !!b.rec, toggleRec: noop },
     };
     draw.dash(r, t, m);
@@ -54,4 +54,7 @@ const shot = (name, b) => {
 };
 shot('dash.png', {});
 shot('dash-rec.png', { rec: true });
+// lap prediction (1.0.4): ahead of the track best, behind a driver's best
+shot('dash-predict-ahead.png', { lap: { predictOn: true, refMode: 'track', pred: { deltaMs: -420, predMs: 60820, refMs: 61240, refDriver: 'Driver 2' } } });
+shot('dash-predict-behind.png', { lap: { predictOn: true, refMode: 'driver', pred: { deltaMs: 1350, predMs: 62590, refMs: 61240, refDriver: 'Driver 1' } } });
 console.log('dash previews in ' + outDir);

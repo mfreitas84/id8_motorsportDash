@@ -35,7 +35,14 @@
  *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
  *   lt.feed(ts, lat, lon, 'usb');      // every fix
  *   lt.sample(lat, lon, kmh, g, gLat, gLong);       // every sample: the lap's path (the session best's is kept: traceOf(id))
- *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, ... } or null
+ *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, pred, ... } or null
+ *
+ * PREDICTION (1.0.4, owner): every timed lap keeps its path in time (a point every 4 m: lat, lon, ms since the line).
+ * The fastest lap with a path becomes the track's reference (laps.json refs[trackId].all), and each driver's fastest
+ * theirs (refs[trackId].drivers[name]); kept for good, like the bests. While a lap runs, each position is matched to
+ * the reference's path (the nearest point of it, near the last match): delta = time now - the reference's time there,
+ * predicted lap = reference lap + delta. opts.ref: () => 'track' | 'driver' (Settings "Predict against"), read at each
+ * lap's start.
  *   lt.sessionView()                    // Laps page
  *   lt.clearSession()
  */
@@ -49,7 +56,9 @@ const MAX_GAP_MS = 2500;         // ... or this far apart in time
 const MIN_LAP_S = 20;
 const ABANDON_MS = 5 * 60000;    // a lap running this long without a crossing (pits, parked): stopped
 const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
-const TRACE_MAX = 9000;         // points of one lap path (15 min at 10 Hz): sample() stops there
+const TRACE_MAX = 9000;
+const PATH_STEP_M = 4;           // the prediction path: a point every this many metres (~1200 a 4.6 km lap)
+const PRED_OFF_M = 40;           // further than this from the reference lap's path: no prediction (pits, another road)         // points of one lap path (15 min at 10 Hz): sample() stops there
 
 /** Where segment p0->p1 crosses gate a->b (local [x, y]): { f (0..1 along p0->p1), side (+1 / -1) } or null. */
 function crossing(p0, p1, a, b, ext) {
@@ -90,7 +99,8 @@ class LapTimer {
         this.csvDir = dir ? path.join(dir, 'laps') : null;
         this.log = log || { info() {}, warn() {} };
         this.driver = (opts && opts.driver) || (() => '');
-        this.data = { best: {}, session: null };
+        this.refMode = (opts && opts.ref) || (() => 'track');      // prediction against: 'track' (any driver) | 'driver'
+        this.data = { best: {}, session: null, refs: {} };
         this.load();
         if (!this.data.session) this._newSession();
         this.track = null;
@@ -102,6 +112,7 @@ class LapTimer {
         try {
             const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
             this.data.best = d && d.best && typeof d.best === 'object' ? d.best : {};
+            this.data.refs = d && d.refs && typeof d.refs === 'object' ? d.refs : {};
             const s = d && d.session;
             this.data.session = s && Array.isArray(s.laps) && s.id ? s : null;
         } catch (e) {
@@ -201,6 +212,7 @@ class LapTimer {
             else if (cs) { this._start(at(cs), src); this.dir = cs.side; this.done = null; event = { type: 'start' }; }
         }
         if (this.lapStart !== null && ts - this.lapStart > ABANDON_MS) this._abort('no crossing for 5 min');
+        if (this.lapStart !== null && ts >= this.lapStart) this._follow(ts, lat, lon, p);
         return event;
     }
 
@@ -209,6 +221,52 @@ class LapTimer {
         this.lapStart = tc; this.lapSrc = src;
         this.q = { hzSum: 0, n: 0, sats: null, vmax: null };
         this.trace = [];
+        // prediction (1.0.4): this lap's path in time for a later reference, and the reference it is compared with
+        this.path = []; this.pathXY = null; this.pred = null; this.k = 0;
+        const ref = this._ref();
+        this.refNow = ref ? { ms: ref.ms, driver: ref.driver, xy: ref.pts.map((q) => this.pl.xy([q[0] / 1e6, q[1] / 1e6])), t: ref.pts.map((q) => q[2]) } : null;
+    }
+
+    /**
+     * The reference lap for predictions (1.0.4, owner): Settings "Predict against" = the track's best lap with a path
+     * (any driver), or the best of the driver selected now (none yet: no prediction). { ms, driver, src, date, pts } or null.
+     */
+    _ref() {
+        const r = this.track && this.data.refs[this.track.id];
+        if (!r) return null;
+        if (this.refMode() === 'driver') { const d = this.driver(); return d && r.drivers ? r.drivers[d] || null : null; }
+        return r.all || null;
+    }
+
+    /** The running lap: a point of its path every PATH_STEP_M, and the prediction against the reference lap. */
+    _follow(ts, lat, lon, p) {
+        const t = ts - this.lapStart;
+        const lastXY = this.pathXY;
+        if (!lastXY || Math.hypot(p[0] - lastXY[0], p[1] - lastXY[1]) >= PATH_STEP_M) {
+            if (this.path.length < TRACE_MAX) this.path.push([Math.round(lat * 1e6), Math.round(lon * 1e6), Math.round(t)]);
+            this.pathXY = p;
+        }
+        const R = this.refNow;
+        if (!R || R.xy.length < 2) { this.pred = null; return; }
+        // where the reference lap was here: the nearest of its segments, looked for just behind / ahead of the last
+        // match (a self-crossing track cannot jump), or anywhere when lost (a gap)
+        const near = (i0, i1) => {
+            let best = null;
+            for (let i = Math.max(0, i0); i < Math.min(R.xy.length - 1, i1); i++) {
+                const a = R.xy[i], b = R.xy[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+                const f = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+                const dd = Math.hypot(p[0] - a[0] - f * dx, p[1] - a[1] - f * dy);
+                if (!best || dd < best.dd) best = { i, f, dd };
+            }
+            return best;
+        };
+        let m = near(this.k - 3, this.k + 60);
+        if (!m || m.dd > PRED_OFF_M) m = near(0, R.xy.length);
+        if (!m || m.dd > PRED_OFF_M) { this.pred = null; return; }
+        this.k = m.i;
+        const tRef = R.t[m.i] + m.f * (R.t[m.i + 1] - R.t[m.i]);
+        const delta = t - tRef;
+        this.pred = { deltaMs: Math.round(delta), predMs: Math.round(R.ms + delta), refMs: R.ms, refDriver: R.driver || '' };
     }
 
     /**
@@ -238,6 +296,7 @@ class LapTimer {
     _abort(why) {
         if (this.lapStart !== null) this.log.info('laps: lap not timed (' + why + ')');
         this.lapStart = null;
+        this.pred = null;
     }
 
     /** A crossing of a circuit's start / finish at tc. */
@@ -258,6 +317,7 @@ class LapTimer {
         const lap = this._record(tc - this.lapStart, src);
         this.done = lap;
         this.lapStart = null;
+        this.pred = null;
         return Object.assign({ type: 'finish' }, lap);
     }
 
@@ -282,6 +342,16 @@ class LapTimer {
         const prevCar = prevBest && prevBest.src !== 'usb';
         lap.trackBest = !prevBest || (approx ? prevCar && lap.ms < prevBest.ms : prevCar || lap.ms < prevBest.ms);
         if (lap.trackBest) this.data.best[id] = { ms: lap.ms, date: lap.date, driver: lap.driver, src };
+        // prediction references (1.0.4): the track's best lap with a path, and each driver's; kept for good. Same rule
+        // as the best: a car-timed lap replaces only a car-timed reference, a USB GPS lap any slower or car-timed one
+        if (this.path && this.path.length >= 10 && this.path[this.path.length - 1][2] > lap.ms * 0.8) {
+            const beats = (r) => !r || (approx ? r.src !== 'usb' && lap.ms < r.ms : r.src !== 'usb' || lap.ms < r.ms);
+            const ref = { ms: lap.ms, date: lap.date, driver: lap.driver, src, pts: this.path.slice() };
+            const R = this.data.refs[id] = this.data.refs[id] || { all: null, drivers: {} };
+            R.drivers = R.drivers || {};
+            if (beats(R.all)) R.all = ref;
+            if (lap.driver && beats(R.drivers[lap.driver])) R.drivers[lap.driver] = ref;
+        }
         this.last = lap;
         this.save();
         this._writeCsv();
@@ -307,6 +377,7 @@ class LapTimer {
             kind: this.kind, running, curMs: running && typeof ts === 'number' ? Math.max(0, ts - this.lapStart) : null,
             lastMs: this.last ? this.last.ms : null, lastApprox: this.last ? this.last.approx : false,
             approx: running && this.lapSrc !== 'usb', done: this.done,
+            pred: running ? this.pred : null, hasRef: running ? !!this.refNow : !!this._ref(),
             // the Dash compares with the best (owner, 0.1.39): this session's on this track, else the track's best ever
             ...this._bestFor(),
         };

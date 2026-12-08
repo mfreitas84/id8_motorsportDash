@@ -53,6 +53,7 @@ const { Maker } = require('./maker');               // Tracks page: New circuit 
 const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's other GPS sources (listen + log only)
 const { ExtGps, GpsCsv } = require('./ext_gps');     // a USB GPS (10 Hz) through the mdev-gps helper
 const { LapTimer } = require('./laps');              // lap / stage timing and the lap session
+const { VideoCsv } = require('./video');             // the overlay CSV for video tools (1.0.4)
 const path = require('path');
 const fs = require('fs');
 const { SessionLogger, Recorder } = require('./logger');
@@ -102,9 +103,11 @@ mgu.run({
         const gps10 = new GpsCsv(log);
         const extOn = () => S.get('gpsSource') !== 'car';
         const driverNow = () => names.nameOf(S, S.get('driverName')) || '';
-        const laps = new LapTimer(ctx.dataDir, log, { driver: driverNow });
-        const demoLaps = new LapTimer(null, log, { driver: driverNow });
+        const lapRef = () => S.get('lapRef') || 'track';         // Settings "Predict against" (1.0.4)
+        const laps = new LapTimer(ctx.dataDir, log, { driver: driverNow, ref: lapRef });
+        const demoLaps = new LapTimer(null, log, { driver: driverNow, ref: lapRef });
         const lapsDir = ctx.dataDir ? path.join(ctx.dataDir, 'laps') : null;
+        const video = new VideoCsv(ctx.dataDir, log);          // overlay CSV for on-board video (1.0.4), exported from the Laps page
         let lapPop = null;                                         // { lap, t }: the popup of the lap just finished
         let extUsed = false;                                       // the position comes from the USB GPS right now
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
@@ -138,6 +141,7 @@ mgu.run({
                 if (logger.on) { logger.stop(); stats.hold(Date.now()); }
                 gnss.stop();
                 gps10.stop();
+                video.stop();
                 inputs.run(false); engine.run(false);
                 toast('Stopped by App Manager');
             },
@@ -147,6 +151,7 @@ mgu.run({
         let lastDetect = 0;                                        // detect() every 2 s (0 = at the next sample)
         let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
         let lapScroll = 0, lapMax = 0;                             // Laps page list
+        let videoSeen = { t: 0, n: 0 };                         // Laps page: video CSVs there are (read every 2 s)
         let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -239,6 +244,16 @@ mgu.run({
             colourMenu: () => { colourOpen = !colourOpen; },
             zoomIn: () => zoom.zoomIn(), zoomOut: () => zoom.zoomOut(), zoomFit: () => zoom.fit(),      // Laps: track layout zoom
             colour: (c) => { S.set('lapColour', c); colourOpen = false; },                     // White / Speed / G (kept)
+            // Laps page "Export video" (1.0.4): the overlay CSVs to <VIN>_logs/Track Dash/video/ (the one being written: flushed first)
+            exportVideo: () => {
+                const u = usb.status();
+                if (!u.present) return toast('Export video: ' + (u.why || 'no USB stick'));
+                video.flush();
+                toast('Export video: copying to ' + (u.label || 'the stick') + '...');
+                return usb.save(video.dir, [], ['Track Dash', 'video'])
+                    .then((r) => toast(r.copied ? 'Video CSV: ' + r.copied + ' file' + (r.copied > 1 ? 's' : '') + ' saved to USB' : 'Video CSV: all ' + r.total + ' already on the stick'),
+                        (e) => toast('Export video: ' + (/no log yet/.test(e.message) ? 'no video data yet (it is recorded on a timed track)' : e.message)));
+            },
             clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapPop = null; toast('Lap session cleared (track bests kept)'); },
             closeLapPop: () => { lapPop = null; },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
@@ -357,8 +372,18 @@ mgu.run({
             const lapsAllowed = dm || useExt || S.get('lapTiming') !== 'usb';
             timer.setTrack(lapsAllowed ? track : null);
             const lapEvents = [];
-            if (useExt) extFixes.forEach((f) => { if (f.utc !== null) lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); });
-            else if (ll && !carNoFix) lapEvents.push(timer.feed(now, ll[0], ll[1], 'car'));   // no fix: timing waits for it
+            // video overlay CSV (video.js, 1.0.4): a row per position while a timed track is detected, after its feed
+            // (so a crossing's first row already has the new lap); not in the demo
+            const vb = timer.track && !dm ? brake(d, dm) : null;
+            const videoRow = (ts, lat, lon, kmh, src) => {
+                if (!vb) return;
+                const on = timer.lapStart !== null;
+                video.row(timer.data.session.id, { t: ts, lat, lon, kmh, run: timer.run, lap: on ? timer.lapN + 1 : 0, lapMs: on ? ts - timer.lapStart : null,
+                    gLat: d.gLat, gLong: d.gLong, throttle: d.throttle, brakePct: vb.pct, braking: d.braking, steer: d.steer, rpm: d.rpm,
+                    gear: gearText(d.gear, d.stage), coolant: d.coolant, oil: d.oil, iat: d.iat, boost: d.boost, gps: src, driver: driverNow(), track: timer.track.name || timer.track.id });
+            };
+            if (useExt) extFixes.forEach((f) => { if (f.utc !== null) { lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); videoRow(f.utc, f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, 'usb'); } });
+            else if (ll && !carNoFix) { lapEvents.push(timer.feed(now, ll[0], ll[1], 'car')); videoRow(now, ll[0], ll[1], d.speed, 'car'); }   // no fix: timing waits for it
             timer.note(gpsHz, gpsSats, d.speed);
             // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
@@ -436,12 +461,14 @@ mgu.run({
             };
             const timer = dm ? demoLaps : laps;
             m.lap = timer.view(lapClock(timer, now));                  // Dash: the running lap and the previous one
+            if (m.lap) Object.assign(m.lap, { predictOn: S.get('lapPredict') !== false, refMode: lapRef() });   // prediction (1.0.4)
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
             m.hold = page === P_DASH ? hold.view(now) : null;
             m.logBtns = { rec: st.on, toggleRec: act.toggleRec };
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
-                const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car' };
+                if (now - videoSeen.t > 2000) videoSeen = { t: now, n: video.files().length };
+                const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car', videoFiles: dm ? 0 : videoSeen.n };
                 if (lapLayout) {
                     // the track shown: the one here, else the session's first; its best lap's path for the colours
                     const id = track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;

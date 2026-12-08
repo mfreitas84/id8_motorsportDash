@@ -85,6 +85,8 @@ if (APPS.includes('mdev_trackdash')) {
     run('node', ['tools/preview_dash.js', pd], true);
     add(A, path.join(pd, 'dash.png'), '01-dash.png', 'Dash (demo car on the demo circuit, lap timing)');
     add(A, path.join(pd, 'dash-rec.png'), '02-dash-recording.png', 'Dash while REC LOG records (STOP LOG, REC timer in the header)');
+    add(A, path.join(pd, 'dash-predict-ahead.png'), '03-dash-predict-ahead.png', 'Dash lap prediction: ahead of the track best (green)');
+    add(A, path.join(pd, 'dash-predict-behind.png'), '04-dash-predict-behind.png', "Dash lap prediction: behind the selected driver's best (red)");
     // every header page from the kit preview (software path)
     kitPages(A, { splashS: 0, alColdOn: false }, ['Dash', 'Laps', 'Tracks', 'Stats']).forEach((p, i) => add(A, p.file, '1' + i + '-page-' + slug(p.label) + '.png', p.label + ' page (software path: page buttons left out)'));
     const right = path.join(TMP, A + '-tyres');
@@ -96,7 +98,7 @@ if (APPS.includes('mdev_trackdash')) {
     // laps page + lap popups (GPU path)
     const pl = path.join(TMP, 'td-laps');
     run('node', ['tools/preview_laps.js', pl], true);
-    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green', 'laps-empty': 'Laps page before the first lap',
+    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green, Export video / Clear session', 'laps-empty': 'Laps page before the first lap',
         'popup-best': 'Lap popup: session best', 'popup-slower': 'Lap popup: slower lap', 'popup-track-best': 'Lap popup: new track best',
         'popup-approx': 'Lap popup: car GPS lap (approx)',
         'layout-white': 'Laps page: track layout, white', 'layout-speed': 'Laps page: track layout coloured by speed',

@@ -115,6 +115,20 @@ const LAP_STRIP_H = 74;
 function lapStrip(cv, t, r, lap) {
     cv.roundRect(r.x, r.y, r.w, r.h, 10, G.withAlpha('#ffffff', 0.06));
     const stage = lap.kind === 'stage', half = r.w * 0.55;
+    // prediction (1.0.4, owner): LAP | PREDICTED | the difference to the reference lap (green ahead, red behind)
+    if (lap.predictOn && lap.running && lap.pred) {
+        const p = lap.pred, c2 = r.x + r.w * 0.36, c3 = r.x + r.w * 0.70;
+        let refLabel = lap.refMode === 'driver' ? 'VS ' + String(p.refDriver || 'DRIVER').toUpperCase() : 'VS TRACK BEST';
+        while (refLabel.length > 4 && cv.textWidth(refLabel, 16) * 1.12 > r.x + r.w - 12 - c3) refLabel = refLabel.slice(0, -2) + '.';
+        cv.text(stage ? 'RUN' : 'LAP', r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(lapText(lap.curMs, 1), r.x + 16, r.y + r.h - 10, 40, t.text, { font: 'num' });
+        cv.text('PREDICTED', c2, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(lapText(p.predMs), c2, r.y + r.h - 10, 40, t.text, { font: 'num' });
+        cv.text(refLabel, c3, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5, literal: true });
+        const dc = Math.abs(p.deltaMs) < 5 ? t.text : p.deltaMs < 0 ? GREEN : RED;
+        cv.text(deltaText(p.deltaMs), c3, r.y + r.h - 10, 44, dc, { font: 'num' });
+        return;
+    }
     // best: this session's on this track; before the session's first lap, the track's best ever
     const curLabel = stage ? 'RUN' : 'LAP', prevLabel = lap.bestEver ? 'BEST EVER' : 'BEST';
     cv.text(curLabel, r.x + 16, r.y + 22, 16, t.dim, { font: 'bold', spacing: 1.5 });
@@ -596,7 +610,10 @@ function laps(cv, t, v, act) {
     // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
     cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
         R.x + 24, by - 14, 17, t.dim, { literal: true });
-    G.button(cv, t, R.x + 24, by, R.w - 48, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
+    // Export video (1.0.4): the overlay CSVs for video tools to the USB stick (video.js); grey until one is recorded
+    const bw = (R.w - 48 - 12) / 2;
+    G.button(cv, t, R.x + 24, by, bw, 54, 'Export video', act.exportVideo || (() => {}), { busy: !v.videoFiles, key: 'laps_video' });
+    G.button(cv, t, R.x + 24 + bw + 12, by, bw, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
 }
 
 /* ---------------- Laps page: the track layout (1.0.1, owner) ---------------- */
