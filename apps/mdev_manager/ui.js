@@ -22,7 +22,7 @@ const G = require('./kit/gauges');
 
 const GREEN = '#2fd27a', AMBER = '#ffb31a', GREY = '#8a8f98';
 const STATE = { running: ['RUNNING', GREEN], stopped: ['STOPPED', AMBER], gone: ['NO ANSWER', GREY] };
-const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions'], ['laps', 'Laps'], ['runs', 'Runs']];
+const KINDS = [['app', 'App log'], ['debug', 'Debug'], ['session', 'Sessions'], ['laps', 'Laps'], ['runs', 'Runs'], ['overlay', 'Overlay']];
 
 const kb = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const ago = (ms) => { const s = Math.round(ms / 1000); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h'; };

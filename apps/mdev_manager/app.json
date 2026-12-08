@@ -2,7 +2,7 @@
   "id": "mdev_manager",
   "title": "App Manager",
   "description": "This repo's apps on one screen: running or stopped, memory, CPU; Stop / Resume; read, copy to USB and delete their logs; the USB stick's car folders",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "vendor": "mdev",
   "loggingId": "MD04",
   "iconGlyph": "wrench",

@@ -172,7 +172,7 @@ if (APPS.includes('mdev_manager')) {
     if (APPS.includes('mdev_trackdash')) {
         seed('mdev_trackdash', 'mdev_trackdash.log', 28, 0.1); seed('mdev_trackdash', 'debug/20261206-101500.log', 122, 20);
         seed('mdev_trackdash', 'logs/20261206-102000.csv', 670, 20); seed('mdev_trackdash', 'logs/can_log_20261206-102000.csv', 630, 20);
-        seed('mdev_trackdash', 'logs/gps10_20261206-102000.csv', 210, 20); seed('mdev_trackdash', 'laps/laps_s1.csv', 2, 20);
+        seed('mdev_trackdash', 'logs/gps10_20261206-102000.csv', 210, 20); seed('mdev_trackdash', 'laps/laps_s1.csv', 2, 20); seed('mdev_trackdash', 'overlay/overlay_s1.csv', 380, 20);
     }
     if (APPS.includes('mdev_perf')) { seed('mdev_perf', 'mdev_perf.log', 9, 0.2); seed('mdev_perf', 'runs/runs.csv', 3, 3); seed('mdev_perf', 'runs/run_1.csv', 41, 3); }
     if (APPS.includes('mdev_flap')) seed('mdev_flap', 'mdev_flap.log', 6, 0.3);

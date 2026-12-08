@@ -607,6 +607,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   **Standing still 2 min also ends the run** (owner: no manual reset between outings): the next crossing starts a new run
   (run 2, 3 ... in the same session; laps count from 1 again), as leaving the track and coming back. Session unchanged
   (only Clear session).
+- 1.0.5 (2026-12-08; Manager 0.1.7, waiting for the owner's ok): **App Manager covers the overlay CSVs** (owner): Track Dash's
+  agent lists `data/overlay/*.csv` as kind `overlay` / "Overlay" (copy -> `<VIN>_logs/Track Dash/overlay/`, the same
+  folder as Export overlay; not busy: appended once a second); the manager's Kinds grid gets an Overlay chip (6 chips, 3
+  rows), on by default. An overlay file deleted while being written is started again (header first) at the next write.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

@@ -136,7 +136,9 @@ mgu.run({
         const agent = new Agent(ctx, {
             usb,
             logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current(), gps10.current()) },
-                { cat: 'laps', label: 'Laps', dir: lapsDir, match: /\.csv$/, busy: () => [] }],
+                { cat: 'laps', label: 'Laps', dir: lapsDir, match: /\.csv$/, busy: () => [] },
+                // overlay CSVs (1.0.4): appended once a second, so a copy is whole up to the last second (as Export overlay)
+                { cat: 'overlay', label: 'Overlay', dir: overlay.dir, match: /\.csv$/, busy: () => [] }],
             onStop: () => {
                 if (logger.on) { logger.stop(); stats.hold(Date.now()); }
                 gnss.stop();

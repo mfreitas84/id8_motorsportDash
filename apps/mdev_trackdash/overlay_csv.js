@@ -93,6 +93,8 @@ class OverlayCsv {
     flush() {
         this.flushedAt = Date.now();
         if (this.fd === null || !this.buf.length) return;
+        // deleted meanwhile (App Manager Delete): start the file again, with its header, rather than write into nothing
+        if (!fs.existsSync(path.join(this.dir, this.name))) { const keep = this.buf, id = this.name.slice(8, -4); this.buf = []; this._open(id); this.buf = keep; if (this.fd === null) return; }
         const text = this.buf.join('\n') + '\n';
         this.buf = [];
         try { fs.writeSync(this.fd, text); } catch (e) { this.log.warn('overlay csv: ' + e.message); }

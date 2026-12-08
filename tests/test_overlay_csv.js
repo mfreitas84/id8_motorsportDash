@@ -70,4 +70,21 @@ test('main.js: rows only on a timed track and not in the demo; Laps page has Exp
     assert.ok(/'Export overlay', act\.exportOverlay/.test(draw));
 });
 
+test('deleted while open (App Manager Delete): the next write starts the file again with its header', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-'));
+    const v = new OverlayCsv(dir, null), f = path.join(dir, 'overlay', 'overlay_s9.csv');
+    v.row('s9', { t: 1, lat: 1, lon: 2, run: 1, lap: 0 }); v.flush();
+    fs.unlinkSync(f);
+    v.row('s9', { t: 2, lat: 1, lon: 2, run: 1, lap: 0 }); v.flush(); v.stop();
+    const rows = parse(f);
+    assert.strictEqual(rows.length, 2); assert.strictEqual(rows[0][0], 'utc (ms)'); assert.strictEqual(rows[1][0], '2');
+});
+
+test('App Manager: Track Dash lists its overlay CSVs as kind Overlay, the manager shows the kind', () => {
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/cat: 'overlay', label: 'Overlay', dir: overlay\.dir/.test(main));
+    const ui = fs.readFileSync(path.join(ROOT, 'apps', 'mdev_manager', 'ui.js'), 'utf8');
+    assert.ok(/\['overlay', 'Overlay'\]/.test(ui));
+});
+
 console.log(passed + ' passed');

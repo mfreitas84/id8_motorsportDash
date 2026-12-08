@@ -45,7 +45,7 @@ mgu.run({
 
         let page = 0, toastMsg = '', toastT = 0;
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
-        const sel = { apps: new Set(), kinds: new Set(['app', 'debug', 'session', 'laps', 'runs']), row: null, files: new Set(), seeded: false };
+        const sel = { apps: new Set(), kinds: new Set(['app', 'debug', 'session', 'laps', 'runs', 'overlay']), row: null, files: new Set(), seeded: false };
         const hist = {};                  // id -> CPU values
         let lastT = {};                   // id -> status time last added to hist
         let pending = null;               // { seq, op, ids, at }

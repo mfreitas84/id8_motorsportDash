@@ -8,10 +8,10 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | Version | What it is | State |
 |---|---|---|---|
-| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.4** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.5** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
 | [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
 | [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
-| [App Manager](apps/mdev_manager) (`mdev_manager`) | **0.1.6** | Status, Stop / Resume, logs and USB stick of the apps above | In use on the car |
+| [App Manager](apps/mdev_manager) (`mdev_manager`) | **0.1.7** | Status, Stop / Resume, logs and USB stick of the apps above | In use on the car |
 
 Store tools (root helpers, installed from the same source): **mdev USB helper** 0.1.2 ([`tools/mdev-usb`](tools/mdev-usb),
 makes the stick writable only while an app copies) and **mdev USB GPS helper** 0.1.1 ([`tools/mdev-gps`](tools/mdev-gps),
@@ -20,7 +20,7 @@ Uno R4 sketch + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
-### Track Dash 1.0.4
+### Track Dash 1.0.5
 - **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
   gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
 - **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
@@ -48,9 +48,9 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 - OPEN / CLOSE / OEM through the engine unit's own diagnostic flap job (MHD or BMW job, found at start), re-sent every few
   seconds so the engine unit doesn't take it back. The only write any app sends, limited to these exact commands.
 
-### App Manager 0.1.6
+### App Manager 0.1.7
 - Each app's state, memory and CPU; Stop / Resume (the app goes idle, never killed); read, copy to USB or delete their
-  logs (Track Dash sessions / laps, Performance runs); the USB stick's car folders, delete by car or app.
+  logs (Track Dash sessions / laps / overlay CSVs, Performance runs); the USB stick's car folders, delete by car or app.
 
 ### Common to every app
 - USB copies go to `<stick>/<VIN>_logs/<app>/...` (one stick, several cars). Driver names with an on-screen keyboard.
