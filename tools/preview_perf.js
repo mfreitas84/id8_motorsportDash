@@ -68,7 +68,9 @@ const slower = (() => {
     const m = new PerfMeter(); let v = 0, run = null, braking = false;
     for (let i = 0; i < 3000 && !run; i++) {
         const tt = i * 0.1; if (v * 3.6 >= 240) braking = true;
-        const a = braking ? -9 : tt > 2.05 ? Math.min(8.6, 215 / Math.max(1, v)) - 2.5e-4 * v * v : 0;
+        // ... but quicker than it in two blocks, 130-140 and 170-180 km/h (they show blue: the compared run faster there)
+        const kmh = v * 3.6, quick = (kmh >= 130 && kmh < 137) || (kmh >= 170 && kmh < 176);
+        const a = braking ? -9 : tt > 2.05 ? (quick ? 9 : Math.min(8.6, 215 / Math.max(1, v)) - 2.5e-4 * v * v) : 0;
         v = Math.max(0, v + a * 0.1);
         const e = m.feed({ t: Date.UTC(2026, 11, 4, 16, 40) + i * 100, kmh: v * 3.6, alt: 80 + i * 0.01, src: 'usb', hz: 10, sats: 13 });
         if (e && e.type === 'run') run = e.run;

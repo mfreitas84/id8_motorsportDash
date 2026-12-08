@@ -13,7 +13,8 @@ const { RANGES, rangeKey, validOf, splits, dragTimes, traceOf, runStatus } = req
 const GREEN = '#2ecc40';
 const AMBER = '#ffb020';
 const RED = '#ff4d4d';                 // an invalid time (downhill steeper than Settings "Valid run")
-const YELLOW = '#ffd60a';              // a PARTIAL run: some ranges valid, some not (0.1.8)
+const YELLOW = '#ffd60a';
+const FASTER = '#3d9bff';              // Compare: a block where the compared run is faster than this one (1.0.1, owner)              // a PARTIAL run: some ranges valid, some not (0.1.8)
 /** A run's status (perf.js runStatus) as [text, colour]: VALID / PARTIAL / INVALID / SLOPE NOT CHECKED. */
 function statusTag(r, limit, t) {
     const s = runStatus(r, limit);
@@ -280,6 +281,9 @@ function summary(cv, t, m, act) {
     else if (r.rollout) cv.text('From the end of the 1 ft rollout, as a drag strip times it.', rx + 14, yEnd - 2, 15, t.dim);
 }
 
+/** Compare: the compared run's block o is faster than this run's q (by 5 ms or more: what the 0.01 s columns can show). */
+const fasterBlock = (o, q) => !!(o && q && q.ms - o.ms >= 5);
+
 /** A time difference in s with its sign ("+0.17", "-0.05"; under 5 ms "0.00"). */
 const diffS = (d) => (Math.abs(d) < 5 ? '0.00' : (d > 0 ? '+' : '-') + (Math.abs(d) / 1000).toFixed(2));
 
@@ -333,9 +337,10 @@ function rangeDetail(cv, t, m, act) {
         const bx0 = lx + (cmp ? lw * 0.21 : lw * 0.26), bx1 = (cmp ? cx.split - 60 : cx.split - 66), full = bx1 - bx0;
         if (cmp) {
             cv.roundRect(bx0, mid - 15, Math.max(4, full * (q.ms / slow)), 5, 2.5, G.withAlpha(BLUE, 0.85));
-            if (o) cv.roundRect(bx0, mid - 8, Math.max(4, full * (o.ms / slow)), 5, 2.5, G.withAlpha(AMBER, 0.85));
+            const fast = o && fasterBlock(o, q);                 // the compared run faster here: its block in blue
+            if (o) cv.roundRect(bx0, mid - 8, Math.max(4, full * (o.ms / slow)), 5, 2.5, G.withAlpha(fast ? FASTER : AMBER, 0.9));
             cv.text(secs(q.ms), cx.split, mid, 20, t.text, { font: 'num', align: 'right' });
-            cv.text(o ? secs(o.ms) : '--', cx.splitC, mid, 20, o ? AMBER : t.dim, { font: 'num', align: 'right' });
+            cv.text(o ? secs(o.ms) : '--', cx.splitC, mid, 20, o ? (fast ? FASTER : AMBER) : t.dim, { font: o && fast ? 'bold' : 'num', align: 'right' });
             cv.text(secs(q.totalMs), cx.total, mid, 20, j === rows.length - 1 ? (!ok ? RED : isBest ? GREEN : t.text) : t.text, { font: 'num', align: 'right' });
             cv.text(o ? secs(o.totalMs) : '--', cx.totalC, mid, 20, o ? AMBER : t.dim, { font: 'num', align: 'right' });
             return;
@@ -353,6 +358,11 @@ function rangeDetail(cv, t, m, act) {
         const d = cx0.ms - x.ms, okC = validOf(cx0, m.limit), lo = { literal: true };
         cv.roundRect(gx + 50, y0 + 4, 22, 6, 3, BLUE);
         cv.text('This run  ' + secs(x.ms) + ' s', gx + 80, y0 + 12, 17, t.text, lo);
+        if (rows.some((q) => fasterBlock(crow[q.v0], q))) {
+            const hx = gx + 80 + cv.textWidth('This run  ' + secs(x.ms) + ' s', 17, lo) + 40;
+            cv.roundRect(hx, y0 + 4, 22, 6, 3, FASTER);
+            cv.text('compared run faster in that block', hx + 30, y0 + 12, 17, FASTER, lo);
+        }
         cv.roundRect(gx + 50, y0 + 30, 22, 6, 3, AMBER);
         const head = runTitle(cmp) + '   ' + secs(cx0.ms) + ' s  (' + diffS(d) + ')   '
             + (typeof cx0.m === 'number' ? Math.round(cx0.m) + ' m   ' : '') + 'slope ' + signed(cx0.slope, 1, ' %') + '   ';
@@ -362,7 +372,9 @@ function rangeDetail(cv, t, m, act) {
         gy += 52;
     }
     const area = { x: gx + 50, y: gy, w: gw - 50, h: yEnd - gy - 40 };
-    rangeGraph(cv, t, area, r, S, rg, cmp ? { run: cmp, S: C } : null);
+    const faster = {};
+    rows.forEach((q) => { if (fasterBlock(crow[q.v0], q)) faster[q.v0] = true; });
+    rangeGraph(cv, t, area, r, S, rg, cmp ? { run: cmp, S: C, faster } : null);
 }
 
 /** Compare: the other History runs with this range (fastest first, scrolls), a tap = compare with it. */
@@ -430,11 +442,17 @@ function rangeGraph(cv, t, a, r, S, rg, cmp) {
     S.rows.forEach((q) => cv.circle(X(q.t - t0), Y(q.v1), 4, '#ffffff'));
     // the compared run (1.0.1): its own range start at 0 too, amber, no fill
     if (okC) {
-        const c0 = cmp.S.startT, c1 = cmp.S.rows[cmp.S.rows.length - 1].t, cp = [[X(0), Y(rg[0])]];
-        traceOf(cmp.run).forEach((q) => { if (q.t >= c0 && q.t <= c1) cp.push([X(q.t - c0), Y(Math.max(vLo, Math.min(vHi, q.kmh)))]); });
-        cp.push([X(c1 - c0), Y(rg[1])]);
-        cv.polyline(cp, 3, AMBER);
-        cmp.S.rows.forEach((q) => cv.circle(X(q.t - c0), Y(q.v1), 3.5, AMBER));
+        // block by block: blue where the compared run is faster than this one in that block (cmp.faster[v0]), else amber
+        const c0 = cmp.S.startT, tr = traceOf(cmp.run), V = (v) => Y(Math.max(vLo, Math.min(vHi, v)));
+        let from = c0;
+        cmp.S.rows.forEach((q) => {
+            const seg = [[X(from - c0), V(q.v0)]];
+            tr.forEach((p) => { if (p.t > from && p.t < q.t) seg.push([X(p.t - c0), V(p.kmh)]); });
+            seg.push([X(q.t - c0), V(q.v1)]);
+            cv.polyline(seg, cmp.faster && cmp.faster[q.v0] ? 4 : 3, cmp.faster && cmp.faster[q.v0] ? FASTER : AMBER);
+            from = q.t;
+        });
+        cmp.S.rows.forEach((q) => cv.circle(X(q.t - c0), Y(q.v1), 3.5, cmp.faster && cmp.faster[q.v0] ? FASTER : AMBER));
     }
 }
 
@@ -475,4 +493,4 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center', literal: true });
 }
 
-module.exports = { run, history, summary, rangeDetail, compareList, graph, toast, gray, noGps, span, gpsLine, timeOf };
+module.exports = { run, history, summary, rangeDetail, compareList, fasterBlock, graph, toast, gray, noGps, span, gpsLine, timeOf };

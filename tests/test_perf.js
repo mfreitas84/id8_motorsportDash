@@ -325,6 +325,14 @@ test('range Compare (1.0.1): other runs with the range, fastest first; compared 
         assert.strictEqual(sp.length, 10);
         sp.forEach((q) => { assert.ok(amber.indexOf((q.ms / 1000).toFixed(2)) >= 0, 'block ' + q.v0); assert.ok(amber.indexOf((q.totalMs / 1000).toFixed(2)) >= 0, 'absolute ' + q.v0); });
         assert.strictEqual((sp[9].totalMs / 1000).toFixed(2), (slow.ranges['100-200'].ms / 1000).toFixed(2), 'its last ABSOLUTE = its range time');
+        assert.ok(!p.texts.some((q) => q[1] === '#3d9bff'), 'a slower compared run: no blue block');
+        // a faster compared run: every block it wins is blue (table and legend), none amber in BLOCK
+        p = page();
+        draw.rangeDetail(p.cv, t, { run: me, key: '100-200', runs: [me, fast, slow], best: {}, cmp: fast }, act);
+        const blue = p.texts.filter((q) => q[1] === '#3d9bff').map((q) => q[0]);
+        splits(fast, 10, [100, 200]).rows.forEach((q) => assert.ok(blue.indexOf((q.ms / 1000).toFixed(2)) >= 0, 'faster block ' + q.v0 + ' blue'));
+        assert.ok(blue.some((x) => /faster in that block/.test(x)), 'legend says what blue means');
+        assert.ok(draw.fasterBlock({ ms: 400 }, { ms: 410 }) && !draw.fasterBlock({ ms: 407 }, { ms: 410 }), 'faster by 5 ms or more');
     } finally { G.button = orig; }
 });
 
