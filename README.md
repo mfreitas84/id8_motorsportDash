@@ -4,17 +4,62 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 [MGU App Kit](https://github.com/cauliflowermossgrape/idrive7-apps) and installed with
 [MGU Store](https://github.com/robertnisipeanu/mgu-store). Target car: G87 M2 (S58), MGU iDrive 8 BDC3.
 
-| App | What | State |
-|---|---|---|
-| [`mdev_trackdash`](apps/mdev_trackdash) | Track day: track map with the car's position (record a track once, reuse it), coolant / oil / speed / gear, throttle / brake / steering bars, session stats, CSV session log with GPS; lap / stage timing (USB GPS, else the car's), Laps page with the session and best laps; Save USB | v0.1.42, to verify on the car |
-| [`mdev_flap`](apps/mdev_flap) | Exhaust flap: Open / Close / OEM, held by re-sending | v0.1.4, to verify on the car |
-| [`mdev_perf`](apps/mdev_perf) | Performance (USB GPS only): 0-100, 100-200, 200-250, 200-300, 250-300 km/h; speed / time graph with run time, distance, height, slope, peak; run history until cleared; Save USB | v0.1.4, to verify on the car |
-| [`mdev_manager`](apps/mdev_manager) | App Manager: this repo's apps running / stopped, memory, CPU; Stop / Resume (idle, never a kill); read, copy to USB and delete their logs (whole kinds or ticked files; Track Dash lap sessions, Performance runs too); the USB stick's car folders, delete by car or app | v0.1.5, in use on the car |
+## Apps
+
+| App | Version | What it is | State |
+|---|---|---|---|
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.4** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
+| [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
+| [App Manager](apps/mdev_manager) (`mdev_manager`) | **0.1.6** | Status, Stop / Resume, logs and USB stick of the apps above | In use on the car |
+
+Store tools (root helpers, installed from the same source): **mdev USB helper** 0.1.2 ([`tools/mdev-usb`](tools/mdev-usb),
+makes the stick writable only while an app copies) and **mdev USB GPS helper** 0.1.1 ([`tools/mdev-gps`](tools/mdev-gps),
+feeds an external USB GPS to the apps). The external 10 Hz GPS itself: [`tools/gps_bridge`](tools/gps_bridge) (Arduino
+Uno R4 sketch + GPS hat boards).
+
+Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
+
+### Track Dash 1.0.4
+- **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
+  gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
+- **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
+  (once, then reused); the GPS finds the track by itself.
+- **Lap and stage timing, hands-free:** open the app and drive. The first line crossing starts the timing; each lap is
+  timed (USB GPS on its own fix times, else the car's GPS); a popup after each lap. No limit on slow laps; standing still
+  2 min (pits) ends the run, and the next outing is a new run.
+- **Lap prediction (1.0.4):** predicted lap and the difference (green ahead / red behind) against the track best or the
+  selected driver's best, live on the Dash (Settings: on / off, which reference).
+- **Laps page:** every lap of the session (runs, drivers, top speed, difference to the best), session / ever bests,
+  **track layout** of the best lap coloured by speed, total / lateral / longitudinal G, with zoom (double tap, drag);
+  **Export overlay** = a CSV for video overlay tools (Telemetry Overlay's Custom CSV) to the USB stick.
+- **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
+  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages.
+
+### Performance 1.0.4
+- Standing starts (from 1 s stopped) and rolling starts (10 km/h before a range's low speed), timed on the USB GPS's fix
+  times (the app waits locked until the USB GPS is there).
+- Run page with the live speed graph; History of every run until cleared; tap a run = its **summary** (each range with
+  time / distance / slope, drag distances 60 ft .. 1 mile); tap a range = **10 km/h blocks** + its graph, max acceleration,
+  and **Compare** with another run of that range (faster blocks in blue).
+- Valid / partial / invalid by downhill slope (Settings), 1 ft rollout option, driver names, Settings > Save to USB.
+
+### Exhaust Flap 1.0.0
+- OPEN / CLOSE / OEM through the engine unit's own diagnostic flap job (MHD or BMW job, found at start), re-sent every few
+  seconds so the engine unit doesn't take it back. The only write any app sends, limited to these exact commands.
+
+### App Manager 0.1.6
+- Each app's state, memory and CPU; Stop / Resume (the app goes idle, never killed); read, copy to USB or delete their
+  logs (Track Dash sessions / laps, Performance runs); the USB stick's car folders, delete by car or app.
+
+### Common to every app
+- USB copies go to `<stick>/<VIN>_logs/<app>/...` (one stick, several cars). Driver names with an on-screen keyboard.
+  Settings > Logging = Normal / Debug / Off. Splash with the logo at start. Everything read-only except the flap.
 
 Quickstart (`mdev_quickstart`, the first plumbing check) was retired on 2026-11-29: Track Dash reads everything it
 did. Its gate and poller tests moved to `tests/test_guard.js`.
 
-The project brief (hardware, data paths, safety rule, roadmap) is [CLAUDE.md](CLAUDE.md).
+The project brief (hardware, data paths, safety rule, history of every version) is [CLAUDE.md](CLAUDE.md).
 
 ## Layout
 
@@ -38,9 +83,8 @@ Never in git (see `.gitignore`): `oap-sdk/` (BMW's SDK), `dist/` (every built pa
 These work without the car and without BMW's SDK. (On macOS use `python3` instead of `python`.)
 
 ```sh
-node tests/test_guard.js                                         # safety gate, poller
-node tests/test_trackdash.js                                     # track recording, position, log, scalings
-node tests/test_flap.js                                          # exhaust flap paths, holding, gate exception
+for f in tests/test_*.js; do node "$f" || echo "FAILED: $f"; done   # every test (guard, laps, perf, flap, ...)
+node tools/screens.js                                            # -> docs/screens/<app>/*.png, every page
 python kit/tools/build.py mdev_trackdash --preview-only          # -> dist/mdev_trackdash (not installable)
 node kit/tools/preview.js dist/mdev_trackdash preview wait=20 render --set demo=on   # -> preview/*.png (demo data)
 ```
@@ -108,8 +152,8 @@ python kit/tools/sigdoc.py de.bmw.infotainment.vehicle.CDS
 
 ## Track Dash (`mdev_trackdash`)
 
-**Header menu:** DASH · TRACKS · STATS · REC LOG / STOP LOG · SAVE USB (and Settings). Without the Store's
-renderer the same actions are the HMI's bar buttons.
+**Header menu:** DASH · LAPS · TRACKS · STATS (and Settings). REC LOG / STOP LOG is the button under the Dash map;
+Save to USB is a row at the top of Settings. Without the Store's renderer the same actions are the HMI's bar buttons.
 
 **Track line: record once, reuse.** At a saved track (found by GPS) the map shows its recorded line and
 the car as a dot. Anywhere else it draws the live trail, which starts afresh when you leave a saved track
@@ -122,7 +166,7 @@ back at its start after 600 m). Then name it (*Rename*: on-screen keyboard, whil
 *Discard*. A **stage** is an open road with a separate start (green) and finish (red) line; once saved it
 works like a track (detected within 250 m of its line, shown on the Dash). The draft survives leaving the
 app (`data/make.json`). Recording never touches the Dash's live trail. *Delete* removes any track or stage,
-built-in ones too (they stay out: `hidden_builtin` in tracks.json). No timing yet (needs faster GPS).
+built-in ones too (they stay out: `hidden_builtin` in tracks.json). Saved circuits and stages are timed (see Lap timing).
 
 **GPS test (0.1.34, Settings > GPS test, on by default):** listens to the head unit's other GPS sources (raw NMEA,
 GNSS raw data, the satellite "pearl chain", its dead-reckoned position) and measures how often each gives a new
@@ -256,7 +300,7 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
 
 **Wide screen:** on iDrive 8 the dash also uses the screen's sides (the kit's page is narrower than the screen).
 
-**Save USB** (needs the Store tool **mdev USB helper**, from this same source):
+**Save to USB** (Settings, top row; needs the Store tool **mdev USB helper**, from this same source):
 - The car mounts USB sticks read-only (G87: `/dev/sda1` FAT on `/media/<label>`, `ro`, open permissions).
   An app can't change that, so the tool [`tools/mdev-usb`](tools/mdev-usb) runs a small root `sh` script.
   It makes the stick writable **only while Track Dash asks** (a time stamp in `/dev/shm/mdev-usb/request`,
@@ -264,10 +308,10 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   FAT / exFAT mounts directly under `/media`, and only a stick it made writable itself.
 - SAVE USB works any time a stick is in (no parked rule: restarting the car to copy didn't help). It copies every session CSV to
   `<stick>/<VIN>_logs/Track Dash/session/` (a file already there with the same size is skipped; the one still recording is left out).
-- Without the tool the button says "install mdev USB helper from the Store".
+- Without the tool the Settings card says "install mdev USB helper from the Store".
 - Lap sessions (Laps page) go to `<stick>/<VIN>_logs/Track Dash/laps/` with the same button.
 
-**Lap timing and USB GPS** (v0.1.39):
+**Lap timing and USB GPS** (since 0.1.39):
 - Laps are timed on a saved circuit (its start / finish) or stage (start and finish gates). The Dash shows the running
   lap and the best to compare with (this session's on the track; before its first lap the best ever); every finished lap pops up for 4 s (green = session best). The **Laps** page lists every lap
   of the session (all runs, best highlighted, the others' difference to it, the driver), each track's session best and
@@ -281,44 +325,50 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   replaces it. Every log with a position uses the USB GPS while it has a fix and logs `gps_src`, `gps_hz`, `gps_sats`.
   Settings > **Lap timing** = "Only with the USB GPS" switches the car-GPS fallback off; **GPS source** =
   "Car GPS only" ignores the USB GPS.
+- **Runs:** a run = one outing. It ends when you leave the track area or stand still 2 min (pits); the next crossing
+  starts the next run. There is no upper limit on a lap's time (cool-down laps are timed); a lap is dropped only after
+  standing still 2 min or 60 min without a crossing, a GPS gap, or a GPS source change halfway.
+- **Lap prediction (1.0.4):** every lap keeps its path in time; the fastest becomes the track's reference, and each
+  driver's fastest theirs (kept for good). While a lap runs the Dash shows LAP | PREDICTED | the difference (green
+  ahead, red behind). Settings: **Lap prediction on the Dash** (on / off), **Predict against** = track best (any
+  driver) or the selected driver's best. From the second lap on a track (the first gives the reference).
+- **Track layout (1.0.1-1.0.3, Laps page):** *Layout* shows the session best's path coloured by speed, total G, lateral
+  G or longitudinal G (braking red, accelerating green). Double tap = 2x / 4x / whole, + / - / Fit, drag to move.
+- **Export overlay (1.0.4, Laps page):** while on a timed track, every position goes to
+  `data/overlay/overlay_<session>.csv` (one file per session): `utc (ms)`, `date`, `lat (deg)`, `lon (deg)`, `alt (m)`,
+  speed, `accel x / y (m/s²)`, run, lap, lap start, lap time, G, throttle, brake, steering, rpm, gear, temps, boost,
+  driver, track - in Telemetry Overlay's Custom CSV format (turn on its *Read extra streams* for the extra columns).
+  *Export overlay* copies the files to `<VIN>_logs/Track Dash/overlay/`; line it up with the video by GPS time.
 - The USB GPS needs the Store tool **mdev USB GPS helper** ([`tools/mdev-gps`](tools/mdev-gps)): a root `sh` script
   that reads the first `/dev/ttyACM*` / `/dev/ttyUSB*` (read-only, 115200 baud) into `/dev/shm/mdev-gps/nmea.txt`,
   since apps can't open serial ports. Settings > Diagnostics shows its state ("USB GPS" tile, "USB GPS feed" in the report).
-
-**What to check on the car (v0.1.0):**
-
-| # | Check | Expected |
-|---|---|---|
-| 1 | Tiles | Coolant, oil, speed live; no DEMO badge |
-| 2 | Throttle bar | Follows the pedal (green). If it stays `--` / `waiting`: the pedal signal doesn't notify on this car |
-| 3 | Brake bar | Goes red when braking. The log line `inputs: statusBrakingDriver raw value ...` shows what the car sends: send it to me |
-| 4 | Steering bar | Turning left fills to the left. If it's mirrored, tell me |
-| 5 | g long / lat | Plausible under braking and in corners |
-| 6 | REC LOG | The REC badge counts up. STOP LOG says how many rows; the file is in `data/logs/` |
 
 ## Performance (`mdev_perf`)
 
 Acceleration times, the way a GPS performance meter does it (own code).
 
-- **Run** page: the speed now and **READY** once the car has stood still 1 s (0-100 armed); the five ranges of the
-  run shown (green = best in the history; distance and slope of each under it); the speed over time with the run's
-  **time, distance, height, slope and peak**. While a run goes the graph draws live.
+- **Run** page: the speed now and **READY** once the car has stood still 1 s (0-100 armed); the newest run's ranges
+  (green = best in the history; distance and slope under each) and its speed over time with **time, distance, height,
+  slope and peak**. While a run goes the graph draws live.
 - **History** page: every run with date, driver, the five times, peak, slope and the GPS rate / satellites, kept until
-  **Clear history** (pressed twice). The best time of each range is green. Tap a run to see its graph.
-- **Runs, automatically:** from a stop (0-xxx) or rolling (any range whose lower speed the car passes accelerating).
-  A run ends when you lift (5 km/h under the peak), after 3 s with no new top speed, or on a gap in the data; runs
-  that reached no range are not kept.
+  **Clear history** (pressed twice). The best time of each range is green.
+  - Tap a run = its **summary**: every range it timed (time / distance / slope) and the **drag distances** it covered
+    (60 ft, 330 ft, 1/8 mile, 1000 ft, 1/4 mile, 1/2 mile, 1 km, 1 mile; standing starts); **Graph** shows the whole run.
+  - Tap a range = its **detail**: 10 km/h blocks (block time and time from the range's start), the range's own graph,
+    GPS rate and **max acceleration**. **Compare** lists the other runs of that range; pick one and it is drawn in amber
+    beside this one, blocks where it was faster in blue; **Reset** goes back.
+- **Runs, automatically:** from a stop (0-xxx) or rolling: a rolling run starts 10 km/h under a range's low speed (90
+  for 100-x, 190 for 200-x, 240 for 250-300). A run ends when you lift (5 km/h under the peak), after 3 s with no new top
+  speed, or on a gap in the data; runs that reached no range are not kept.
 - **USB GPS only:** speed and altitude from the USB GPS (Store tool **mdev USB GPS helper**, 10 Hz), timed on the GPS's
-  own fix times. Without it the app is locked: a popup says what is missing (helper not running / no GPS plugged in /
-  GPS sends nothing); after Close (or any button) the pages stay grayed, "Waiting for the USB GPS", and nothing is
-  timed. Once the GPS sends, the app unlocks by itself ("waiting for a fix" until it has one).
-  Settings: **Driver** (who drives + Driver 1-3 names with the on-screen keyboard, as Track Dash), **Splash screen at start** (s, 0 = off, as Track Dash); group **Runs**: **Valid run: slope at least** (default -1 %), **Rollout 1 ft** (drag strip
-  start, off by default).
-- **Valid / invalid:** a time driven downhill steeper than the slope limit is **INVALID** (red) and never a best; the
-  graph says VALID / INVALID. Without altitude the slope can't be checked and the run counts. `runs.csv` has a valid
-  column per range and per run.
-- **Save USB** copies `runs.csv` (one row a run) and `run_<time>.csv` (each run's trace) to
-  `<VIN>_logs/Performance/runs/`; the App Manager lists them as **Runs**.
+  own fix times. Without it the app is locked: a popup says what is missing; the pages stay grayed, "Waiting for the
+  USB GPS", and nothing is timed. Once the GPS sends, the app unlocks by itself.
+- **Valid / partial / invalid:** each range is checked for downhill slope (Settings > Runs > *Valid run: slope at least*,
+  default -1 %); a steeper range is **INVALID** (red) and never a best. A run is VALID, PARTIAL (some ranges) or INVALID;
+  without altitude it is "slope not checked" and counts.
+- Settings: **Save to USB** (top row: copies `runs.csv` and each `run_<time>.csv` to `<VIN>_logs/Performance/runs/`),
+  **Driver** (who drives + names), **Runs** (slope limit, 1 ft rollout), splash, logging. The App Manager lists the
+  files as **Runs**.
 - Read-only: nothing is sent to the car. Use it on a closed track.
 - Preview: `node tools/preview_perf.js` (made-up runs); tests: `node tests/test_perf.js`.
 
@@ -336,7 +386,7 @@ The DME takes the flap back after a few seconds, so OPEN / CLOSE are **re-sent e
 These flap commands are the one exception to "no writes while moving" (CLAUDE.md SAFETY RULE, `uds_guard.js`).
 On the PC it runs against a simulated DME (`sim.js`, badge SIM).
 
-## Logging (both apps): Settings → Logging
+## Logging (every app): Settings → Logging
 
 | Mode | What is written |
 |---|---|
