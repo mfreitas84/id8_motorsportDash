@@ -12,8 +12,8 @@
  * Time: with the USB GPS, each of its fixes (10 Hz) at the fix's own UTC time - the same clock a GoPro / phone writes
  * in its video's GPS track, so the tools can sync without a marker. On the car's GPS, every 10 Hz sample at the head
  * unit's clock (its fused position; good to ~1 s for syncing, line it up by hand on a crossing if needed).
- * Headers carry the unit in brackets ("speed (km/h)"), as the tools' importers read them; time both as epoch ms and
- * as ISO-8601 UTC. "lap" = the lap number in its run (0 = not on a timed lap: out lap, pits); "lap start" = 1 on the
+ * Headers follow Telemetry Overlay's Custom CSV rules (below at OVERLAY_COLS): "name (unit)", utc (ms) + date, its GPS
+ * group (lat / lon / alt) and accelerometer x / y; text columns marked (text) and free of commas. "lap" = the lap number in its run (0 = not on a timed lap: out lap, pits); "lap start" = 1 on the
  * first row of each lap (a sync point: the start / finish crossing); "lap time (s)" = time since that crossing.
  *
  * Rows are batched and written once a second (as ext_gps.js GpsCsv), the rest at stop() / exit. ~120 bytes a row,
@@ -26,12 +26,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const OVERLAY_COLS = ['utc (ms)', 'time (utc)', 'lat (deg)', 'lon (deg)', 'speed (km/h)', 'run', 'lap', 'lap start', 'lap time (s)',
-    'g lat (g)', 'g long (g)', 'g total (g)', 'throttle (%)', 'brake (%)', 'brake', 'steering (deg)', 'rpm', 'gear',
-    'coolant (C)', 'oil (C)', 'intake air (C)', 'boost (bar)', 'gps', 'driver', 'track'];
+// Telemetry Overlay's "Custom CSV" rules (its manual, checked 2026-12-08): comma separated; first row = headers "name (unit)";
+// at least utc (ms) (unix ms) or date (YYYY-MM-DDTHH:mm:ss.sssZ); its own groups get dedicated gauges: lat (deg) / lon (deg) /
+// alt (m), accel x / y / z (m/s²); other columns = numbers (Custom gauges) or text (Dynamic Text); text has no commas and
+// "(text)" as unit forces text; SI units with official abbreviations convert best.
+const G0 = 9.80665;
+const OVERLAY_COLS = ['utc (ms)', 'date', 'lat (deg)', 'lon (deg)', 'alt (m)', 'speed (km/h)', 'accel x (m/s²)', 'accel y (m/s²)',
+    'run', 'lap', 'lap start', 'lap time (s)', 'g lat (g)', 'g long (g)', 'g total (g)', 'throttle (%)', 'brake (%)', 'brake on',
+    'steering (deg)', 'engine (rpm)', 'gear (text)', 'coolant (°C)', 'oil (°C)', 'intake air (°C)', 'boost (bar)',
+    'gps (text)', 'driver (text)', 'track (text)'];
 
 const num = (x, d) => (typeof x === 'number' && isFinite(x) ? x.toFixed(d) : '');
-const cell = (s) => { s = s === null || s === undefined ? '' : String(s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// text cells: no commas, quotes or line breaks (the tool does not read CSV quoting): those become spaces
+const cell = (s) => (s === null || s === undefined ? '' : String(s).replace(/[",\r\n]+/g, ' ').replace(/ {2,}/g, ' ').trim());
 
 class OverlayCsv {
     /** dir: the app's data dir (null: nothing written, the demo). */
@@ -61,7 +68,7 @@ class OverlayCsv {
     }
 
     /**
-     * One position. r: { t (ms, UTC), lat, lon, kmh, run, lap (0: not on a lap), lapMs, gLat, gLong, throttle, brakePct,
+     * One position. r: { t (ms, UTC), lat, lon, alt (m, USB GPS only), kmh, run, lap (0: not on a lap), lapMs, gLat, gLong, throttle, brakePct,
      * braking, steer, rpm, gear, coolant, oil, iat, boost, gps ('usb' | 'car'), driver, track }.
      */
     row(sessionId, r) {
@@ -72,7 +79,9 @@ class OverlayCsv {
         const first = key !== null && key !== this.prevLap;
         this.prevLap = key;
         const gT = typeof r.gLat === 'number' && typeof r.gLong === 'number' ? Math.hypot(r.gLat, r.gLong) : null;
-        const v = [Math.round(r.t), new Date(r.t).toISOString(), num(r.lat, 7), num(r.lon, 7), num(r.kmh, 1),
+        // accel x = longitudinal (+ accelerating), y = lateral (+ as g lat), both from the car's G sensor; no z (vertical)
+        const v = [Math.round(r.t), new Date(r.t).toISOString(), num(r.lat, 7), num(r.lon, 7), num(r.alt, 1), num(r.kmh, 1),
+            num(typeof r.gLong === 'number' ? r.gLong * G0 : null, 2), num(typeof r.gLat === 'number' ? r.gLat * G0 : null, 2),
             r.run || '', r.lap || 0, first ? 1 : 0, r.lap && typeof r.lapMs === 'number' ? Math.max(0, r.lapMs / 1000).toFixed(3) : '',
             num(r.gLat, 2), num(r.gLong, 2), num(gT, 2), num(r.throttle, 0), num(r.brakePct, 0), r.braking === true ? 1 : r.braking === false ? 0 : '',
             num(r.steer, 1), num(r.rpm, 0), r.gear || '', num(r.coolant, 0), num(r.oil, 0), num(r.iat, 0), num(r.boost, 2),

@@ -35,14 +35,21 @@ test('rows, lap start marker, lap time, units in the headers', () => {
     assert.strictEqual(rows.length, 5);
     const c = (r, k) => r[OVERLAY_COLS.indexOf(k)];
     assert.strictEqual(c(rows[1], 'utc (ms)'), String(t0));
-    assert.strictEqual(c(rows[1], 'time (utc)'), '2026-12-08T10:00:00.000Z');
+    assert.strictEqual(c(rows[1], 'date'), '2026-12-08T10:00:00.000Z');
     assert.strictEqual(c(rows[1], 'lap'), '0'); assert.strictEqual(c(rows[1], 'lap start'), '0'); assert.strictEqual(c(rows[1], 'lap time (s)'), '');
     assert.strictEqual(c(rows[2], 'lap start'), '1'); assert.strictEqual(c(rows[2], 'lap time (s)'), '0.030');
     assert.strictEqual(c(rows[3], 'lap start'), '0');
     assert.strictEqual(c(rows[4], 'lap'), '2'); assert.strictEqual(c(rows[4], 'lap start'), '1');
     assert.strictEqual(c(rows[1], 'g total (g)'), '1.00');
-    assert.strictEqual(c(rows[1], 'brake'), '1');
-    assert.ok(fs.readFileSync(path.join(dir, 'overlay', 'overlay_s1.csv'), 'utf8').indexOf('"Test, ring"') > 0);   // quoted
+    assert.strictEqual(c(rows[1], 'brake on'), '1');
+    assert.strictEqual(c(rows[1], 'track (text)'), 'Test ring');                 // no commas in text (the tool reads no quoting)
+    assert.strictEqual(rows[1].length, OVERLAY_COLS.length);
+    assert.strictEqual(c(rows[1], 'accel x (m/s²)'), '-7.85'); assert.strictEqual(c(rows[1], 'accel y (m/s²)'), '5.88');
+    assert.strictEqual(c(rows[1], 'alt (m)'), '');                               // none given
+    // Telemetry Overlay Custom CSV: utc (ms) first, date as YYYY-MM-DDTHH:mm:ss.sssZ, its GPS / accel names, "name (unit)"
+    ['utc (ms)', 'date', 'lat (deg)', 'lon (deg)', 'alt (m)', 'accel x (m/s²)', 'accel y (m/s²)'].forEach((h) => assert.ok(OVERLAY_COLS.indexOf(h) >= 0, h));
+    assert.ok(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(c(rows[1], 'date')));
+    OVERLAY_COLS.forEach((h) => assert.ok(h.indexOf(',') < 0));
 });
 
 test('a new lap session = a new file; a restart appends without a second header', () => {

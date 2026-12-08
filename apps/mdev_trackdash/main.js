@@ -375,14 +375,14 @@ mgu.run({
             // video overlay CSV (overlay_csv.js, 1.0.4): a row per position while a timed track is detected, after its feed
             // (so a crossing's first row already has the new lap); not in the demo
             const vb = timer.track && !dm ? brake(d, dm) : null;
-            const overlayRow = (ts, lat, lon, kmh, src) => {
+            const overlayRow = (ts, lat, lon, kmh, src, alt) => {
                 if (!vb) return;
                 const on = timer.lapStart !== null;
-                overlay.row(timer.data.session.id, { t: ts, lat, lon, kmh, run: timer.run, lap: on ? timer.lapN + 1 : 0, lapMs: on ? ts - timer.lapStart : null,
+                overlay.row(timer.data.session.id, { t: ts, lat, lon, alt, kmh, run: timer.run, lap: on ? timer.lapN + 1 : 0, lapMs: on ? ts - timer.lapStart : null,
                     gLat: d.gLat, gLong: d.gLong, throttle: d.throttle, brakePct: vb.pct, braking: d.braking, steer: d.steer, rpm: d.rpm,
                     gear: gearText(d.gear, d.stage), coolant: d.coolant, oil: d.oil, iat: d.iat, boost: d.boost, gps: src, driver: driverNow(), track: timer.track.name || timer.track.id });
             };
-            if (useExt) extFixes.forEach((f) => { if (f.utc !== null) { lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); overlayRow(f.utc, f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, 'usb'); } });
+            if (useExt) extFixes.forEach((f) => { if (f.utc !== null) { lapEvents.push(timer.feed(f.utc, f.lat, f.lon, 'usb')); overlayRow(f.utc, f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, 'usb', f.alt); } });
             else if (ll && !carNoFix) { lapEvents.push(timer.feed(now, ll[0], ll[1], 'car')); overlayRow(now, ll[0], ll[1], d.speed, 'car'); }   // no fix: timing waits for it
             timer.note(gpsHz, gpsSats, d.speed);
             // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position

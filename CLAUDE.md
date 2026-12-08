@@ -586,8 +586,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   file): utc ms + ISO, lat / lon, speed, run, lap (0 = out / in lap), "lap start" 1 on each lap's first row, lap time,
   G lat / long / total, throttle, brake % + on, steering, rpm, gear, temps, IAT, boost, gps src, driver, track; headers with
   the unit in brackets. Batched 1/s, ~4 MB / h of track time. Laps page bottom: **Export overlay** (grey until a file exists)
-  beside Clear session -> `<VIN>_logs/Track Dash/overlay/`. Not in Save to USB / App Manager. The exact header names Telemetry
-  Overlay's Custom CSV / RaceRender expect are NOT checked (map the columns in the tool if needed).
+  beside Clear session -> `<VIN>_logs/Track Dash/overlay/`. Not in Save to USB / App Manager. **Checked against Telemetry
+  Overlay's manual, Custom CSV** (owner, 2026-12-08): commas; headers "name (unit)"; `utc (ms)` + `date`
+  (YYYY-MM-DDTHH:mm:ss.sssZ); its groups `lat (deg)` / `lon (deg)` / `alt (m)` (USB GPS altitude, else empty) and
+  `accel x (m/s²)` (long) / `accel y (m/s²)` (lat) from the car's G (no z: the car has none); text columns `(text)`
+  (gear, gps, driver, track) with commas / quotes turned into spaces (no CSV quoting); °C. Open: the manual does not say how
+  empty cells are read, nor whether the accelerometer gauge needs z. Extra columns need its "Read extra streams" setting
+  (shown with a _ prefix). RaceRender not checked.
   **Lap prediction** (owner): Settings "Lap prediction on the Dash" (default on) and "Predict against" = Track best (any
   driver) / Best of the selected driver (Settings > Driver; none yet = no prediction). Every lap keeps its path in time
   (a point / 4 m); the fastest with a path = `laps.json refs[track].all`, each driver's = `refs[track].drivers[name]`, kept for
