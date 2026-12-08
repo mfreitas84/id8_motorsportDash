@@ -342,7 +342,9 @@ function rangeDetail(cv, t, m, act) {
             cv.text(secs(q.ms), cx.split, mid, 20, t.text, { font: 'num', align: 'right' });
             cv.text(o ? secs(o.ms) : '--', cx.splitC, mid, 20, o ? (fast ? FASTER : AMBER) : t.dim, { font: o && fast ? 'bold' : 'num', align: 'right' });
             cv.text(secs(q.totalMs), cx.total, mid, 20, j === rows.length - 1 ? (!ok ? RED : isBest ? GREEN : t.text) : t.text, { font: 'num', align: 'right' });
-            cv.text(o ? secs(o.totalMs) : '--', cx.totalC, mid, 20, o ? AMBER : t.dim, { font: 'num', align: 'right' });
+            // ABSOLUTE blue too where the compared run is ahead at that speed (its time from the range's start lower)
+            const ahead = o && q.totalMs - o.totalMs >= 5;
+            cv.text(o ? secs(o.totalMs) : '--', cx.totalC, mid, 20, o ? (ahead ? FASTER : AMBER) : t.dim, { font: ahead ? 'bold' : 'num', align: 'right' });
             return;
         }
         cv.roundRect(bx0, mid - 13, full, 9, 4.5, G.withAlpha('#ffffff', 0.05));
@@ -358,10 +360,10 @@ function rangeDetail(cv, t, m, act) {
         const d = cx0.ms - x.ms, okC = validOf(cx0, m.limit), lo = { literal: true };
         cv.roundRect(gx + 50, y0 + 4, 22, 6, 3, BLUE);
         cv.text('This run  ' + secs(x.ms) + ' s', gx + 80, y0 + 12, 17, t.text, lo);
-        if (rows.some((q) => fasterBlock(crow[q.v0], q))) {
+        if (rows.some((q) => crow[q.v0] && (fasterBlock(crow[q.v0], q) || q.totalMs - crow[q.v0].totalMs >= 5))) {
             const hx = gx + 80 + cv.textWidth('This run  ' + secs(x.ms) + ' s', 17, lo) + 40;
             cv.roundRect(hx, y0 + 4, 22, 6, 3, FASTER);
-            cv.text('compared run faster in that block', hx + 30, y0 + 12, 17, FASTER, lo);
+            cv.text('compared run faster', hx + 30, y0 + 12, 17, FASTER, lo);
         }
         cv.roundRect(gx + 50, y0 + 30, 22, 6, 3, AMBER);
         const head = runTitle(cmp) + '   ' + secs(cx0.ms) + ' s  (' + diffS(d) + ')   '

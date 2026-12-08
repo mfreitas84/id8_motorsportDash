@@ -620,7 +620,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   a tap puts that run on the graph in amber (its own range start at 0) and its BLOCK / ABSOLUTE times beside this run's
   in amber, legend (yellow) with its time, the difference, its distance, slope and VALID / INVALID; the button reads Reset (picking or compared), which goes back to
   this run alone. Back / another range also resets. **Blue** (owner): a block where the compared run is faster than this one (by >= 5 ms, `draw.fasterBlock`) has its BLOCK
-  time and bar in blue (`FASTER` #3d9bff) and its piece of the compared line in the graph blue too; legend "compared run faster in that block". Preview perf-2e2 / perf-2e3; test in test_perf.js.
+  time and bar in blue (`FASTER` #3d9bff) and its piece of the compared line in the graph blue too; ABSOLUTE blue where the compared run is ahead at that speed (its time from the range's start
+  lower by >= 5 ms); legend "compared run faster". Preview perf-2e2 / perf-2e3; test in test_perf.js.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR

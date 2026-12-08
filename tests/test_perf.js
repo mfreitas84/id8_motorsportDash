@@ -331,7 +331,8 @@ test('range Compare (1.0.1): other runs with the range, fastest first; compared 
         draw.rangeDetail(p.cv, t, { run: me, key: '100-200', runs: [me, fast, slow], best: {}, cmp: fast }, act);
         const blue = p.texts.filter((q) => q[1] === '#3d9bff').map((q) => q[0]);
         splits(fast, 10, [100, 200]).rows.forEach((q) => assert.ok(blue.indexOf((q.ms / 1000).toFixed(2)) >= 0, 'faster block ' + q.v0 + ' blue'));
-        assert.ok(blue.some((x) => /faster in that block/.test(x)), 'legend says what blue means');
+        assert.ok(blue.some((x) => /compared run faster/.test(x)), 'legend says what blue means');
+        splits(fast, 10, [100, 200]).rows.forEach((q) => assert.ok(blue.indexOf((q.totalMs / 1000).toFixed(2)) >= 0, 'ahead: ABSOLUTE ' + q.v0 + ' blue'));
         assert.ok(draw.fasterBlock({ ms: 400 }, { ms: 410 }) && !draw.fasterBlock({ ms: 407 }, { ms: 410 }), 'faster by 5 ms or more');
     } finally { G.button = orig; }
 });
