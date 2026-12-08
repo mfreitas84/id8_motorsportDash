@@ -10,7 +10,7 @@
  *            (0.1.8: ranges with time / distance / slope | drag distances with time / speed, Graph switches that box to the
  *            whole run's speed / time graph and Distances back), tap a
  *            range there = its 10 km/h blocks (BLOCK, ABSOLUTE) and its own speed / time graph.
- *   Save USB the history CSVs to <VIN>_logs/Performance/runs/ (also the App Manager's kind "Runs").
+ *   Settings > Save to USB (1.0.4; was a header tab): the history CSVs to <VIN>_logs/Performance/runs/ (also the App Manager's kind "Runs").
  *
  * USB GPS ONLY (owner, 0.1.2): the mdev-gps Store helper + the 10 Hz GPS (gps_bridge / a u-blox). Its Doppler speed
  * and altitude, timed on the GPS's own fix times (perf.js has the timing rules). No USB GPS detected = the app is
@@ -19,6 +19,7 @@
  * Read only: the helper's file. Nothing is sent to the car. Settings "Demo" (hidden; previews / emulator) = a pretend
  * car (demo.js), its runs in memory only, never in the history.
  */
+const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -37,7 +38,6 @@ const { Vin } = require('./vin');
 
 const SCREEN = 'MAIN';
 const PAGES = ['Run', 'History'];
-const TAB_USB = 2;
 const SAMPLE_MS = 100;
 const LOCKED_POLL_MS = 1000;      // locked: the helper's file read once a second, just to notice the GPS
 
@@ -73,7 +73,8 @@ mgu.run({
         // the lock (no USB GPS): popup until closed; closed = grayed pages. A new loss of the GPS shows it again.
         let locked = false, popupClosed = false, gpsState = 'nohelper', lastPoll = 0;
         let hadGps = false, lostAt = null;          // detected once since the last lock; when it went missing
-        const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
+        const toastFn = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); }, toast = toastFn;
+        let usbMsg = '';                                                 // the last Save to USB message (Settings card)
         const agent = new Agent(ctx, {
             usb, logs: [{ cat: 'runs', label: 'Runs', dir: runsDir, match: /\.csv$/ }],
             onStop: () => toast('Stopped by App Manager'),
@@ -94,6 +95,7 @@ mgu.run({
             graph: () => { sumGraph = !sumGraph; },                          // summary: whole-run graph <-> drag distances
             clear: () => { (demoWas ? demoHist : history).clear(); pickedId = null; detailId = null; detailRange = null; scroll = 0; toast('History cleared'); },
             saveUsb: () => {
+                const toast = (msg) => { usbMsg = msg; toastFn(msg); };       // (also the Settings card's note line)
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 if (!runsDir) return toast('Save USB: no data folder');
@@ -106,7 +108,7 @@ mgu.run({
         // the no-USB-GPS popup: any tab / button press closes it first (also where there is no on-screen Close)
         const popupUp = () => locked && !popupClosed && !demoWas && splash.done;
         const press = (fn) => (...a) => (popupUp() ? act.closePopup() : fn(...a));
-        if (ctx.onTab) ctx.onTab(press((i) => (i === TAB_USB ? act.saveUsb() : act.page(i))));
+        if (ctx.onTab) ctx.onTab(press((i) => act.page(i)));            // (Save USB: a Settings row since 1.0.4)
         if (ctx.onScroll) ctx.onScroll((dy) => {
             if (page !== 1 || (detailId && !cmpPick) || (locked && !demoWas)) return false;
             const was = scroll; scroll = Math.max(0, Math.min(maxScroll, scroll + dy)); return scroll !== was;
@@ -180,7 +182,7 @@ mgu.run({
                 if (cv.own && cv.target) cv.target(sp.x0 - 16, 0, sp.x1 - sp.x0 + 32, 520, () => splash.skip(), 'splash', 0);
                 return ctx.ui.image('MAIN_GFX', cv);
             }
-            G.frame(cv, t, PAGES.concat(['Save USB']), page,
+            G.frame(cv, t, PAGES, page,
                 [brand.miniBadge(), ctx.spec && ctx.spec.version && { text: 'v' + ctx.spec.version, color: 'dim' }, dm && { text: 'DEMO' },
                     M.run && { text: 'RUN', color: t.crit }, off && { text: 'NO USB GPS', color: t.crit }]);
             const runs = H.runs.slice().reverse(), best = H.best();
@@ -221,6 +223,41 @@ mgu.run({
         // Settings: the "Driver" row at the top (who drives + Driver 1-3 names with the keyboard; keys off while moving)
         names.labels(S);
         menus.install(ctx, S, () => typeof kmhNow === 'number' && kmhNow > 3);
+        // ---- Settings > Save to USB (1.0.4, owner: as Track Dash, off the header): the run CSVs to the stick ----------
+        // A row at the top of Settings (after Driver); its card shows the stick and what there is to copy. The card can't
+        // grey a button out: with no stick the Save button is left out and the card says why.
+        (() => {
+            let cardSheet;
+            try { cardSheet = require('./kit/sheet').cardSheet; } catch (e) { return; }
+            let seen = { t: 0, files: 0 };
+            const count = () => {                                       // files there (a directory read: every 2 s at most)
+                const now = Date.now();
+                if (now - seen.t < 2000) return seen;
+                let n = 0; try { n = runsDir ? fs.readdirSync(runsDir).filter((f) => /\.csv$/.test(f)).length : 0; } catch (e) { n = 0; }
+                seen = { t: now, files: n };
+                return seen;
+            };
+            const ok = () => { const u = usb.status(); return u.present && !u.why; };
+            const row = {
+                label: 'Save to USB',
+                value: () => { const u = usb.status(); return u.present && !u.why ? 'stick ' + (u.label || 'found') : u.why || 'no USB stick'; },
+                open: () => { usbMsg = ''; return cardSheet({
+                    title: 'Save to USB',
+                    heading: 'Run history to the stick',
+                    subtitle: '<VIN>_logs/Performance/runs; files already there are skipped',
+                    color: '#1c69d4',
+                    rows: () => {
+                        const u = usb.status(), c = count();
+                        const free = u.present && typeof u.freeMb === 'number' ? (u.freeMb >= 1024 ? (u.freeMb / 1024).toFixed(1) + ' GB' : u.freeMb + ' MB') : '--';
+                        return [['USB stick', u.present ? u.label || 'found' : 'none'], ['Free', free], ['Runs', String(history.runs.length)], ['Run files', String(c.files)]];
+                    },
+                    note: () => usbMsg || (ok() ? 'Ready.' : 'No USB stick found: plug one in (the "mdev USB helper" from the Store finds it).'),
+                    actions: () => (ok() ? [{ label: 'Save to USB', primary: true, run: () => { act.saveUsb(); return null; } }] : []),
+                }); },
+            };
+            const before = ctx.kitFirstRows;
+            ctx.kitFirstRows = () => (typeof before === 'function' ? before() : []).concat([row]);
+        })();
         log.info('perf: ready (' + history.runs.length + ' runs in the history)');
     },
 });

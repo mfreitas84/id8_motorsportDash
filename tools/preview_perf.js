@@ -45,7 +45,7 @@ const drivers = ['Driver 1', 'Driver 1', 'Driver 2', 'Driver 1', 'Guest', 'Drive
 const shot = (name, page, fn) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Run', 'History', 'Save USB'], page, [brand.miniBadge(), { text: 'v' + JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).version, color: 'dim' }]);
+    G.frame(r, t, ['Run', 'History'], page, [brand.miniBadge(), { text: 'v' + JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8')).version, color: 'dim' }]);
     fn(r);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);

@@ -647,6 +647,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 1.0.3 (2026-12-08): the **range detail header** no longer shows the whole run's peak / run time / distance / slope (owner:
   not relevant there, the range's own line has them): GPS Hz + sats and **max accel x.xx g** over that range
   (`perf.js maxAccelG`: GPS speed slope over +-2 samples, only points inside the range). Run summary header unchanged.
+- 1.0.4 (2026-12-08): **Save to USB = a Settings row** (owner: same as Track Dash 0.1.48): the header tab is gone (Run /
+  History / Settings); row at the top after Driver, card with stick, free space, runs, run files; Save button only while a
+  stick is found, else the note says why; the last copy message in the note. HMI BTN_USB kept for the software path.
 
 ## App Manager (`apps/mdev_manager`, 0.1.0) + `agent.js` in every app (2026-12-01)
 - Owner wanted: per app running?, Stop, memory / CPU, logs list / read / copy to USB / delete; header = how many of OUR
