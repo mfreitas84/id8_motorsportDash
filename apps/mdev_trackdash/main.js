@@ -154,6 +154,7 @@ mgu.run({
         let listScroll = 0, listMax = 0;                           // Tracks page list (px; draw.tracks says how far it can go)
         let lapScroll = 0, lapMax = 0;                             // Laps page list
         let overlaySeen = { t: 0, n: 0 };                         // Laps page: overlay CSVs there are (read every 2 s)
+        let lapFilter = { driver: null, run: null, track: null }, filterOpen = null;     // Laps page filters (1.0.5)
         let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -171,7 +172,7 @@ mgu.run({
 
         // ---- actions (header tabs, HMI bar buttons and page buttons all land here) -------------------
         const act = {
-            page: (i) => { page = i; },
+            page: (i) => { page = i; filterOpen = null; },
             toggleRec: () => {
                 if (logger.on) {
                     // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
@@ -243,7 +244,10 @@ mgu.run({
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
             layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
-            colourMenu: () => { colourOpen = !colourOpen; },
+            colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
+            // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
+            filterMenu: (k) => { filterOpen = filterOpen === k ? null : k; colourOpen = false; },
+            filter: (k, val) => { lapFilter = Object.assign({}, lapFilter, { [k]: val }); filterOpen = null; lapScroll = 0; },
             zoomIn: () => zoom.zoomIn(), zoomOut: () => zoom.zoomOut(), zoomFit: () => zoom.fit(),      // Laps: track layout zoom
             colour: (c) => { S.set('lapColour', c); colourOpen = false; },                     // White / Speed / G (kept)
             // Laps page "Export overlay" (1.0.4): the overlay CSVs to <VIN>_logs/Track Dash/overlay/ (the one being written: flushed first)
@@ -256,7 +260,7 @@ mgu.run({
                     .then((r) => toast(r.copied ? 'Overlay CSV: ' + r.copied + ' file' + (r.copied > 1 ? 's' : '') + ' saved to USB' : 'Overlay CSV: all ' + r.total + ' already on the stick'),
                         (e) => toast('Export overlay: ' + (/no log yet/.test(e.message) ? 'no overlay data yet (it is recorded on a timed track)' : e.message)));
             },
-            clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapPop = null; toast('Lap session cleared (track bests kept)'); },
+            clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapFilter = { driver: null, run: null, track: null }; filterOpen = null; lapPop = null; toast('Lap session cleared (track bests kept)'); },
             closeLapPop: () => { lapPop = null; },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
             startFinish: () => {
@@ -470,7 +474,7 @@ mgu.run({
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
                 if (now - overlaySeen.t > 2000) overlaySeen = { t: now, n: overlay.files().length };
-                const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car', overlayFiles: dm ? 0 : overlaySeen.n };
+                const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, filter: lapFilter, filterOpen, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car', overlayFiles: dm ? 0 : overlaySeen.n };
                 if (lapLayout) {
                     // the track shown: the one here, else the session's first; its best lap's path for the colours
                     const id = track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;
@@ -490,7 +494,7 @@ mgu.run({
             if (!agent.stopped) alerts.update(d, m.tyres, now);
             const al = alerts.overlay();
             if (lapPop && now - lapPop.t > LAP_POP_MS) lapPop = null;
-            zoomRect = page === P_LAPS && lapLayout && !colourOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
+            zoomRect = page === P_LAPS && lapLayout && !colourOpen && !filterOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
             zoomSkip = (lastLv && lastLv.zoomSkip) || [];
             holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {

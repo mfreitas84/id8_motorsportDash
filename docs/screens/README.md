@@ -42,8 +42,20 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page before the first lap**  
 ![Laps page before the first lap](mdev_trackdash/2-laps-empty.png)
 
+**Laps page: Run filter open**  
+![Laps page: Run filter open](mdev_trackdash/2-laps-filter-menu.png)
+
+**Laps page: filtered by driver and track (3 of 12 laps)**  
+![Laps page: filtered by driver and track (3 of 12 laps)](mdev_trackdash/2-laps-filtered.png)
+
 **Laps page: a session of laps, best green, Export overlay / Clear session**  
 ![Laps page: a session of laps, best green, Export overlay / Clear session](mdev_trackdash/2-laps-page.png)
+
+**Laps page: the list scrolled**  
+![Laps page: the list scrolled](mdev_trackdash/2-laps-scrolled.png)
+
+**Laps page: two tracks in one session (Track column, filters)**  
+![Laps page: two tracks in one session (Track column, filters)](mdev_trackdash/2-laps-two-tracks.png)
 
 **Laps page: track layout coloured by total G**  
 ![Laps page: track layout coloured by total G](mdev_trackdash/2-layout-g.png)

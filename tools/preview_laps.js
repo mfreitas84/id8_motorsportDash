@@ -42,6 +42,16 @@ const shot = (name, v, pop) => {
     fs.writeFileSync(path.join(outDir, name), cv.png());
 };
 shot('laps-page.png', { session, gps: 'usb', overlayFiles: 1 });
+// a longer session on two tracks (1.0.5: scroll, Track column, filters)
+const raw2 = raw.concat([1, 2, 3, 4, 5].map((n) => mk(4, n, 98200 + n * 310, { track: 'jarama', name: 'Jarama', driver: n % 2 ? 'Driver 1' : 'Driver 2', date: '2026-12-03T10:1' + n + ':00Z' })));
+const bestOf = {}; raw2.forEach((l) => { if (!bestOf[l.track] || l.ms < bestOf[l.track]) bestOf[l.track] = l.ms; });
+const session2 = Object.assign({}, session, { runs: 4, count: raw2.length,
+    laps: raw2.slice().reverse().map((l) => Object.assign({}, l, { best: l.ms === bestOf[l.track], diff: l.ms - bestOf[l.track] })),
+    tracks: session.tracks.concat([{ id: 'jarama', name: 'Jarama', sessionBest: bestOf.jarama, ever: null }]) });
+shot('laps-two-tracks.png', { session: session2, gps: 'usb', overlayFiles: 1 });
+shot('laps-scrolled.png', { session: session2, gps: 'usb', overlayFiles: 1, listScroll: 46 * 4 });
+shot('laps-filter-menu.png', { session: session2, gps: 'usb', overlayFiles: 1, filterOpen: 'run' });
+shot('laps-filtered.png', { session: session2, gps: 'usb', overlayFiles: 1, filter: { driver: 'Driver 1', run: null, track: 'jarama' } });
 shot('laps-empty.png', { session: { id: 's2', started: '2026-12-02T12:00:00Z', runs: 0, count: 0, laps: [], tracks: [] }, gps: 'car', track: { name: 'Estoril' } });
 const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.tracks[0], { sessionBest: 100500 })] });
 [['popup-best', mk(2, 2, 101420), session], ['popup-slower', mk(3, 2, 101990), session],

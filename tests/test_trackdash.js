@@ -806,6 +806,40 @@ test('SC: boost (0.01 bar) and gearbox oil (raw - 48)', () => {
     assert.strictEqual(SC.gearbox({ valueTemperatureTransmissionOil: 255 }), null);
 });
 
+test('Laps page (1.0.5): Track column always, filters by driver / run / track, list scrolls over the filtered laps', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const mk = (run, lap, track, driver) => ({ run, lap, track, name: track.toUpperCase(), driver, ms: 90000 + run * 1000 + lap, diff: 0, best: false });
+    const laps = [];
+    for (let i = 1; i <= 20; i++) laps.push(mk(1 + (i > 10 ? 1 : 0) + (i > 15 ? 1 : 0), i, i > 15 ? 'jarama' : 'estoril', i % 2 ? 'Driver 1' : 'Driver 2'));
+    const o = draw.lapFilterOptions(laps);
+    assert.deepStrictEqual(o.driver, ['Driver 1', 'Driver 2']); assert.deepStrictEqual(o.run, [3, 2, 1]); assert.deepStrictEqual(o.track, ['estoril', 'jarama']);
+    assert.strictEqual(laps.filter((l) => draw.lapMatches(l, { driver: 'Driver 1', run: null, track: 'jarama' })).length, 2);
+    assert.strictEqual(laps.filter((l) => draw.lapMatches(l, {})).length, 20);
+    const draws = (v) => { const out = [], texts = [], origB = G.button; G.button = function (cv, th, x, y, w, h, label) { out.push(String(label)); return origB.apply(this, arguments); };
+        try { const r = new Recorder(1600, 520); r.own = true; const tx = r.text; r.text = function (s) { texts.push(String(s)); return tx.apply(this, arguments); };
+            draw.laps(r, t, v, new Proxy({}, { get: () => () => {} })); } finally { G.button = origB; }
+        return { buttons: out.join('|'), texts }; };
+    const session = { laps, tracks: [], count: 20, runs: 3, started: '2026-12-08T10:00:00Z' };
+    const a = draws({ session });
+    assert.ok(a.texts.indexOf('TRACK') >= 0 && a.texts.indexOf('ESTORIL') >= 0, 'Track column with one track too');
+    assert.ok(/Driver: All/.test(a.buttons) && /Run: All/.test(a.buttons) && /Track: All/.test(a.buttons));
+    const v = { session, listScroll: 0 }; draws(v);
+    assert.ok(v.listMaxPx > 0, 'the list scrolls');
+    const f = { session, filter: { driver: null, run: 3, track: null } }; const b = draws(f);
+    assert.strictEqual(f.listMaxPx, 0, '5 laps fit: no scroll');
+    assert.ok(b.texts.indexOf('5 of 20 laps') >= 0 && /Run: 3/.test(b.buttons));
+    const m = draws({ session, filterOpen: 'track' });
+    assert.ok(/\|All\|ESTORIL\|JARAMA/.test(m.buttons), 'track menu: ' + m.buttons);
+    const none = draws({ session, filter: { driver: 'Driver 9' } });
+    assert.ok(none.texts.indexOf('No laps match the filter') >= 0);
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/filter: \(k, val\) => \{ lapFilter = .*lapScroll = 0;/.test(main) && /lapFilter = \{ driver: null, run: null, track: null \}; filterOpen = null;/.test(main));
+});
+
 /** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */
 test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, speed / G ramp', () => {
     const draw = require(path.join(APP, 'draw'));

@@ -551,19 +551,24 @@ function laps(cv, t, v, act) {
     const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), W = sp.x1 - sp.x0, gap = 16;
     const S = v.session, listW = Math.round(W * 0.6);
     const L = G.panel(cv, t, sp.x0, top, listW, bottom - top, 'Lap session');
-    const multi = S.tracks.length > 1;
-    // columns: run, lap, time, diff, top speed, driver (and the track when the session has more than one)
-    const cx = { run: L.x + 24, lap: L.x + 104, time: L.x + 330, diff: L.x + 470, top: L.x + 600, driver: L.x + 640, track: L.x + L.w * 0.78 };
+    // columns: run, lap, time, diff, top speed, driver, track (always: 1.0.5, owner: a session can hold several tracks)
+    const cx = { run: L.x + 24, lap: L.x + 88, time: L.x + 290, diff: L.x + 405, top: L.x + 520, driver: L.x + 548, track: L.x + L.w * 0.72 };
     const hy = L.y + 74;
     const head = (s, x, align) => cv.text(s, x, hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: align || 'left' });
     head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('TOP KM/H', cx.top, 'right'); head('DRIVER', cx.driver);
-    if (multi) head('TRACK', cx.track);
+    head('TRACK', cx.track);
     const ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - y0) / ROW));
-    const list = S.laps;
+    // filters (1.0.5, owner): driver and / or run and / or track; v.filter = { driver, run, track } (null = all)
+    const F = v.filter || {}, opts = lapFilterOptions(S.laps);
+    const list = S.laps.filter((l) => lapMatches(l, F));
+    const filtered = list.length !== S.laps.length;
     const first = Math.max(0, Math.min(Math.max(0, list.length - fit), Math.floor((v.listScroll || 0) / ROW)));
     v.listMaxPx = Math.max(0, list.length - fit) * ROW;
     const cut = (s, size, w) => { s = String(s || ''); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
-    if (!list.length) {
+    if (!list.length && S.laps.length) {
+        cv.text('No laps match the filter', L.x + L.w / 2, L.y + L.h / 2 - 10, 32, t.dim, { align: 'center', font: 'bold' });
+        cv.text(S.laps.length + ' lap' + (S.laps.length === 1 ? '' : 's') + ' in the session.', L.x + L.w / 2, L.y + L.h / 2 + 30, 22, t.dim, { align: 'center', literal: true });
+    } else if (!list.length) {
         cv.text('No laps yet', L.x + L.w / 2, L.y + L.h / 2 - 10, 32, t.dim, { align: 'center', font: 'bold' });
         cv.text(v.track ? 'Cross the start / finish of ' + v.track.name + ' to start timing.' : 'Laps are timed on a saved circuit or stage (Tracks page).',
             L.x + L.w / 2, L.y + L.h / 2 + 30, 22, t.dim, { align: 'center' });
@@ -578,8 +583,8 @@ function laps(cv, t, v, act) {
         if (l.best) cv.text('BEST', cx.diff, mid, 18, GREEN, { font: 'bold', align: 'right', spacing: 1.5 });
         else cv.text(deltaText(l.diff), cx.diff, mid, 24, l.diff > 0 ? t.dim : GREEN, { font: 'num', align: 'right' });
         cv.text(typeof l.vmax === 'number' ? String(l.vmax) : '--', cx.top, mid, 24, typeof l.vmax === 'number' ? t.text : t.dim, { font: 'num', align: 'right' });
-        cv.text(cut(l.driver || '-', 22, (multi ? cx.track : L.x + L.w - 30) - cx.driver - 16), cx.driver, mid, 22, t.text, { literal: true });
-        if (multi) cv.text(cut(l.name, 20, L.x + L.w - 40 - cx.track), cx.track, mid, 20, t.dim, { literal: true });
+        cv.text(cut(l.driver || '-', 20, cx.track - cx.driver - 12), cx.driver, mid, 20, t.text, { literal: true });
+        cv.text(cut(l.name || l.track, 20, L.x + L.w - 40 - cx.track), cx.track, mid, 20, t.dim, { literal: true });
     });
     if (list.length > fit) {
         const bx = L.x + L.w - 22, bh0 = fit * ROW - 8;
@@ -589,10 +594,35 @@ function laps(cv, t, v, act) {
         if (cv.own) cv.scroll = { y: y0, bar: { x: bx - 4, y: y0, w: 14, h: bh0 } };
     }
 
+    // the filter buttons in the panel's title row; their drop-down is drawn last (over everything)
+    const fw = 196, fh = 44, fy = L.y + 8, fx0 = L.x + L.w - 16 - 3 * fw - 2 * 10;
+    const FILTERS = [['driver', 'Driver'], ['run', 'Run'], ['track', 'Track']];
+    const valueText = (k, val) => (val === null || val === undefined ? 'All' : k === 'track' ? (opts.trackNames[val] || val) : String(val));
+    FILTERS.forEach(([k, label], i) => {
+        const on = F[k] !== null && F[k] !== undefined, open = v.filterOpen === k;
+        G.button(cv, t, fx0 + i * (fw + 10), fy, fw, fh, cut(label + ': ' + valueText(k, F[k]), 15, fw - 46) + (open ? '  ^' : '  v'),
+            () => (act.filterMenu || (() => {}))(k), on ? { primary: true, key: 'laps_f_' + k } : { key: 'laps_f_' + k, busy: !S.laps.length });
+    });
+    if (filtered) cv.text(list.length + ' of ' + S.laps.length + ' laps', fx0 - 14, fy + 30, 17, t.dim, { align: 'right', literal: true });
+    const menu = () => {
+        const k = v.filterOpen;
+        if (!k) return;
+        const i = FILTERS.findIndex((f) => f[0] === k), vals = [null].concat(opts[k]);
+        const bw = fw, bh = 40, per = Math.max(1, Math.floor((L.y + L.h - 12 - (fy + fh + 8)) / (bh + 4)));
+        const cols = Math.ceil(vals.length / per), mw = cols * (bw + 6) + 6;
+        const mx = Math.max(L.x + 8, Math.min(fx0 + i * (fw + 10), L.x + L.w - 8 - mw)), my = fy + fh + 4;
+        cv.roundRect(mx - 4, my - 2, mw + 8, Math.min(vals.length, per) * (bh + 4) + 8, 10, '#0c0d10');      // solid: the rows under it must not show through
+        vals.forEach((val, j) => {
+            const c = Math.floor(j / per), r = j % per, cur = (F[k] === undefined ? null : F[k]) === val;
+            G.button(cv, t, mx + 2 + c * (bw + 6), my + 4 + r * (bh + 4), bw, bh, cut(valueText(k, val), 15, bw - 20), () => (act.filter || (() => {}))(k, val),
+                cur ? { primary: true, key: 'laps_fv_' + k + '_' + j } : { key: 'laps_fv_' + k + '_' + j });
+        });
+    };
+
     // right: the best laps, the lap running, Clear session; or the track layout (1.0.1, owner: the button switches)
     const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Best laps');
     plain(cv, t, rx, top);
-    if (v.layout) return layoutBox(cv, t, R, v, act);                 // (draws its Best laps button over the map)
+    if (v.layout) { layoutBox(cv, t, R, v, act); menu(); return; }       // (draws its Best laps button over the map)
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
     let y = R.y + 76;
     const tw = R.w - 48;
@@ -614,6 +644,20 @@ function laps(cv, t, v, act) {
     const bw = (R.w - 48 - 12) / 2;
     G.button(cv, t, R.x + 24, by, bw, 54, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
     G.button(cv, t, R.x + 24 + bw + 12, by, bw, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
+    menu();
+}
+
+/** Laps page filters (1.0.5): the values the session's laps hold. { driver: [...], run: [...], track: [ids], trackNames }. */
+function lapFilterOptions(laps) {
+    const d = new Set(), r = new Set(), tr = new Set(), names = {};
+    laps.forEach((l) => { d.add(l.driver || '-'); r.add(l.run); tr.add(l.track); names[l.track] = l.name || l.track; });
+    return { driver: Array.from(d).sort(), run: Array.from(r).sort((a, b) => b - a), track: Array.from(tr).sort((a, b) => String(names[a]).localeCompare(names[b])), trackNames: names };
+}
+
+/** A lap passes the filters (null / undefined = any). */
+function lapMatches(l, F) {
+    return (F.driver === null || F.driver === undefined || (l.driver || '-') === F.driver) && (F.run === null || F.run === undefined || l.run === F.run)
+        && (F.track === null || F.track === undefined || l.track === F.track);
 }
 
 /* ---------------- Laps page: the track layout (1.0.1, owner) ---------------- */
@@ -835,4 +879,5 @@ function toast(cv, t, msg) {
     cv.text(msg, 800, y + 35, 26, t.text, { align: 'center' });
 }
 
-module.exports = { ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+module.exports = {
+    lapFilterOptions, lapMatches, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

@@ -611,6 +611,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   agent lists `data/overlay/*.csv` as kind `overlay` / "Overlay" (copy -> `<VIN>_logs/Track Dash/overlay/`, the same
   folder as Export overlay; not busy: appended once a second); the manager's Kinds grid gets an Overlay chip (6 chips, 3
   rows), on by default. An overlay file deleted while being written is started again (header first) at the next write.
+  **Laps page list** (owner): the list scrolls (since 1.0.1: drag on the page / controller, bar on the right; checked);
+  **Track column always** (a session can hold old laps from another track); **filters** Driver / Run / Track in the list's
+  title row (`draw.lapFilterOptions` / `lapMatches`, drop-down each, combine AND, red when set, "x of y laps" beside them,
+  "No laps match the filter"); kept in memory, back to All on Clear session, the list to its top on a change. Diffs stay
+  against each track's session best. Previews `node tools/preview_laps.js` (laps-two-tracks / scrolled / filter-menu /
+  filtered).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
