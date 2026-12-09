@@ -557,7 +557,8 @@ function laps(cv, t, v, act) {
     const head = (s, x, align) => cv.text(s, x, hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: align || 'left' });
     head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('TOP KM/H', cx.top, 'right'); head('DRIVER', cx.driver);
     head('TRACK', cx.track);
-    const ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - y0) / ROW));
+    // the session's buttons sit under the list (1.0.5, owner: they act on the whole session, every track)
+    const FOOT = 62, ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - FOOT - y0) / ROW));
     // filters (1.0.5, owner): driver and / or run and / or track; v.filter = { driver, run, track } (null = all)
     const F = v.filter || {}, opts = lapFilterOptions(S.laps);
     const list = S.laps.filter((l) => lapMatches(l, F));
@@ -624,6 +625,7 @@ function laps(cv, t, v, act) {
         });
     };
 
+    sessionFoot(cv, t, L, v, act);
     // right: the selected lap's information, or its track layout (1.0.5, owner: the box follows the lap selected on the left;
     // one button switches Layout <-> Lap info)
     const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Lap info');
@@ -631,15 +633,19 @@ function laps(cv, t, v, act) {
     if (v.layout) { layoutBox(cv, t, R, v, act); menu(); return; }       // (draws its Lap info button over the map)
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
     lapInfo(cv, t, R, v, S, cut);
-    const by = R.y + R.h - 76;
-    // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
-    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
-        R.x + 24, by - 14, 17, t.dim, { literal: true });
-    // Export overlay (1.0.4): the overlay CSVs for video tools to the USB stick (overlay_csv.js); grey until one is recorded
-    const bw = (R.w - 48 - 12) / 2;
-    G.button(cv, t, R.x + 24, by, bw, 54, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
-    G.button(cv, t, R.x + 24 + bw + 12, by, bw, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
     menu();
+}
+
+/** Under the Laps list (1.0.5): the session's size, Export overlay (1.0.4: the overlay CSVs for video tools to the USB
+ *  stick, grey until one is recorded) and Clear session (every lap of every track, pressed twice). */
+function sessionFoot(cv, t, L, v, act) {
+    const S = v.session, bh = 50, by = L.y + L.h - 12 - bh, bw = 232;
+    cv.roundRect(L.x + 12, by - 10, L.w - 24, 1.5, 0, G.withAlpha(t.text, 0.12));
+    // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
+    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10),
+        L.x + 24, by + bh / 2 + 7, 18, t.dim, { literal: true });
+    G.button(cv, t, L.x + L.w - 16 - 2 * bw - 12, by, bw, bh, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
+    G.button(cv, t, L.x + L.w - 16 - bw, by, bw, bh, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
 }
 
 /**
@@ -665,10 +671,10 @@ function lapInfo(cv, t, R, v, S, cut) {
     cv.text(cut('Run ' + sel.run + '  lap ' + sel.lap + (sel.driver ? '   ' + sel.driver : '') + (sel.date ? '   ' + sel.date.slice(0, 10) : ''), 17, tw),
         x0, R.y + 104, 17, t.dim, { literal: true });
     const cell = (c, r, label, value, colour, note) => {
-        const x = x0 + c * (tw / 2), y = R.y + 118 + r * 74;
-        cv.text(label, x, y + 14, 14, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text(value, x, y + 50, 32, colour || t.text, { font: 'num' });
-        if (note) cv.text(cut(note, 16, tw / 2 - 10), x, y + 70, 16, t.dim, { literal: true });
+        const x = x0 + c * (tw / 2), y = R.y + 128 + r * 104;
+        cv.text(label, x, y + 16, 15, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(value, x, y + 58, 38, colour || t.text, { font: 'num' });
+        if (note) cv.text(cut(note, 17, tw / 2 - 10), x, y + 82, 17, t.dim, { literal: true });
     };
     const isBest = st.best !== null && sel.ms === st.best;
     cell(0, 0, 'THIS LAP', lapText(sel.ms), isBest ? GREEN : t.text, isBest ? 'session best' : st.best !== null ? deltaText(sel.ms - st.best) + ' to the session best' : '');

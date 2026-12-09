@@ -623,6 +623,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   SPEED, all for that lap's track (`draw.lapStats`). Layout = that lap's own path: every lap now writes
   `data/laps/traces/<session>_<run>_<lap>.json` (~40 KB; memory in the demo), `LapTimer.lapTrace(run, lap)`; laps before
   1.0.5 only have the session best's path. Gone with Clear session. Preview laps-selected-estoril.png.
+  **Session buttons under the list** (owner: Clear session clears every track's laps, Export overlay exports them all):
+  "N laps, M runs since", Export overlay, Clear session in a strip at the bottom of the left box (`draw.sessionFoot`,
+  one list row less); the right box is all lap info / layout.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
