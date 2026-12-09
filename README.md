@@ -16,7 +16,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 Store tools (root helpers, installed from the same source): **mdev USB helper** 0.1.2 ([`tools/mdev-usb`](tools/mdev-usb),
 makes the stick writable only while an app copies) and **mdev USB GPS helper** 0.1.1 ([`tools/mdev-gps`](tools/mdev-gps),
 feeds an external USB GPS to the apps). The external 10 Hz GPS itself: [`tools/gps_bridge`](tools/gps_bridge) (Arduino
-Uno R4 sketch + GPS hat boards).
+Uno R4 sketch 0.1.14 + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
@@ -35,9 +35,10 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 - **Laps page:** every lap of the session (run, lap, driver, track, top speed, difference to the best; scrolls; filter by
   driver / run / track); tap a lap = the right box shows **that lap**: its time against the session best, best ever,
   session laps and top speed on its track, or its own **track layout** coloured by speed, total / lateral / longitudinal G, with zoom (double tap, drag);
-  **Export overlay** = a CSV for video overlay tools (Telemetry Overlay's Custom CSV) to the USB stick.
+  under the list: the session's lap / run count, **Export overlay** (a CSV for video overlay tools, Telemetry Overlay's
+  Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
-  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages.
+  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off).
 
 ### Performance 1.0.4
 - Standing starts (from 1 s stopped) and rolling starts (10 km/h before a range's low speed), timed on the USB GPS's fix
