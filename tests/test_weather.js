@@ -65,19 +65,38 @@ test('wired: setting, engine OBD 01 46, Tracks page records', () => {
     assert.ok(!/setInterval\([^)]*wx/i.test(main), 'no weather polling timer');
 });
 
-test('REC LOG weather columns (1.0.7): own Log values group, asked at REC LOG and per hour / area only', () => {
-    const { COLUMNS, LOG_GROUPS, logColumns } = require(path.join(APP, 'columns'));
-    const W = ['outside_c', 'wx_air_c', 'wx_rh_pct', 'wx_rain_mm', 'wx_wind_kmh', 'wx_cloud_pct', 'wx_code', 'wx_text'];
-    assert.deepStrictEqual(LOG_GROUPS.logWeather, W);
-    assert.deepStrictEqual(COLUMNS.slice(-W.length), W, 'appended: older columns keep their place');
-    assert.ok(W.every((c) => logColumns(() => true).indexOf(c) >= 0));
-    assert.ok(W.every((c) => logColumns((k) => k !== 'logWeather').indexOf(c) < 0), 'off = left out');
+test('session info file (1.0.7): header values beside the session, weather there and not in the rows', () => {
+    const os = require('os');
+    const { COLUMNS, LOG_GROUPS } = require(path.join(APP, 'columns'));
+    assert.ok(!COLUMNS.some((c) => /^wx_|^outside_c$/.test(c)) && !LOG_GROUPS.logWeather, 'no weather columns in the rows');
+    const { SessionInfo } = require(path.join(APP, 'session_info'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'info-'));
+    const si = new SessionInfo(null);
+    si.start(dir, '20261209-101500', { app: 'mdev_trackdash', version: '1.0.7', format: 'both', weather: true });
+    assert.deepStrictEqual(si.current(), ['info_20261209-101500.csv']);
+    assert.ok(fs.existsSync(path.join(dir, 'info_20261209-101500.csv')), 'written at the start');
+    const wx1 = { t: 17.4, rh: 60, rain: 0, code: 2, wind: 12.3, cloud: 40 }, wx2 = { t: 19.1, rh: 55, rain: 0.4, code: 61, wind: 20, cloud: 90 };
+    si.note({ driver: 'Driver 1', track: 'Estoril', gps: 'usb', rows: 10, outside: 16, wx: wx1, wxHour: '2026-12-09T10' });
+    si.note({ driver: 'Driver 2', track: 'Estoril', gps: 'car', rows: 20, outside: 18.5, wx: wx2, wxHour: '2026-12-09T11' });
+    si.note({ outside: 15 });
+    si.stop(1234);
+    assert.deepStrictEqual(si.current(), []);
+    const kv = {}; fs.readFileSync(path.join(dir, 'info_20261209-101500.csv'), 'utf8').trim().split('\n').forEach((l) => { const k = l.split(',')[0]; kv[k] = l.slice(k.length + 1); });
+    assert.strictEqual(kv.key, 'value');
+    assert.strictEqual(kv.rows, '1234'); assert.strictEqual(kv.driver, 'Driver 1 / Driver 2'); assert.strictEqual(kv.gps, 'usb / car'); assert.strictEqual(kv.track, 'Estoril');
+    assert.ok(kv.started && kv.ended && Number(kv.duration_s) >= 0);
+    assert.deepStrictEqual([kv.outside_c_start, kv.outside_c_end, kv.outside_c_min, kv.outside_c_max], ['16', '15', '15', '18.5']);
+    assert.deepStrictEqual([kv.wx_start_text, kv.wx_start_air_c, kv.wx_end_text, kv.wx_end_rain_mm, kv.wx_end_code], ['Partly cloudy', '17.4', 'Rain', '0.4', '61']);
+    assert.strictEqual(kv.wx_hours_utc, '10h Partly cloudy 17 C | 11h Rain 19 C');
+    assert.ok(!/lat|lon|vin/i.test(Object.keys(kv).join(' ')), 'no position, no VIN');
+    const off = new SessionInfo(null); off.start(dir, '20261209-120000', { weather: false }); off.stop(0);
+    assert.ok(!/outside_c|wx_/.test(fs.readFileSync(path.join(dir, 'info_20261209-120000.csv'), 'utf8')), 'Weather off: no weather keys');
     const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     const st = app.settings.find((x) => x.key === 'logWeather');
-    assert.ok(st && st.group === 'Log values' && st.default === true);
+    assert.ok(st && st.group === 'Log values' && st.default === true && /session info/.test(st.label));
     const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
-    assert.ok(/key = 'here\|' \+ iso\.slice\(0, 13\)/.test(main) && /if \(key === wxRecKey \|\| now < wxRecRetry\) return;/.test(main));
-    assert.ok(/outside_c: dm \? null : amb/.test(main) && /wxRec = null; wxRecKey = ''; wxRecRetry = 0;/.test(main));
+    assert.ok(/info\.start\(logger\.dir, stamp/.test(main) && /info\.stop\(st\.rows\)/.test(main) && /info\.current\(\)\) \}/.test(main) && /gps10\.current\(\), info\.current\(\)\);/.test(main));
+    assert.ok(/key = 'here\|' \+ iso\.slice\(0, 13\)/.test(main) && /if \(key === wxRecKey \|\| now < wxRecRetry\) return;/.test(main), 'asked per hour / area only');
 });
 
 (async () => {

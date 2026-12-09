@@ -64,7 +64,8 @@ const { Demo } = require('./demo');
 const { Debug } = require('./debug');
 const { Stats, ViewMax, STATS } = require('./stats');
 const { EngineReads } = require('./engine_reads');
-const { Weather, codeText: weatherCode } = require('./weather');
+const { Weather } = require('./weather');
+const { SessionInfo } = require('./session_info');
 const { UdsGuard } = require('./uds_guard');
 const { gearText } = require('./inputs');
 
@@ -117,9 +118,11 @@ mgu.run({
         // A failure is tried again after 15 min, at most 3 times a record (laps.js WX_TRIES). Nothing polls otherwise.
         const weather = new Weather(log);
         const wxSeen = new Map();                                 // 'track|YYYY-MM-DDTHH' -> wx
-        // REC LOG's weather columns (1.0.7): the conditions where the car is, asked when a recording starts and again only
+        // REC LOG's session weather (1.0.7, session_info.js): the conditions where the car is, asked when a recording starts and again only
         // when the hour or the area (0.1 deg, ~10 km) changes: one or two requests an hour of recording; 15 min after a failure
         let wxRec = null, wxRecKey = '', wxRecRetry = 0;
+        const info = new SessionInfo(log);
+        let infoAt = 0;
         const wxRecTick = (now, at, dm) => {
             if (!logger.on || dm || !at || S.get('weatherNet') === false || S.get('logWeather') === false || weather.busy) return;
             const iso = new Date(now).toISOString(), key = 'here|' + iso.slice(0, 13) + '|' + at[0].toFixed(1) + '|' + at[1].toFixed(1);
@@ -171,12 +174,12 @@ mgu.run({
         // App Manager (apps/mdev_manager): status, Stop / Resume, logs. Stop = idle, never a process exit
         const agent = new Agent(ctx, {
             usb,
-            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current(), gps10.current()) },
+            logs: [{ cat: 'session', label: 'Sessions', dir: logger.dir, match: /\.csv$/, busy: () => logger.current().concat(gnss.current(), gps10.current(), info.current()) },
                 { cat: 'laps', label: 'Laps', dir: lapsDir, match: /\.csv$/, busy: () => [] },
                 // overlay CSVs (1.0.4): appended once a second, so a copy is whole up to the last second (as Export overlay)
                 { cat: 'overlay', label: 'Overlay', dir: overlay.dir, match: /\.csv$/, busy: () => [] }],
             onStop: () => {
-                if (logger.on) { logger.stop(); stats.hold(Date.now()); }
+                if (logger.on) { const rows = logger.status().rows; logger.stop(); stats.hold(Date.now()); info.stop(rows); }
                 gnss.stop();
                 gps10.stop();
                 overlay.stop();
@@ -215,7 +218,7 @@ mgu.run({
                     // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
                     // with Log format = Track Analyser ("Log saved: 0 rows" though the file was written; owner, 0.1.27)
                     const st = logger.status(), files = logger.current().length;
-                    logger.stop(); stats.hold(Date.now()); gnss.stopCsv(); gps10.stop();
+                    logger.stop(); stats.hold(Date.now()); gnss.stopCsv(); gps10.stop(); info.stop(st.rows);
                     toast('Log saved: ' + st.rows + ' rows' + (files > 1 ? ' in ' + files + ' files' : ''));
                     return;
                 }
@@ -223,12 +226,14 @@ mgu.run({
                 logOn = {}; logCols.forEach((c) => { logOn[c] = true; });
                 if (logger.start()) {
                     stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + '));
-                    wxRec = null; wxRecKey = ''; wxRecRetry = 0;         // weather columns: asked afresh for this recording
+                    wxRec = null; wxRecKey = ''; wxRecRetry = 0;         // session weather: asked afresh for this recording
                     // GPS test: its own CSV beside the session's, same time in the name
                     const m = /(\d{8})[-_](\d{6})/.exec(logger.current()[0] || '');
                     const stamp = m ? m[1] + '-' + m[2] : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
                     if (gnssOn() && !demoWas) gnss.startCsv(logger.dir, stamp);
                     if (!demoWas) gps10.start(logger.dir, stamp);          // every USB GPS fix (written only while one arrives)
+                    info.start(logger.dir, stamp, { app: ctx.spec && ctx.spec.id, version: ctx.spec && ctx.spec.version, format: S.get('logFormat') || 'both',
+                        weather: S.get('logWeather') !== false });
                 }
                 else toast('Cannot record: ' + logger.error);
             },
@@ -237,7 +242,7 @@ mgu.run({
                 const u = usb.status();
                 if (!u.present) return toast('Save USB: ' + (u.why || 'no USB stick'));
                 toast('Save USB: copying to ' + (u.label || 'the stick') + '...');
-                const skip = logger.current().concat(gnss.current(), gps10.current());   // still recording
+                const skip = logger.current().concat(gnss.current(), gps10.current(), info.current());   // still recording
                 // the session logs, then the lap sessions (laps.js CSVs): where the App Manager copies them too
                 const none = (e) => (/no log yet/.test(e.message) ? { copied: 0, total: 0, none: true } : Promise.reject(e));
                 return usb.save(logger.dir, skip, ['Track Dash', 'session']).catch(none)
@@ -468,12 +473,13 @@ mgu.run({
                     row['tyre_p_' + k + '_raw'] = dm || !inputs.v.tyreP ? null : inputs.v.tyreP[k];
                     row['tyre_t_' + k + '_raw'] = dm || !inputs.v.tyreT ? null : inputs.v.tyreT[k];
                 });
-                // 1.0.7: weather (Log values > Weather)
-                const amb = ambientNow();
+                // 1.0.7: the session's header values (session_info.js: info_<time>.csv), weather included (Log values > Weather)
                 wxRecTick(now, fixLL || (track && track.detect && G.isNum(track.detect.lat) ? [track.detect.lat, track.detect.lon] : null), dm);
-                const w = dm ? null : wxRec;
-                Object.assign(row, { outside_c: dm ? null : amb, wx_air_c: w && w.t, wx_rh_pct: w && w.rh, wx_rain_mm: w && w.rain, wx_wind_kmh: w && w.wind,
-                    wx_cloud_pct: w && w.cloud, wx_code: w && w.code, wx_text: w ? weatherCode(w.code) : null });
+                if (now - infoAt >= 1000) {
+                    infoAt = now;
+                    info.note({ driver: driverNow(), track: track ? track.name || track.id : '', gps: row.gps_src, demo: dm, rows: logger.status().rows,
+                        outside: dm ? null : ambientNow(), wx: dm ? null : wxRec, wxHour: wxRecKey.split('|')[1] || '' });
+                }
                 // a group turned off (Settings > Log: ...) goes as null to both formats
                 Object.keys(row).forEach((k) => { if (!logOn[k]) row[k] = null; });
                 logger.row(row);

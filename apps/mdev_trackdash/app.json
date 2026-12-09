@@ -138,7 +138,7 @@
     { "key": "logDriver", "label": "Driver: throttle, brake, steering, gear", "type": "bool", "default": true, "group": "Log values" },
     { "key": "logDynamics", "label": "Dynamics: g, yaw", "type": "bool", "default": true, "group": "Log values" },
     { "key": "logRaw", "label": "Raw / calibration values", "type": "bool", "default": true, "group": "Log values" },
-    { "key": "logWeather", "label": "Weather: outside air (car), conditions (internet)", "type": "bool", "default": true, "group": "Log values" },
+    { "key": "logWeather", "label": "Weather in the session info file (outside air, conditions)", "type": "bool", "default": true, "group": "Log values" },
     { "key": "statSpeed", "label": "Speed", "type": "bool", "default": true, "group": "Stats values" },
     { "key": "statRpm", "label": "RPM", "type": "bool", "default": true, "group": "Stats values" },
     { "key": "statGBrake", "label": "Braking G", "type": "bool", "default": true, "group": "Stats values" },

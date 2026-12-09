@@ -38,8 +38,8 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
   under the list: the session's lap / run count, **Export overlay** (a CSV for video overlay tools, Telemetry Overlay's
   Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
-  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off); the REC LOG
-  can carry the weather too (Settings > Log values > Weather).
+  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off); each REC LOG
+  session gets an info file beside it (start / end, rows, driver, track, GPS, and the weather: outside air + conditions).
 
 ### Performance 1.0.4
 - Standing starts (from 1 s stopped) and rolling starts (10 km/h before a range's low speed), timed on the USB GPS's fix

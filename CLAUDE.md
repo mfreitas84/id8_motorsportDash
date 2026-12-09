@@ -640,12 +640,15 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   can reach the internet is NOT known yet: Diagnostics tile "Weather" (ok / offline / no data) + report section. Only the
   track position and date go out. The middle box's "Best lap" line is gone (it is under the map now). Preview
   `node tools/preview_tracks.js`. Tests: test_weather.js, test_laps.js, test_trackdash.js.
-- 1.0.7 (2026-12-09): **weather in the REC LOG** (owner): Settings > Log values > "Weather: outside air (car), conditions
-  (internet)" (`logWeather`, default on) -> columns `outside_c` (OBD 01 46), `wx_air_c`, `wx_rh_pct`, `wx_rain_mm`,
-  `wx_wind_kmh`, `wx_cloud_pct`, `wx_code` (WMO), `wx_text` (appended at the end of COLUMNS). Internet conditions where
-  the car is (GPS fix, else the track's detect point), asked at REC LOG and again only when the hour or the 0.1 deg area
-  changes (`wxRecTick`, shares weather.js and the `wxSeen` cache; 15 min after a failure); empty while offline or with
-  "Weather from the internet" off. Column CSV only (the Track Analyser format has no frames for them).
+- 1.0.7 (2026-12-09): **session header values** (owner: weather is a header value, not a row value). `session_info.js`:
+  `logs/info_<time>.csv` beside each REC LOG session, two columns key,value: app, version, started, ended, duration_s,
+  rows, log_format, driver(s), track(s), gps sources, demo; with Settings > Log values > "Weather in the session info file"
+  (`logWeather`, default on): outside_c start / end / min / max (car, OBD 01 46) and wx_start_* / wx_end_* (text, air,
+  rh, rain, wind, cloud, WMO code) + wx_hours_utc (one line per hour). No position, no VIN. Written at REC LOG, every 60 s
+  and at STOP LOG (tmp + rename); busy while recording (Save USB / App Manager skip it), copied with the session.
+  Internet weather where the car is (GPS fix, else the track's detect point), asked at REC LOG and again only when the
+  hour or the 0.1 deg area changes (`wxRecTick`, shares weather.js and `wxSeen`; 15 min after a failure). The session
+  CSV has NO weather columns (a short-lived 1.0.7 draft had them).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
