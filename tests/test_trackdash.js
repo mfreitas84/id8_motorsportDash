@@ -883,7 +883,7 @@ test('Tracks page (1.0.6): records under the map - best lap, top speed, date, dr
     assert.ok(texts({ selId: 'estoril', bestOf: () => null, topOf: () => null }).indexOf('No timed laps on this track yet.') >= 0);
 });
 
-test('Tracks page (1.0.8): no REC LOG button on its map (only the Dash has it)', () => {
+test('Tracks page (1.0.8 / 1.0.9): no REC LOG button and no GPS status on its map (only the Dash has them)', () => {
     const draw = require(path.join(APP, 'draw'));
     const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
     const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
@@ -893,8 +893,8 @@ test('Tracks page (1.0.8): no REC LOG button on its map (only the Dash has it)',
     const out = []; const r = new Recorder(1600, 520); r.own = true;
     const tx = r.text; r.text = function (s) { out.push(String(s)); return tx.apply(this, arguments); };
     draw.tracks(r, t, { store, selId: 'estoril', track: null, pos: null, gpsState: 'ok', fixAge: 0, heading: 0,
-        logBtns: { rec: false, toggleRec: () => {} }, bestOf: () => null, topOf: () => null }, new Proxy({}, { get: () => () => {} }));
-    assert.ok(!out.some((x) => /REC LOG|STOP LOG/.test(x)), out.join('|'));
+        logBtns: { rec: false, toggleRec: () => {} }, gpsNoFix: true, gpsHz: 10, gpsSats: 12, bestOf: () => null, topOf: () => null }, new Proxy({}, { get: () => () => {} }));
+    assert.ok(!out.some((x) => /REC LOG|STOP LOG|no fix| Hz|No GPS/.test(x)), out.join('|'));
 });
 
 /** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */

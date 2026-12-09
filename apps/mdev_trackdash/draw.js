@@ -96,6 +96,8 @@ function drawMap(cv, t, r, m) {
         cv.text('Live trail ' + (m.trail.lengthM() / 1000).toFixed(2) + ' km', area.x + 6, area.y + area.h - 6, 22, t.dim);
         return;
     }
+    // the Tracks page (1.0.9, owner): the line only, no GPS status
+    if (m.clean) { cv.text('No track line yet', area.x + area.w / 2, area.y + area.h / 2, 26, t.dim, { align: 'center' }); return; }
     const msg = GPS_TEXT[m.gpsState] || GPS_TEXT.nodata;
     cv.text(msg[0], area.x + area.w / 2, area.y + area.h / 2, 32, t.dim, { align: 'center', font: 'bold' });
     if (msg[1]) cv.text(msg[1], area.x + area.w / 2, area.y + area.h / 2 + 40, 22, t.dim, { align: 'center' });
@@ -527,19 +529,18 @@ function tracks(cv, t, m, act) {
         }
     }
 
-    // the outline on the right: the track being made; else the selected track (the car's dot only when it is the
-    // track the car is on); else the track the car is on; else what the Dash shows (the live trail) - 0.1.33: no
+    // the outline on the right: the track being made; else the selected track (1.0.9, owner: the line only, no car dot
+    // and no GPS status); else the track the car is on; else what the Dash shows (the live trail) - 0.1.33: no
     // more "the first saved track" there, the Dash and this page show the same thing
     const mx = ix + infoW + gap, rect = { x: mx, y: top, w: sp.x1 - mx, h: bottom - top };
     if (mk) drawMake(cv, t, rect, m);
     else {
         const shown = m.store.get(m.selId) || m.track || null;
-        const onIt = shown && m.track && shown.id === m.track.id;
         // under the map (1.0.6, owner): the track's records over all sessions - best lap, top speed, each with its date,
         // driver and weather (the car's outside air + the internet's conditions at that hour)
         const recH = shown ? 150 : 0;
         const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
-        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, logBtns: null }));
+        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true }));
         if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box

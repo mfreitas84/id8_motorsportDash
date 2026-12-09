@@ -652,6 +652,9 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   CSV has NO weather columns (a short-lived 1.0.7 draft had them).
 - 1.0.8 (2026-12-09): REC LOG only on the Dash map (owner): the Tracks page's map inherited `m.logBtns` and drew it
   too; `draw.tracks` now passes `logBtns: null` (test_trackdash.js).
+- 1.0.9 (2026-12-09): Tracks page map = the track line only (owner): no car dot, no GPS status ("no fix" / Hz /
+  sats / GPS messages; `clean: true` in drawMap). The middle box's "GPS: ..." line stays. Recording a new circuit / stage
+  still shows the car's dot.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
