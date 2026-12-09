@@ -8,7 +8,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | Version | What it is | State |
 |---|---|---|---|
-| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.6** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.7** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
 | [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
 | [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
 | [App Manager](apps/mdev_manager) (`mdev_manager`) | **1.0.1** | Status, Stop / Resume, logs and USB stick of the apps above | Released, in use on the car |
@@ -20,7 +20,7 @@ Uno R4 sketch 0.1.14 + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
-### Track Dash 1.0.6
+### Track Dash 1.0.7
 - **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
   gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
 - **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
@@ -38,7 +38,8 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
   under the list: the session's lap / run count, **Export overlay** (a CSV for video overlay tools, Telemetry Overlay's
   Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
-  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off).
+  overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off); the REC LOG
+  can carry the weather too (Settings > Log values > Weather).
 
 ### Performance 1.0.4
 - Standing starts (from 1 s stopped) and rolling starts (10 km/h before a range's low speed), timed on the USB GPS's fix

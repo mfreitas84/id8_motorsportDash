@@ -65,6 +65,21 @@ test('wired: setting, engine OBD 01 46, Tracks page records', () => {
     assert.ok(!/setInterval\([^)]*wx/i.test(main), 'no weather polling timer');
 });
 
+test('REC LOG weather columns (1.0.7): own Log values group, asked at REC LOG and per hour / area only', () => {
+    const { COLUMNS, LOG_GROUPS, logColumns } = require(path.join(APP, 'columns'));
+    const W = ['outside_c', 'wx_air_c', 'wx_rh_pct', 'wx_rain_mm', 'wx_wind_kmh', 'wx_cloud_pct', 'wx_code', 'wx_text'];
+    assert.deepStrictEqual(LOG_GROUPS.logWeather, W);
+    assert.deepStrictEqual(COLUMNS.slice(-W.length), W, 'appended: older columns keep their place');
+    assert.ok(W.every((c) => logColumns(() => true).indexOf(c) >= 0));
+    assert.ok(W.every((c) => logColumns((k) => k !== 'logWeather').indexOf(c) < 0), 'off = left out');
+    const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const st = app.settings.find((x) => x.key === 'logWeather');
+    assert.ok(st && st.group === 'Log values' && st.default === true);
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/key = 'here\|' \+ iso\.slice\(0, 13\)/.test(main) && /if \(key === wxRecKey \|\| now < wxRecRetry\) return;/.test(main));
+    assert.ok(/outside_c: dm \? null : amb/.test(main) && /wxRec = null; wxRecKey = ''; wxRecRetry = 0;/.test(main));
+});
+
 (async () => {
     for (const [name, fn] of tests) { await fn(); passed++; console.log('ok   ' + name); }
     console.log(passed + ' passed');

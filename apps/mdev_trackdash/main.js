@@ -64,7 +64,7 @@ const { Demo } = require('./demo');
 const { Debug } = require('./debug');
 const { Stats, ViewMax, STATS } = require('./stats');
 const { EngineReads } = require('./engine_reads');
-const { Weather } = require('./weather');
+const { Weather, codeText: weatherCode } = require('./weather');
 const { UdsGuard } = require('./uds_guard');
 const { gearText } = require('./inputs');
 
@@ -117,6 +117,19 @@ mgu.run({
         // A failure is tried again after 15 min, at most 3 times a record (laps.js WX_TRIES). Nothing polls otherwise.
         const weather = new Weather(log);
         const wxSeen = new Map();                                 // 'track|YYYY-MM-DDTHH' -> wx
+        // REC LOG's weather columns (1.0.7): the conditions where the car is, asked when a recording starts and again only
+        // when the hour or the area (0.1 deg, ~10 km) changes: one or two requests an hour of recording; 15 min after a failure
+        let wxRec = null, wxRecKey = '', wxRecRetry = 0;
+        const wxRecTick = (now, at, dm) => {
+            if (!logger.on || dm || !at || S.get('weatherNet') === false || S.get('logWeather') === false || weather.busy) return;
+            const iso = new Date(now).toISOString(), key = 'here|' + iso.slice(0, 13) + '|' + at[0].toFixed(1) + '|' + at[1].toFixed(1);
+            if (key === wxRecKey || now < wxRecRetry) return;
+            if (wxSeen.has(key)) { wxRec = wxSeen.get(key); wxRecKey = key; return; }
+            wxRecKey = key;
+            weather.at(at[0], at[1], iso).then((wx) => {
+                if (wx) { wxSeen.set(key, wx); wxRec = wx; } else { wxRecKey = ''; wxRecRetry = Date.now() + 15 * 60000; }
+            });
+        };
         let wxDue = true, wxRetryAt = 0, wxNext = 0;
         const wxTick = (now) => {
             if ((!wxDue && (!wxRetryAt || now < wxRetryAt)) || now < wxNext || weather.busy || S.get('weatherNet') === false || demoWas) return;
@@ -210,6 +223,7 @@ mgu.run({
                 logOn = {}; logCols.forEach((c) => { logOn[c] = true; });
                 if (logger.start()) {
                     stats.reset(Date.now()); statsFrom = 'rec'; toast('Recording to ' + logger.current().join(' + '));
+                    wxRec = null; wxRecKey = ''; wxRecRetry = 0;         // weather columns: asked afresh for this recording
                     // GPS test: its own CSV beside the session's, same time in the name
                     const m = /(\d{8})[-_](\d{6})/.exec(logger.current()[0] || '');
                     const stamp = m ? m[1] + '-' + m[2] : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
@@ -454,6 +468,12 @@ mgu.run({
                     row['tyre_p_' + k + '_raw'] = dm || !inputs.v.tyreP ? null : inputs.v.tyreP[k];
                     row['tyre_t_' + k + '_raw'] = dm || !inputs.v.tyreT ? null : inputs.v.tyreT[k];
                 });
+                // 1.0.7: weather (Log values > Weather)
+                const amb = ambientNow();
+                wxRecTick(now, fixLL || (track && track.detect && G.isNum(track.detect.lat) ? [track.detect.lat, track.detect.lon] : null), dm);
+                const w = dm ? null : wxRec;
+                Object.assign(row, { outside_c: dm ? null : amb, wx_air_c: w && w.t, wx_rh_pct: w && w.rh, wx_rain_mm: w && w.rain, wx_wind_kmh: w && w.wind,
+                    wx_cloud_pct: w && w.cloud, wx_code: w && w.code, wx_text: w ? weatherCode(w.code) : null });
                 // a group turned off (Settings > Log: ...) goes as null to both formats
                 Object.keys(row).forEach((k) => { if (!logOn[k]) row[k] = null; });
                 logger.row(row);
