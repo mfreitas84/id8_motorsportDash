@@ -256,8 +256,8 @@ test('track records (1.0.6): top speed and the car\'s outside air kept with the 
     assert.strictEqual(lt.topOf('test_ring').wx.t, 18);
     lt.setWx('top', 'test_ring', '1999-01-01', { t: 1 }, 3000);               // another record's date: ignored
     assert.strictEqual(lt.topOf('test_ring').wx.t, 18);
-    for (let k = 0; k < 6; k++) lt.setWx('best', 'test_ring', b.date, null, 1e9 * (k + 2));
-    assert.strictEqual(lt.wxMissing(1e13, 0).length, 0, 'given up after 6 tries');
+    for (let k = 0; k < 3; k++) lt.setWx('best', 'test_ring', b.date, null, 1e9 * (k + 2));
+    assert.strictEqual(lt.wxMissing(1e13, 0).length, 0, 'given up after 3 tries');
     const re = new LapTimer(dir, quiet);
     re.clearSession();
     assert.ok(re.topOf('test_ring') && re.topOf('test_ring').wx.t === 18, 'kept over a restart and Clear session');

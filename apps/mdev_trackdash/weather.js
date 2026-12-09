@@ -8,8 +8,9 @@
  *   archive-api.open-meteo.com/v1/archive  older dates (the whole day, then the hour picked)
  * hourly: temperature_2m, relative_humidity_2m, precipitation, weather_code, wind_speed_10m, cloud_cover
  *
- * Whether the head unit's apps can reach the internet at all is not known yet: each failure is counted (laps.js
- * wxTries, at most 6 tries, 15 min apart) and shown in Diagnostics (`state`, `note`).
+ * Asked only when a record is saved and once after the app starts (main.js wxTick), one answer reused for every record of
+ * the same track and hour. Whether the head unit's apps can reach the internet at all is not known yet: each failure is
+ * counted (laps.js wxTries, at most 3 tries, 15 min apart) and shown in Diagnostics (`state`, `note`).
  *
  *   const w = new Weather(log);
  *   const wx = await w.at(lat, lon, '2026-12-08T10:12:00Z');   // { t, rh, rain, code, wind, cloud, src } or null

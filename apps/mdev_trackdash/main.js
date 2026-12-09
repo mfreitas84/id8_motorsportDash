@@ -111,18 +111,25 @@ mgu.run({
         const demoLaps = new LapTimer(null, log, { driver: driverNow, ref: lapRef });
         const lapsDir = ctx.dataDir ? path.join(ctx.dataDir, 'laps') : null;
         const overlay = new OverlayCsv(ctx.dataDir, log);
-        // internet weather for each track's best lap / top speed at their hour (weather.js, Open-Meteo; 1.0.6). One request
-        // at a time, a check a minute; a record that fails is tried again after 15 min, at most 6 times.
+        // internet weather for each track's best lap / top speed at their hour (weather.js, Open-Meteo; 1.0.6). Asked only
+        // when a record is saved (a lap ends) and once after the app starts (records still without it); the weather
+        // hardly changes in a session, so one answer serves every record of that track and hour (wxSeen, no request).
+        // A failure is tried again after 15 min, at most 3 times a record (laps.js WX_TRIES). Nothing polls otherwise.
         const weather = new Weather(log);
-        let wxCheck = 0;
+        const wxSeen = new Map();                                 // 'track|YYYY-MM-DDTHH' -> wx
+        let wxDue = true, wxRetryAt = 0, wxNext = 0;
         const wxTick = (now) => {
-            if (now - wxCheck < 60000 || weather.busy || S.get('weatherNet') === false || demoWas) return;
-            wxCheck = now;
-            const job = laps.wxMissing(now, 15 * 60000)[0];
-            const tr = job && realStore.get(job.id);
+            if ((!wxDue && (!wxRetryAt || now < wxRetryAt)) || now < wxNext || weather.busy || S.get('weatherNet') === false || demoWas) return;
+            wxRetryAt = 0;
+            const jobs = laps.wxMissing(now, 15 * 60000), job = jobs[0];
+            if (!job) { wxDue = false; if (laps.wxMissing(now, 0).length) wxRetryAt = now + 15 * 60000; return; }
+            const key = job.id + '|' + job.date.slice(0, 13);
+            if (wxSeen.has(key)) { laps.setWx(job.kind, job.id, job.date, wxSeen.get(key), now); return; }      // same hour: no request
+            const tr = realStore.get(job.id);
             const at = tr && tr.detect && G.isNum(tr.detect.lat) ? [tr.detect.lat, tr.detect.lon] : tr && tr.line && tr.line.length ? tr.line[0] : null;
-            if (!at) return;
-            weather.at(at[0], at[1], job.date).then((wx) => laps.setWx(job.kind, job.id, job.date, wx, Date.now()));
+            if (!at) { laps.setWx(job.kind, job.id, job.date, null, now); return; }
+            wxNext = now + 5000;                                 // a few seconds between requests
+            weather.at(at[0], at[1], job.date).then((wx) => { if (wx) wxSeen.set(key, wx); laps.setWx(job.kind, job.id, job.date, wx, Date.now()); });
         };          // overlay CSV for on-board video (1.0.4), exported from the Laps page
         let lapPop = null;                                         // { lap, t }: the popup of the lap just finished
         let extUsed = false;                                       // the position comes from the USB GPS right now
@@ -413,7 +420,7 @@ mgu.run({
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
             if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong));
             else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong);
-            lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); } });
+            lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true; } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with
             // no one looking at the dash: owner, 0.1.39). The car's GPS is read always (1 Hz), so the track is found.

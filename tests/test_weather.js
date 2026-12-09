@@ -60,6 +60,9 @@ test('wired: setting, engine OBD 01 46, Tracks page records', () => {
     assert.strictEqual(classify(0x01, [0x46]), 'read', 'OBD 01 46 is a read');
     const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
     assert.ok(/wxTick\(now\)/.test(main) && /S\.get\('weatherNet'\) === false/.test(main) && /m\.topOf = /.test(main));
+    // asked only when a record is saved (a lap ends) or once at start; the same track + hour reuses the answer
+    assert.ok(/let wxDue = true/.test(main) && /if \(!dm\) wxDue = true/.test(main) && /wxSeen\.has\(key\)/.test(main));
+    assert.ok(!/setInterval\([^)]*wx/i.test(main), 'no weather polling timer');
 });
 
 (async () => {

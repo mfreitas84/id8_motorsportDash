@@ -62,6 +62,7 @@ const STOP_MS = 2 * 60000;
 const STOP_M = 15;
 const LAP_MAX_MS = 60 * 60000;
 const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+const WX_TRIES = 3;               // internet weather: tries a record (1.0.6, owner: a few times only)
 const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
 const TRACE_MAX = 9000;
 const PATH_STEP_M = 4;           // the prediction path: a point every this many metres (~1200 a 4.6 km lap)
@@ -449,13 +450,13 @@ class LapTimer {
 
     /**
      * Records (best lap / top speed) still without the internet weather of their hour (1.0.6, weather.js):
-     * [{ kind: 'best' | 'top', id, date }], those not tried in the last retryMs and tried fewer than 6 times.
+     * [{ kind: 'best' | 'top', id, date }], those not tried in the last retryMs and tried fewer than WX_TRIES times.
      */
     wxMissing(now, retryMs) {
         const out = [];
         [['best', this.data.best], ['top', this.data.top]].forEach(([kind, M]) => Object.keys(M).forEach((id) => {
             const b = M[id];
-            if (!b || !b.date || b.wx || (b.wxTries || 0) >= 6 || (b.wxAt && now - b.wxAt < retryMs)) return;
+            if (!b || !b.date || b.wx || (b.wxTries || 0) >= WX_TRIES || (b.wxAt && now - b.wxAt < retryMs)) return;
             out.push({ kind, id, date: b.date });
         }));
         return out;

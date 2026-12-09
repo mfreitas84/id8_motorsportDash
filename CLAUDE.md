@@ -633,8 +633,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (1) the car's outside air = **OBD 01 46** (SAE J1979 ambient air, A - 40) to the DME 0x12 in `engine_reads.js` every 30 s
   (read, through the gate, only with "Engine unit reads"; whether the S58 answers PID 46 is NOT confirmed yet: Diagnostics
   tile "Outside air"); (2) **Open-Meteo** (`weather.js`, no key): the record's hour at the track's detect point (2
-  decimals), forecast API for the last 90 days, archive API before; at most one request a minute, a failure retried after
-  15 min, 6 tries (`wxMissing` / `setWx`); Settings "Weather from the internet" (default on). Whether apps on the unit
+  decimals), forecast API for the last 90 days, archive API before; asked ONLY when a lap ends (a record may have been
+  saved) and once after the app starts (owner: few requests; weather hardly changes in a session): one answer per track +
+  hour reused for every record (`wxSeen`), 5 s between requests, a failure retried after 15 min, 3 tries (`WX_TRIES`,
+  `wxMissing` / `setWx`), no polling; Settings "Weather from the internet" (default on). Whether apps on the unit
   can reach the internet is NOT known yet: Diagnostics tile "Weather" (ok / offline / no data) + report section. Only the
   track position and date go out. The middle box's "Best lap" line is gone (it is under the map now). Preview
   `node tools/preview_tracks.js`. Tests: test_weather.js, test_laps.js, test_trackdash.js.
