@@ -221,7 +221,7 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Settings: keyboard**  
 ![Settings: keyboard](mdev_perf/6-settings-menu-2-keyboard.png)
 
-## App Manager 0.1.7 (`apps/mdev_manager`)
+## App Manager 1.0.1 (`apps/mdev_manager`)
 
 **Apps: our apps, state, memory, CPU, Stop / Resume**  
 ![Apps: our apps, state, memory, CPU, Stop / Resume](mdev_manager/1-manager-1-apps.png)
