@@ -478,7 +478,7 @@ mgu.run({
                 if (now - infoAt >= 1000) {
                     infoAt = now;
                     info.note({ driver: driverNow(), track: track ? track.name || track.id : '', gps: row.gps_src, demo: dm, rows: logger.status().rows,
-                        outside: dm ? null : ambientNow(), wx: dm ? null : wxRec, wxHour: wxRecKey.split('|')[1] || '' });
+                        outside: dm ? null : ambientNow(), wx: dm ? null : wxRec, wxHour: wxRecKey.split('|')[1] || '', pos: dm ? null : fixLL });
                 }
                 // a group turned off (Settings > Log: ...) goes as null to both formats
                 Object.keys(row).forEach((k) => { if (!logOn[k]) row[k] = null; });

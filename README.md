@@ -39,7 +39,8 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
   Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
   overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off); each REC LOG
-  session gets an info file beside it (start / end, rows, driver, track, GPS, and the weather: outside air + conditions).
+  session gets an info file beside it (start / end, rows, driver, track, GPS,
+  approximate location ~1 km, and the weather: outside air + conditions).
 
 ### Performance 1.0.4
 - Standing starts (from 1 s stopped) and rolling starts (10 km/h before a range's low speed), timed on the USB GPS's fix

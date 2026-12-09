@@ -644,7 +644,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `logs/info_<time>.csv` beside each REC LOG session, two columns key,value: app, version, started, ended, duration_s,
   rows, log_format, driver(s), track(s), gps sources, demo; with Settings > Log values > "Weather in the session info file"
   (`logWeather`, default on): outside_c start / end / min / max (car, OBD 01 46) and wx_start_* / wx_end_* (text, air,
-  rh, rain, wind, cloud, WMO code) + wx_hours_utc (one line per hour). No position, no VIN. Written at REC LOG, every 60 s
+  rh, rain, wind, cloud, WMO code) + wx_hours_utc (one line per hour). Approximate location (owner): lat / lon_start_approx
+  and _end_approx = the first / last GPS fix rounded to 2 decimals (~1 km). No VIN. Written at REC LOG, every 60 s
   and at STOP LOG (tmp + rename); busy while recording (Save USB / App Manager skip it), copied with the session.
   Internet weather where the car is (GPS fix, else the track's detect point), asked at REC LOG and again only when the
   hour or the 0.1 deg area changes (`wxRecTick`, shares weather.js and `wxSeen`; 15 min after a failure). The session

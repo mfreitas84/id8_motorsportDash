@@ -76,8 +76,8 @@ test('session info file (1.0.7): header values beside the session, weather there
     assert.deepStrictEqual(si.current(), ['info_20261209-101500.csv']);
     assert.ok(fs.existsSync(path.join(dir, 'info_20261209-101500.csv')), 'written at the start');
     const wx1 = { t: 17.4, rh: 60, rain: 0, code: 2, wind: 12.3, cloud: 40 }, wx2 = { t: 19.1, rh: 55, rain: 0.4, code: 61, wind: 20, cloud: 90 };
-    si.note({ driver: 'Driver 1', track: 'Estoril', gps: 'usb', rows: 10, outside: 16, wx: wx1, wxHour: '2026-12-09T10' });
-    si.note({ driver: 'Driver 2', track: 'Estoril', gps: 'car', rows: 20, outside: 18.5, wx: wx2, wxHour: '2026-12-09T11' });
+    si.note({ driver: 'Driver 1', track: 'Estoril', gps: 'usb', rows: 10, outside: 16, wx: wx1, wxHour: '2026-12-09T10', pos: [40.12345, -20.98765] });
+    si.note({ driver: 'Driver 2', track: 'Estoril', gps: 'car', rows: 20, outside: 18.5, wx: wx2, wxHour: '2026-12-09T11', pos: [40.20555, -21.0049] });
     si.note({ outside: 15 });
     si.stop(1234);
     assert.deepStrictEqual(si.current(), []);
@@ -88,7 +88,8 @@ test('session info file (1.0.7): header values beside the session, weather there
     assert.deepStrictEqual([kv.outside_c_start, kv.outside_c_end, kv.outside_c_min, kv.outside_c_max], ['16', '15', '15', '18.5']);
     assert.deepStrictEqual([kv.wx_start_text, kv.wx_start_air_c, kv.wx_end_text, kv.wx_end_rain_mm, kv.wx_end_code], ['Partly cloudy', '17.4', 'Rain', '0.4', '61']);
     assert.strictEqual(kv.wx_hours_utc, '10h Partly cloudy 17 C | 11h Rain 19 C');
-    assert.ok(!/lat|lon|vin/i.test(Object.keys(kv).join(' ')), 'no position, no VIN');
+    assert.deepStrictEqual([kv.lat_start_approx, kv.lon_start_approx, kv.lat_end_approx, kv.lon_end_approx], ['40.12', '-20.99', '40.21', '-21.00'], 'approximate location, 2 decimals');
+    assert.ok(!/vin/i.test(Object.keys(kv).join(' ')), 'no VIN');
     const off = new SessionInfo(null); off.start(dir, '20261209-120000', { weather: false }); off.stop(0);
     assert.ok(!/outside_c|wx_/.test(fs.readFileSync(path.join(dir, 'info_20261209-120000.csv'), 'utf8')), 'Weather off: no weather keys');
     const app = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
