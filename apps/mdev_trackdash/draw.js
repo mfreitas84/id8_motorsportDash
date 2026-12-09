@@ -539,7 +539,7 @@ function tracks(cv, t, m, act) {
         // driver and weather (the car's outside air + the internet's conditions at that hour)
         const recH = shown ? 150 : 0;
         const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
-        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null }));
+        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, logBtns: null }));
         if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box

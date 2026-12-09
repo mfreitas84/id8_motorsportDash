@@ -650,6 +650,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Internet weather where the car is (GPS fix, else the track's detect point), asked at REC LOG and again only when the
   hour or the 0.1 deg area changes (`wxRecTick`, shares weather.js and `wxSeen`; 15 min after a failure). The session
   CSV has NO weather columns (a short-lived 1.0.7 draft had them).
+- 1.0.8 (2026-12-09): REC LOG only on the Dash map (owner): the Tracks page's map inherited `m.logBtns` and drew it
+  too; `draw.tracks` now passes `logBtns: null` (test_trackdash.js).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

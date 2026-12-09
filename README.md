@@ -8,7 +8,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | Version | What it is | State |
 |---|---|---|---|
-| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.7** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.8** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
 | [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
 | [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
 | [App Manager](apps/mdev_manager) (`mdev_manager`) | **1.0.1** | Status, Stop / Resume, logs and USB stick of the apps above | Released, in use on the car |
@@ -20,13 +20,14 @@ Uno R4 sketch 0.1.14 + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
-### Track Dash 1.0.7
+### Track Dash 1.0.8
 - **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
   gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
 - **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
   (once, then reused); the GPS finds the track by itself.
   Under the map: the track's **records** over all sessions (best lap, top speed) with date, driver and weather (the
   car's outside air + Open-Meteo's conditions at that hour, when the unit is online).
+  REC LOG is only on the Dash (1.0.8).
 - **Lap and stage timing, hands-free:** open the app and drive. The first line crossing starts the timing; each lap is
   timed (USB GPS on its own fix times, else the car's GPS); a popup after each lap. No limit on slow laps; standing still
   2 min (pits) ends the run, and the next outing is a new run.
