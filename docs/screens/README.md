@@ -54,6 +54,9 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page: the list scrolled**  
 ![Laps page: the list scrolled](mdev_trackdash/2-laps-scrolled.png)
 
+**selected estoril**  
+![selected estoril](mdev_trackdash/2-laps-selected-estoril.png)
+
 **Laps page: two tracks in one session (Track column, filters)**  
 ![Laps page: two tracks in one session (Track column, filters)](mdev_trackdash/2-laps-two-tracks.png)
 

@@ -840,8 +840,33 @@ test('Laps page (1.0.5): Track column always, filters by driver / run / track, l
     assert.ok(/filter: \(k, val\) => \{ lapFilter = .*lapScroll = 0;/.test(main) && /lapFilter = \{ driver: null, run: null, track: null \}; filterOpen = null;/.test(main));
 });
 
+test('Laps page (1.0.5): the right box follows the selected lap: lap info for its session on its track, rows are tap targets', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const mk = (run, lap, track, ms, vmax) => ({ run, lap, track, name: track.toUpperCase(), driver: 'Driver 1', ms, vmax, date: '2026-12-08T10:00:00Z', diff: 0 });
+    const laps = [mk(1, 1, 'estoril', 101000, 230), mk(1, 2, 'estoril', 99000, 236), mk(2, 1, 'jarama', 95000, 250), mk(2, 2, 'estoril', 100500, 241)];
+    const tracks = [{ id: 'estoril', ever: { ms: 98000, date: '2026-11-01T10:00:00Z', driver: 'Driver 2' } }, { id: 'jarama', ever: null }];
+    const S = { laps, tracks, count: 4, runs: 2, started: '2026-12-08T10:00:00Z' };
+    const st = draw.lapStats(S, laps[0]);
+    assert.deepStrictEqual(st, { best: 99000, count: 3, top: 241, ever: tracks[0].ever }, 'only the selected lap\'s track');
+    const run = (v) => { const texts = [], keys = []; const r = new Recorder(1600, 520); r.own = true;
+        const tx = r.text; r.text = function (s) { texts.push(String(s)); return tx.apply(this, arguments); };
+        const tg = r.target; r.target = function (x, y, w, h, fn, key) { keys.push(key); return tg.apply(this, arguments); };
+        draw.laps(r, t, v, new Proxy({}, { get: () => () => {} })); return { texts, keys }; };
+    const a = run({ session: S, sel: laps[0] });
+    ['THIS LAP', 'SESSION BEST', 'BEST EVER', 'SESSION LAPS', 'LAP TOP SPEED', 'SESSION TOP SPEED', '1:41.00', '1:39.00', '1:38.00', '3', '230 km/h', '241 km/h']
+        .forEach((x) => assert.ok(a.texts.indexOf(x) >= 0, 'shows ' + x + ': ' + a.texts.join('|')));
+    assert.ok(a.keys.indexOf('lap_1_1') >= 0 && a.keys.indexOf('lap_2_1') >= 0, 'a row = a tap target');
+    assert.ok(run({ session: S }).texts.indexOf('No lap selected') >= 0);
+    assert.ok(run({ session: S, sel: laps[0], filterOpen: 'run' }).keys.indexOf('lap_1_1') < 0, 'menu open: rows are not targets');
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/selectLap: \(run, lap\) => \{ lapSel = \{ run, lap \}; \}/.test(main) && /timer\.lapTrace\(lv\.sel\.run, lv\.sel\.lap\)/.test(main));
+});
+
 /** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */
-test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, speed / G ramp', () => {
+test('Laps page (1.0.1): Layout <-> Lap info on one button, colour drop-down, speed / G ramp', () => {
     const draw = require(path.join(APP, 'draw'));
     const G = require(path.join(__dirname, '..', 'kit', 'runtime', 'gauges'));
     const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
@@ -856,7 +881,7 @@ test('Laps page (1.0.1): Layout <-> Best laps on one button, colour drop-down, s
     const pts = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; pts.push([40 + Math.sin(a) * 0.003, -20 + Math.cos(a) * 0.004, 80 + i * 2, i / 40]); }
     const lv = { session, layout: true, colour: 'speed', colourOpen: false, layoutTrack: null, trace: { run: 1, lap: 2, ms: 90000, pts } };
     const s1 = labels(lv);
-    assert.ok(/Best laps/.test(s1) && /Speed/.test(s1) && !/White/.test(s1), 'layout view: Best laps + colour button, menu shut: ' + s1);
+    assert.ok(/Lap info/.test(s1) && /Speed/.test(s1) && !/White/.test(s1), 'layout view: Lap info + colour button, menu shut: ' + s1);
     const s2 = labels(Object.assign({}, lv, { colourOpen: true }));
     ['White', 'Speed', 'Total G', 'Lat G', 'Long G'].forEach((c) => assert.ok(s2.split('|').indexOf(c) >= 0, 'menu lists ' + c));
     labels(Object.assign({}, lv, { colour: 'g', trace: null }));                       // no path yet: draws, no throw
@@ -909,7 +934,7 @@ test('track layout zoom (1.0.2): double tap 2x / 4x / whole, + - Fit, drag moves
     const zz = new MapZoom();
     const v = { session: { laps: [], tracks: [], count: 0, runs: 0, started: '2026-12-08' }, layout: true, colour: 'speed', zoom: zz, trace: { run: 1, lap: 1, ms: 60000, pts } };
     const l1 = run(v);
-    assert.ok(['+', '-', 'Fit', 'Best laps'].every((x) => l1.indexOf(x) >= 0), l1.join('|'));
+    assert.ok(['+', '-', 'Fit', 'Lap info'].every((x) => l1.indexOf(x) >= 0), l1.join('|'));
     assert.ok(v.zoomRect && v.zoomSkip.length === 3, 'map box and three button areas');
     zz.zoomIn(); run(v);                                                        // zoomed: draws, no throw
     const v2 = Object.assign({}, v, { colourOpen: true });

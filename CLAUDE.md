@@ -617,6 +617,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   "No laps match the filter"); kept in memory, back to All on Clear session, the list to its top on a change. Diffs stay
   against each track's session best. Previews `node tools/preview_laps.js` (laps-two-tracks / scrolled / filter-menu /
   filtered).
+  **Right box follows the selected lap** (owner: the old "Best laps" box mixed several tracks). A tap on a list row selects
+  it (red outline; none tapped / filtered out = the newest shown). Lap info: track, run / lap / driver / date, THIS LAP
+  (green = session best, else + to it), SESSION BEST, BEST EVER (date, driver), SESSION LAPS, LAP TOP SPEED, SESSION TOP
+  SPEED, all for that lap's track (`draw.lapStats`). Layout = that lap's own path: every lap now writes
+  `data/laps/traces/<session>_<run>_<lap>.json` (~40 KB; memory in the demo), `LapTimer.lapTrace(run, lap)`; laps before
+  1.0.5 only have the session best's path. Gone with Clear session. Preview laps-selected-estoril.png.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

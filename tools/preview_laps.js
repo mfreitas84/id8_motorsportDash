@@ -32,6 +32,9 @@ const session = {
 const act = { clearSession() {} };
 // as on the car: recorded (kit record.js, own = buttons drawn), then played back into a PC canvas
 const shot = (name, v, pop) => {
+    // as main.js: the lap tapped (v.pick = { run, lap }), else the newest the filters show
+    if (v.session && v.sel === undefined) { const shown = v.session.laps.filter((l) => draw.lapMatches(l, v.filter || {}));
+        v.sel = (v.pick && shown.find((l) => l.run === v.pick.run && l.lap === v.pick.lap)) || shown[0] || null; }
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
     G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 1, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
@@ -49,6 +52,7 @@ const session2 = Object.assign({}, session, { runs: 4, count: raw2.length,
     laps: raw2.slice().reverse().map((l) => Object.assign({}, l, { best: l.ms === bestOf[l.track], diff: l.ms - bestOf[l.track] })),
     tracks: session.tracks.concat([{ id: 'jarama', name: 'Jarama', sessionBest: bestOf.jarama, ever: null }]) });
 shot('laps-two-tracks.png', { session: session2, gps: 'usb', overlayFiles: 1 });
+shot('laps-selected-estoril.png', { session: session2, gps: 'usb', overlayFiles: 1, pick: { run: 3, lap: 2 } });
 shot('laps-scrolled.png', { session: session2, gps: 'usb', overlayFiles: 1, listScroll: 46 * 4 });
 shot('laps-filter-menu.png', { session: session2, gps: 'usb', overlayFiles: 1, filterOpen: 'run' });
 shot('laps-filtered.png', { session: session2, gps: 'usb', overlayFiles: 1, filter: { driver: 'Driver 1', run: null, track: 'jarama' } });
@@ -84,7 +88,7 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
     const trace = { run: 2, lap: 2, ms: best, driver: 'Driver 1', pts };
     const { MapZoom } = require(path.join(root, 'apps/mdev_trackdash/zoom'));
     const zoom = new MapZoom();
-    const lv = (colour, open) => ({ session, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open, zoom });
+    const lv = (colour, open) => ({ session, pick: { run: 2, lap: 2 }, gps: 'usb', layout: true, layoutTrack: est, trace, colour, colourOpen: !!open, zoom });
     shot('layout-white.png', lv('white'));
     shot('layout-speed.png', lv('speed'));
     shot('layout-g.png', lv('g'));

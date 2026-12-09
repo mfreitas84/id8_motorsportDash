@@ -155,6 +155,7 @@ mgu.run({
         let lapScroll = 0, lapMax = 0;                             // Laps page list
         let overlaySeen = { t: 0, n: 0 };                         // Laps page: overlay CSVs there are (read every 2 s)
         let lapFilter = { driver: null, run: null, track: null }, filterOpen = null;     // Laps page filters (1.0.5)
+        let lapSel = null;                                       // Laps page: the lap tapped { run, lap } (1.0.5)
         let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
@@ -246,6 +247,7 @@ mgu.run({
             layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
             colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
             // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
+            selectLap: (run, lap) => { lapSel = { run, lap }; },
             filterMenu: (k) => { filterOpen = filterOpen === k ? null : k; colourOpen = false; },
             filter: (k, val) => { lapFilter = Object.assign({}, lapFilter, { [k]: val }); filterOpen = null; lapScroll = 0; },
             zoomIn: () => zoom.zoomIn(), zoomOut: () => zoom.zoomOut(), zoomFit: () => zoom.fit(),      // Laps: track layout zoom
@@ -260,7 +262,7 @@ mgu.run({
                     .then((r) => toast(r.copied ? 'Overlay CSV: ' + r.copied + ' file' + (r.copied > 1 ? 's' : '') + ' saved to USB' : 'Overlay CSV: all ' + r.total + ' already on the stick'),
                         (e) => toast('Export overlay: ' + (/no log yet/.test(e.message) ? 'no overlay data yet (it is recorded on a timed track)' : e.message)));
             },
-            clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapFilter = { driver: null, run: null, track: null }; filterOpen = null; lapPop = null; toast('Lap session cleared (track bests kept)'); },
+            clearSession: () => { (demoWas ? demoLaps : laps).clearSession(); lapScroll = 0; lapFilter = { driver: null, run: null, track: null }; filterOpen = null; lapSel = null; lapPop = null; toast('Lap session cleared (track bests kept)'); },
             closeLapPop: () => { lapPop = null; },
             rightBox: () => { S.set('rightBox', S.get('rightBox') === 'tyres' ? 'g' : 'tyres', 'user'); },
             startFinish: () => {
@@ -475,12 +477,17 @@ mgu.run({
             else if (page === P_LAPS) {
                 if (now - overlaySeen.t > 2000) overlaySeen = { t: now, n: overlay.files().length };
                 const lv = { session: timer.sessionView(), lap: m.lap, track, listScroll: lapScroll, filter: lapFilter, filterOpen, demo: dm, gps: dm ? 'demo' : extUsed ? 'usb' : 'car', overlayFiles: dm ? 0 : overlaySeen.n };
+                // the selected lap (1.0.5, owner: the right box, info or layout, is about it): the one tapped, while the
+                // filters show it, else the newest shown
+                const shown = lv.session.laps.filter((l) => draw.lapMatches(l, lapFilter));
+                lv.sel = (lapSel && shown.find((l) => l.run === lapSel.run && l.lap === lapSel.lap)) || shown[0] || null;
                 if (lapLayout) {
-                    // the track shown: the one here, else the session's first; its best lap's path for the colours
-                    const id = track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;
+                    // the track shown: the selected lap's, else the one here, else the session's first; that lap's own path
+                    const id = lv.sel ? lv.sel.track : track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;
                     if (id !== zoomTrack) { zoom.fit(); zoomTrack = id; }                   // another track: whole map again
                     Object.assign(lv, { layout: true, colourOpen, colour: S.get('lapColour') || 'white', zoom,
-                        layoutTrack: track && track.id === id ? track : id ? store().get(id) : null, trace: id ? timer.traceOf(id) : null });
+                        layoutTrack: track && track.id === id ? track : id ? store().get(id) : null,
+                        trace: lv.sel ? timer.lapTrace(lv.sel.run, lv.sel.lap) : id ? timer.traceOf(id) : null });
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }

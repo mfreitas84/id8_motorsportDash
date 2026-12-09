@@ -31,8 +31,8 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 - **Lap prediction (1.0.4):** predicted lap and the difference (green ahead / red behind) against the track best or the
   selected driver's best, live on the Dash (Settings: on / off, which reference).
 - **Laps page:** every lap of the session (run, lap, driver, track, top speed, difference to the best; scrolls; filter by
-  driver / run / track), session / ever bests,
-  **track layout** of the best lap coloured by speed, total / lateral / longitudinal G, with zoom (double tap, drag);
+  driver / run / track); tap a lap = the right box shows **that lap**: its time against the session best, best ever,
+  session laps and top speed on its track, or its own **track layout** coloured by speed, total / lateral / longitudinal G, with zoom (double tap, drag);
   **Export overlay** = a CSV for video overlay tools (Telemetry Overlay's Custom CSV) to the USB stick.
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
   overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages.

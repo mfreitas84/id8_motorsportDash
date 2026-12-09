@@ -577,6 +577,11 @@ function laps(cv, t, v, act) {
         const y = y0 + j * ROW, mid = y + ROW / 2 + 9;
         if (l.best) cv.roundRect(L.x + 12, y + 3, L.w - 24 - (list.length > fit ? 14 : 0), ROW - 6, 8, G.withAlpha(GREEN, 0.28));
         else if (j % 2) cv.roundRect(L.x + 12, y + 3, L.w - 24 - (list.length > fit ? 14 : 0), ROW - 6, 8, G.withAlpha('#ffffff', 0.035));
+        // the selected lap (1.0.5, owner: the right box shows it): an outline; a tap on a row selects it (not while a
+        // filter's drop-down is open: the first target wins, and the drop-down lies over the rows)
+        const rw = L.w - 24 - (list.length > fit ? 14 : 0);
+        if (v.sel && v.sel.run === l.run && v.sel.lap === l.lap) cv.strokeRoundRect(L.x + 12, y + 3, rw, ROW - 6, 8, 2.5, t.sel || t.accent);
+        if (cv.own && cv.target && !v.filterOpen && act.selectLap) cv.target(L.x + 12, y + 3, rw, ROW - 6, () => act.selectLap(l.run, l.lap), 'lap_' + l.run + '_' + l.lap, 8);
         cv.text(String(l.run), cx.run, mid, 24, t.dim, { font: 'num' });
         cv.text(String(l.lap), cx.lap, mid, 24, t.dim, { font: 'num' });
         cv.text(lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
@@ -619,23 +624,13 @@ function laps(cv, t, v, act) {
         });
     };
 
-    // right: the best laps, the lap running, Clear session; or the track layout (1.0.1, owner: the button switches)
-    const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Best laps');
+    // right: the selected lap's information, or its track layout (1.0.5, owner: the box follows the lap selected on the left;
+    // one button switches Layout <-> Lap info)
+    const rx = sp.x0 + listW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, v.layout ? 'Track layout' : 'Lap info');
     plain(cv, t, rx, top);
-    if (v.layout) { layoutBox(cv, t, R, v, act); menu(); return; }       // (draws its Best laps button over the map)
+    if (v.layout) { layoutBox(cv, t, R, v, act); menu(); return; }       // (draws its Lap info button over the map)
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
-    let y = R.y + 76;
-    const tw = R.w - 48;
-    if (!S.tracks.length) { cv.text('None yet.', R.x + 24, y + 10, 22, t.dim); y += 40; }
-    S.tracks.slice(0, 3).forEach((tr) => {
-        cv.text(cut(tr.name, 22, tw), R.x + 24, y, 22, t.text, { font: 'bold', literal: true });
-        cv.text('SESSION', R.x + 24, y + 30, 14, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text(tr.sessionBest !== null ? lapText(tr.sessionBest) : '--', R.x + 24, y + 64, 32, tr.sessionBest !== null ? GREEN : t.dim, { font: 'num' });
-        cv.text('EVER', R.x + 24 + tw / 2, y + 30, 14, t.dim, { font: 'bold', spacing: 1.5 });
-        cv.text(tr.ever ? lapText(tr.ever.ms) : '--', R.x + 24 + tw / 2, y + 64, 32, t.text, { font: 'num' });
-        if (tr.ever) cv.text(cut(tr.ever.date.slice(0, 10) + (tr.ever.driver ? '  ' + tr.ever.driver : ''), 16, tw / 2), R.x + 24 + tw / 2, y + 86, 16, t.dim, { literal: true });
-        y += 112;
-    });
+    lapInfo(cv, t, R, v, S, cut);
     const by = R.y + R.h - 76;
     // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
     cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10) + '.',
@@ -645,6 +640,43 @@ function laps(cv, t, v, act) {
     G.button(cv, t, R.x + 24, by, bw, 54, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
     G.button(cv, t, R.x + 24 + bw + 12, by, bw, 54, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
     menu();
+}
+
+/**
+ * Laps page, right box (1.0.5): the selected lap (v.sel) and its session on that track: this lap (and its difference to the
+ * session best), session best, best ever, session laps, session top speed, this lap's top speed.
+ */
+function lapStats(S, sel) {
+    const same = S.laps.filter((l) => l.track === sel.track), tr = (S.tracks || []).find((x) => x.id === sel.track);
+    const best = same.reduce((b, l) => (b === null || l.ms < b ? l.ms : b), null);
+    const tops = same.map((l) => l.vmax).filter((x) => typeof x === 'number');
+    return { best, count: same.length, top: tops.length ? Math.max(...tops) : null, ever: tr && tr.ever ? tr.ever : null };
+}
+
+function lapInfo(cv, t, R, v, S, cut) {
+    const sel = v.sel, x0 = R.x + 24, tw = R.w - 48;
+    if (!sel) {
+        cv.text('No lap selected', R.x + R.w / 2, R.y + R.h / 2 - 30, 28, t.dim, { align: 'center', font: 'bold' });
+        cv.text(S.laps.length ? 'Tap a lap on the left.' : 'Laps show here once timed.', R.x + R.w / 2, R.y + R.h / 2 + 6, 19, t.dim, { align: 'center' });
+        return;
+    }
+    const st = lapStats(S, sel);
+    cv.text(cut(sel.name || sel.track, 24, tw - 220), x0, R.y + 78, 24, t.text, { font: 'bold', literal: true });
+    cv.text(cut('Run ' + sel.run + '  lap ' + sel.lap + (sel.driver ? '   ' + sel.driver : '') + (sel.date ? '   ' + sel.date.slice(0, 10) : ''), 17, tw),
+        x0, R.y + 104, 17, t.dim, { literal: true });
+    const cell = (c, r, label, value, colour, note) => {
+        const x = x0 + c * (tw / 2), y = R.y + 118 + r * 74;
+        cv.text(label, x, y + 14, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        cv.text(value, x, y + 50, 32, colour || t.text, { font: 'num' });
+        if (note) cv.text(cut(note, 16, tw / 2 - 10), x, y + 70, 16, t.dim, { literal: true });
+    };
+    const isBest = st.best !== null && sel.ms === st.best;
+    cell(0, 0, 'THIS LAP', lapText(sel.ms), isBest ? GREEN : t.text, isBest ? 'session best' : st.best !== null ? deltaText(sel.ms - st.best) + ' to the session best' : '');
+    cell(1, 0, 'SESSION BEST', st.best !== null ? lapText(st.best) : '--', GREEN);
+    cell(0, 1, 'BEST EVER', st.ever ? lapText(st.ever.ms) : '--', t.text, st.ever ? st.ever.date.slice(0, 10) + (st.ever.driver ? '  ' + st.ever.driver : '') : '');
+    cell(1, 1, 'SESSION LAPS', String(st.count), t.text, 'on this track');
+    cell(0, 2, 'LAP TOP SPEED', typeof sel.vmax === 'number' ? sel.vmax + ' km/h' : '--', t.text);
+    cell(1, 2, 'SESSION TOP SPEED', st.top !== null ? st.top + ' km/h' : '--', t.text);
 }
 
 /** Laps page filters (1.0.5): the values the session's laps hold. { driver: [...], run: [...], track: [ids], trackNames }. */
@@ -763,7 +795,8 @@ function layoutBox(cv, t, R, v, act) {
     }
     if (cv.noclip) cv.noclip();
     // the lap shown, bottom right
-    const info = T ? 'Session best  ' + lapText(T.ms) + '   run ' + T.run + ' lap ' + T.lap + (T.driver ? '   ' + T.driver : '') : tr ? tr.name : '';
+    const info = T ? 'Run ' + T.run + '  lap ' + T.lap + '   ' + lapText(T.ms) + (T.driver ? '   ' + T.driver : '')
+        : v.sel ? 'No path recorded for run ' + v.sel.run + ' lap ' + v.sel.lap : tr ? tr.name : '';
     cv.text(info, R.x + R.w - 20, R.y + R.h - 16, 17, t.dim, { align: 'right', literal: true });
     // colour: a small drop-down under the button (the list over the map while open)
     const cur = (LAYOUT_COLOURS.find((c) => c[0] === mode) || LAYOUT_COLOURS[0])[1];
@@ -774,7 +807,7 @@ function layoutBox(cv, t, R, v, act) {
     const back = mixHex(t.bg, '#b4bccc', 0.07);
     const backing = (x, y, w, h) => { const y0 = Math.max(R.y + 5, y - 6); cv.roundRect(x - 6, y0, w + 12, y + h + 6 - y0, 12, back); };   // never over the header line (y + 2)
     backing(dx, R.y + 8, dw, dy + dh - R.y - 8);
-    G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Best laps', act.layout || (() => {}), { key: 'laps_layout' });
+    G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Lap info', act.layout || (() => {}), { key: 'laps_layout' });
     // zoom (1.0.2): + / - / Fit at the box's right edge, above the info line; a double tap on the map, a drag moves it
     if (base && Z && !v.colourOpen) {
         const zw = 64, zh = 46, zx = R.x + R.w - 20 - zw, zy = area.y + area.h - 3 * (zh + 6) + 6;
@@ -880,4 +913,4 @@ function toast(cv, t, msg) {
 }
 
 module.exports = {
-    lapFilterOptions, lapMatches, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+    lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

@@ -202,6 +202,38 @@ test('lap path (1.0.1): the session best lap keeps its path with speed and G; ke
     assert.strictEqual(b.traceOf('test_ring'), null);
 });
 
+test('every lap keeps its own path (1.0.5): lapTrace(run, lap) from its file, gone with Clear session', () => {
+    const dir = tmp();
+    const lt = new LapTimer(dir, quiet);
+    lt.setTrack(TRACK);
+    const n = Math.round(3.2 * LAP_S * 10) + 30;
+    for (let i = 0; i < n; i++) {
+        const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
+        lt.feed(1e12 + i * 100, p[0], p[1], 'usb');
+        lt.sample(p[0], p[1], 150 + i % 7, 0.5, 0.1, 0.2);
+    }
+    const laps = lt.sessionView().laps;
+    assert.ok(laps.length >= 2, 'laps: ' + laps.length);
+    laps.forEach((l) => {
+        assert.strictEqual(l.path, true);
+        const T = lt.lapTrace(l.run, l.lap);
+        assert.ok(T && T.run === l.run && T.lap === l.lap && T.ms === l.ms && T.pts.length > 300, 'own path of lap ' + l.lap);
+    });
+    const files = fs.readdirSync(path.join(dir, 'laps', 'traces'));
+    assert.strictEqual(files.length, laps.length);
+    assert.strictEqual(lt.lapTrace(9, 9), null);
+    const b = new LapTimer(dir, quiet);
+    assert.ok(b.lapTrace(laps[0].run, laps[0].lap), 'read back after a restart');
+    b.clearSession();
+    assert.strictEqual(b.lapTrace(laps[0].run, laps[0].lap), null);
+    assert.strictEqual(fs.readdirSync(path.join(dir, 'laps', 'traces')).length, 0);
+    const m = new LapTimer(null, quiet);                                    // no data dir (demo): kept in memory
+    m.setTrack(TRACK);
+    for (let i = 0; i < n; i++) { const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a)); m.feed(1e12 + i * 100, p[0], p[1], 'usb'); m.sample(p[0], p[1], 150, 0.5, 0.1, 0.2); }
+    const ml = m.sessionView().laps[0];
+    assert.ok(m.lapTrace(ml.run, ml.lap));
+});
+
 test('NMEA: checksum, coordinates, UTC time', () => {
     const l = rmc('101500.20', 40.5, -20.25, '50.0', '90.0');
     assert.ok(checksumOk(l));

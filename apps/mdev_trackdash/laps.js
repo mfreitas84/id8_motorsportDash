@@ -163,6 +163,9 @@ class LapTimer {
 
     /** Clear session: a new, empty session (its CSV starts with its first lap). The tracks' best laps stay. */
     clearSession() {
+        // the laps' paths go with the session (the CSVs stay, for the USB stick)
+        if (this.csvDir) { const d = path.join(this.csvDir, 'traces'); try { fs.readdirSync(d).forEach((n) => { try { fs.unlinkSync(path.join(d, n)); } catch (e) { /* gone */ } }); } catch (e) { /* none */ } }
+        this.mem = null; this._tc = null;
         this._newSession();
         this.reset();
         this.save();
@@ -305,6 +308,38 @@ class LapTimer {
     /** The session's best lap path on a track (sample()), or null. */
     traceOf(id) { const T = this.data.session.traces; return (T && T[id]) || null; }
 
+    _traceFile(run, lap) { return this.csvDir ? path.join(this.csvDir, 'traces', this.data.session.id + '_' + run + '_' + lap + '.json') : null; }
+
+    _writeTrace(T) {
+        const f = this._traceFile(T.run, T.lap);
+        if (!f) { this.mem = this.mem || new Map(); this.mem.set(T.run + '.' + T.lap, T); if (this.mem.size > 50) this.mem.delete(this.mem.keys().next().value); return true; }
+        try {
+            fs.mkdirSync(path.dirname(f), { recursive: true });
+            fs.writeFileSync(f + '.tmp', JSON.stringify(T));
+            fs.renameSync(f + '.tmp', f);
+            return true;
+        } catch (e) { this.log.warn('laps: cannot write the lap path (' + e.message + ')'); return false; }
+    }
+
+    /**
+     * One lap's path ({ track, run, lap, ms, driver, pts }) for the Laps page's layout, or null: its own file (1.0.5), else
+     * the session best's kept path when it is that lap (laps before 1.0.5). The last one read is cached.
+     */
+    lapTrace(run, lap) {
+        const key = this.data.session.id + '.' + run + '.' + lap;
+        if (this._tc && this._tc.key === key) return this._tc.T;
+        let T = null;
+        if (this.mem && this.mem.has(run + '.' + lap)) T = this.mem.get(run + '.' + lap);
+        const f = this._traceFile(run, lap);
+        if (!T && f) { try { T = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { T = null; } }
+        if (!T) {
+            const l = this.data.session.laps.find((x) => x.run === run && x.lap === lap), B = l && this.traceOf(l.track);
+            T = B && B.run === run && B.lap === lap ? B : null;
+        }
+        this._tc = { key, T };
+        return T;
+    }
+
     /** The GPS's fix rate (Hz), satellites and the car's speed (km/h) now (null: unknown); every sample while a lap runs. */
     note(hz, sats, kmh) {
         if (this.lapStart === null || !this.q) return;
@@ -355,6 +390,12 @@ class LapTimer {
         if ((!sbWas || lap.ms < sbWas.ms) && this.trace && this.trace.length >= 10) {
             S.traces = S.traces || {};
             S.traces[id] = { run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, pts: this.trace.slice() };
+        }
+        // every lap's own path (1.0.5, owner: the layout shows the lap selected in the list): one small file a lap,
+        // laps/traces/<session>_<run>_<lap>.json (~40 KB), written once; gone with Clear session
+        if (this.trace && this.trace.length >= 10) {
+            const T = { track: id, run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, pts: this.trace.slice() };
+            if (this._writeTrace(T)) lap.path = true;
         }
         if (S.laps.length > SESSION_MAX) S.laps = S.laps.slice(-SESSION_MAX);
         const prevBest = this.data.best[id];
