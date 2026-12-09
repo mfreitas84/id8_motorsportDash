@@ -61,6 +61,7 @@ const MIN_LAP_S = 20;
 const STOP_MS = 2 * 60000;
 const STOP_M = 15;
 const LAP_MAX_MS = 60 * 60000;
+const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
 const SESSION_MAX = 2000;        // laps kept in one session (the oldest go first)
 const TRACE_MAX = 9000;
 const PATH_STEP_M = 4;           // the prediction path: a point every this many metres (~1200 a 4.6 km lap)
@@ -106,7 +107,8 @@ class LapTimer {
         this.log = log || { info() {}, warn() {} };
         this.driver = (opts && opts.driver) || (() => '');
         this.refMode = (opts && opts.ref) || (() => 'track');      // prediction against: 'track' (any driver) | 'driver'
-        this.data = { best: {}, session: null, refs: {} };
+        this.ambient = (opts && opts.ambient) || (() => null);     // the car's outside temperature now (deg C) or null
+        this.data = { best: {}, top: {}, session: null, refs: {} };
         this.load();
         if (!this.data.session) this._newSession();
         this.track = null;
@@ -119,8 +121,11 @@ class LapTimer {
             const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
             this.data.best = d && d.best && typeof d.best === 'object' ? d.best : {};
             this.data.refs = d && d.refs && typeof d.refs === 'object' ? d.refs : {};
+            this.data.top = d && d.top && typeof d.top === 'object' ? d.top : {};
             const s = d && d.session;
             this.data.session = s && Array.isArray(s.laps) && s.id ? s : null;
+            // before 1.0.6 no track top speed was kept: take it from the session's laps once
+            if (this.data.session) this.data.session.laps.forEach((l) => this._topSpeed(l));
         } catch (e) {
             if (e.code !== 'ENOENT') this.log.warn('laps: ' + this.file + ' unreadable (' + e.message + ')');
         }
@@ -384,7 +389,7 @@ class LapTimer {
         const lap = { track: id, name: this.track.name || id, run: this.run, lap: this.lapN, ms: Math.round(ms),
             date: new Date().toISOString(), src, approx, driver: this.driver() || '',
             gps_hz: this.q && this.q.n ? Math.round(this.q.hzSum / this.q.n * 10) / 10 : null, gps_sats_min: this.q ? this.q.sats : null,
-            vmax: this.q && this.q.vmax !== null ? Math.round(this.q.vmax) : null };
+            vmax: this.q && this.q.vmax !== null ? Math.round(this.q.vmax) : null, ambient: num(this.ambient()) };
         S.laps.push(lap);
         // the session's new best on this track: keep its path for the Laps page's track layout
         if ((!sbWas || lap.ms < sbWas.ms) && this.trace && this.trace.length >= 10) {
@@ -402,7 +407,8 @@ class LapTimer {
         // a car-timed lap is the best only against another car-timed one; a USB GPS lap also replaces a car-timed best
         const prevCar = prevBest && prevBest.src !== 'usb';
         lap.trackBest = !prevBest || (approx ? prevCar && lap.ms < prevBest.ms : prevCar || lap.ms < prevBest.ms);
-        if (lap.trackBest) this.data.best[id] = { ms: lap.ms, date: lap.date, driver: lap.driver, src };
+        if (lap.trackBest) this.data.best[id] = { ms: lap.ms, date: lap.date, driver: lap.driver, src, ambient: lap.ambient };
+        this._topSpeed(lap);
         // prediction references (1.0.4): the track's best lap with a path, and each driver's; kept for good. Same rule
         // as the best: a car-timed lap replaces only a car-timed reference, a USB GPS lap any slower or car-timed one
         if (this.path && this.path.length >= 10 && this.path[this.path.length - 1][2] > lap.ms * 0.8) {
@@ -428,7 +434,40 @@ class LapTimer {
     }
 
     /** The track's best lap, kept for good (also after Clear session): { ms, date, driver } or null. */
-    bestOf(id) { const b = this.data.best[id]; return b ? { ms: b.ms, date: b.date, driver: b.driver } : null; }
+    bestOf(id) { const b = this.data.best[id]; return b ? { ms: b.ms, date: b.date, driver: b.driver, ambient: num(b.ambient), wx: b.wx || null } : null; }
+
+    /** The track's highest top speed of a lap, for good (1.0.6): { kmh, date, driver, ambient, wx } or null. */
+    topOf(id) { const b = this.data.top[id]; return b ? { kmh: b.kmh, date: b.date, driver: b.driver, ambient: num(b.ambient), wx: b.wx || null } : null; }
+
+    _topSpeed(l) {
+        if (typeof l.vmax !== 'number' || !l.track) return false;
+        const T = this.data.top[l.track];
+        if (T && T.kmh >= l.vmax) return false;
+        this.data.top[l.track] = { kmh: l.vmax, date: l.date, driver: l.driver || '', ambient: num(l.ambient) };
+        return true;
+    }
+
+    /**
+     * Records (best lap / top speed) still without the internet weather of their hour (1.0.6, weather.js):
+     * [{ kind: 'best' | 'top', id, date }], those not tried in the last retryMs and tried fewer than 6 times.
+     */
+    wxMissing(now, retryMs) {
+        const out = [];
+        [['best', this.data.best], ['top', this.data.top]].forEach(([kind, M]) => Object.keys(M).forEach((id) => {
+            const b = M[id];
+            if (!b || !b.date || b.wx || (b.wxTries || 0) >= 6 || (b.wxAt && now - b.wxAt < retryMs)) return;
+            out.push({ kind, id, date: b.date });
+        }));
+        return out;
+    }
+
+    /** The weather of a record's hour (wx = { t, rh, rain, code, wind, cloud }), or null = this try failed. */
+    setWx(kind, id, date, wx, now) {
+        const b = (kind === 'top' ? this.data.top : this.data.best)[id];
+        if (!b || b.date !== date) return;             // replaced meanwhile
+        if (wx) b.wx = wx; else { b.wxTries = (b.wxTries || 0) + 1; b.wxAt = now; }
+        this.save();
+    }
 
     /** Dash: the running lap and the previous one; null without a timed track. */
     view(ts) {

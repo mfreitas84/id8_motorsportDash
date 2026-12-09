@@ -626,6 +626,18 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   **Session buttons under the list** (owner: Clear session clears every track's laps, Export overlay exports them all):
   "N laps, M runs since", Export overlay, Clear session in a strip at the bottom of the left box (`draw.sessionFoot`,
   one list row less); the right box is all lap info / layout.
+- 1.0.6 (2026-12-09, preview sent, waiting for the owner's ok): **track records under the Tracks page's map** (owner):
+  for the track shown, over all sessions: BEST LAP and TOP SPEED, each with date, driver and weather (`draw.trackRecords`).
+  laps.json gains `top[track]` = { kmh, date, driver, ambient } (highest lap top speed, kept for good; filled from the
+  session's laps on the first load) and `ambient` on the best / each lap. **Weather, both routes (owner chose "Both"):**
+  (1) the car's outside air = **OBD 01 46** (SAE J1979 ambient air, A - 40) to the DME 0x12 in `engine_reads.js` every 30 s
+  (read, through the gate, only with "Engine unit reads"; whether the S58 answers PID 46 is NOT confirmed yet: Diagnostics
+  tile "Outside air"); (2) **Open-Meteo** (`weather.js`, no key): the record's hour at the track's detect point (2
+  decimals), forecast API for the last 90 days, archive API before; at most one request a minute, a failure retried after
+  15 min, 6 tries (`wxMissing` / `setWx`); Settings "Weather from the internet" (default on). Whether apps on the unit
+  can reach the internet is NOT known yet: Diagnostics tile "Weather" (ok / offline / no data) + report section. Only the
+  track position and date go out. The middle box's "Best lap" line is gone (it is under the map now). Preview
+  `node tools/preview_tracks.js`. Tests: test_weather.js, test_laps.js, test_trackdash.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

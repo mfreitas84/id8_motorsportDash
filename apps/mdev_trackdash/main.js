@@ -64,6 +64,7 @@ const { Demo } = require('./demo');
 const { Debug } = require('./debug');
 const { Stats, ViewMax, STATS } = require('./stats');
 const { EngineReads } = require('./engine_reads');
+const { Weather } = require('./weather');
 const { UdsGuard } = require('./uds_guard');
 const { gearText } = require('./inputs');
 
@@ -104,10 +105,25 @@ mgu.run({
         const extOn = () => S.get('gpsSource') !== 'car';
         const driverNow = () => names.nameOf(S, S.get('driverName')) || '';
         const lapRef = () => S.get('lapRef') || 'track';         // Settings "Predict against" (1.0.4)
-        const laps = new LapTimer(ctx.dataDir, log, { driver: driverNow, ref: lapRef });
+        // the car's outside temperature (engine_reads.js OBD 01 46) kept with each lap (1.0.6, Tracks page weather)
+        const ambientNow = () => (engine.at.ambient && Date.now() - engine.at.ambient < 120000 ? engine.v.ambient : null);
+        const laps = new LapTimer(ctx.dataDir, log, { driver: driverNow, ref: lapRef, ambient: ambientNow });
         const demoLaps = new LapTimer(null, log, { driver: driverNow, ref: lapRef });
         const lapsDir = ctx.dataDir ? path.join(ctx.dataDir, 'laps') : null;
-        const overlay = new OverlayCsv(ctx.dataDir, log);          // overlay CSV for on-board video (1.0.4), exported from the Laps page
+        const overlay = new OverlayCsv(ctx.dataDir, log);
+        // internet weather for each track's best lap / top speed at their hour (weather.js, Open-Meteo; 1.0.6). One request
+        // at a time, a check a minute; a record that fails is tried again after 15 min, at most 6 times.
+        const weather = new Weather(log);
+        let wxCheck = 0;
+        const wxTick = (now) => {
+            if (now - wxCheck < 60000 || weather.busy || S.get('weatherNet') === false || demoWas) return;
+            wxCheck = now;
+            const job = laps.wxMissing(now, 15 * 60000)[0];
+            const tr = job && realStore.get(job.id);
+            const at = tr && tr.detect && G.isNum(tr.detect.lat) ? [tr.detect.lat, tr.detect.lon] : tr && tr.line && tr.line.length ? tr.line[0] : null;
+            if (!at) return;
+            weather.at(at[0], at[1], job.date).then((wx) => laps.setWx(job.kind, job.id, job.date, wx, Date.now()));
+        };          // overlay CSV for on-board video (1.0.4), exported from the Laps page
         let lapPop = null;                                         // { lap, t }: the popup of the lap just finished
         let extUsed = false;                                       // the position comes from the USB GPS right now
         // REC LOG: the column CSV and / or the Track Analyser frame CSV (Settings > Log format)
@@ -404,6 +420,7 @@ mgu.run({
             const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on || (!dm && !!timer.track);
             inputs.run(wanted, true);
             engine.run(wanted && !dm && S.get('engineReads') !== false);
+            wxTick(now);
             gnss.ref = pos.fixLatLon();                                       // the dash's own fix: the probe checks scales against it
             gnss.run(wanted && !dm && gnssOn());
             stats.feed(d, now);
@@ -491,7 +508,7 @@ mgu.run({
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
-            else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
+            else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); m.topOf = (id) => timer.topOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
             else draw.stats(cv, t, {
                 stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
                 settings: m.settings,
@@ -538,7 +555,11 @@ mgu.run({
             sources: inputs.sources(), lastRaw, usb: usb.status(), helper: null,
             sections: [{ title: 'USB GPS feed (ext_gps.js + mdev-gps helper; Settings "GPS source" ' + (extOn() ? 'Auto' : 'Car only') + ')', lines: ext.report(Date.now()) },
                 { title: 'GPS test (gnss_probe.js; Settings "GPS test" ' + (gnssOn() ? 'on' : 'off') + ')', lines: gnss.report() },
-                { title: 'USB devices (usb_probe.js: can a USB GPS work here?)', lines: usbProbe.report() }] });
+                { title: 'USB devices (usb_probe.js: can a USB GPS work here?)', lines: usbProbe.report() },
+                { title: 'Weather (weather.js, Open-Meteo; outside air = engine_reads.js OBD 01 46)', lines: [
+                    'internet: ' + (S.get('weatherNet') === false ? 'off' : weather.state) + ', ' + weather.ok + ' ok, ' + weather.fail + ' failed' + (weather.note ? ' (' + weather.note + ')' : ''),
+                    'outside air: ' + (G.isNum(engine.v.ambient) ? engine.v.ambient + ' C, ' + Math.round((Date.now() - engine.at.ambient) / 1000) + ' s ago' : 'none (' + engine.status('ambient', Date.now()) + ', ' + engine.fails.ambient + ' misses)'),
+                    'records waiting for weather: ' + laps.wxMissing(Date.now(), 0).length] }] });
         const diagRow = () => {
             if (!ctx.settingsRow) return;
             let cardSheet;
@@ -579,7 +600,9 @@ mgu.run({
                         const tiles = usbProbe.tiles();
                         if (ext.state(now) !== 'nohelper') tiles[0] = ['USB GPS', ext.short(now)];
                         return [['USB stick', u.present ? u.label + (u.freeMb !== null ? ' (' + u.freeMb + ' MB free)' : '') : u.why], ['Records seen', String(Object.keys(lastRaw).length)]]
-                            .concat(tiles).concat([['GPS test', gnssTile()]]);
+                            .concat(tiles).concat([['GPS test', gnssTile()],
+                                ['Weather', S.get('weatherNet') === false ? 'off' : weather.state],
+                                ['Outside air', G.isNum(engine.v.ambient) ? engine.v.ambient + ' C' : engine.status('ambient', now)]]);
                     },
                     note: () => diagMsg || (usbProbe.line() + ' ' + (diag.catalogPath() ? 'Report: <VIN>_logs/Track Dash/diag/. Runs nothing, changes nothing.'
                         : 'Report: <VIN>_logs/Track Dash/diag/. Signal catalog not readable: update "mdev USB helper" in the Store.')),

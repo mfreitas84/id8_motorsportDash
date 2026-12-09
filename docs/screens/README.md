@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.5 (`apps/mdev_trackdash`)
+## Track Dash 1.0.6 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -54,8 +54,8 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page: the list scrolled**  
 ![Laps page: the list scrolled](mdev_trackdash/2-laps-scrolled.png)
 
-**selected estoril**  
-![selected estoril](mdev_trackdash/2-laps-selected-estoril.png)
+**Laps page: a lap selected, its info on the right**  
+![Laps page: a lap selected, its info on the right](mdev_trackdash/2-laps-selected-estoril.png)
 
 **Laps page: two tracks in one session (Track column, filters)**  
 ![Laps page: two tracks in one session (Track column, filters)](mdev_trackdash/2-laps-two-tracks.png)
@@ -95,6 +95,15 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Lap popup: new track best**  
 ![Lap popup: new track best](mdev_trackdash/2-popup-track-best.png)
+
+**Tracks page: a track with no timed lap yet**  
+![Tracks page: a track with no timed lap yet](mdev_trackdash/2-tracks-no-laps.png)
+
+**Tracks page: a record before its weather is fetched**  
+![Tracks page: a record before its weather is fetched](mdev_trackdash/2-tracks-records-no-weather.png)
+
+**Tracks page: best lap / top speed with date, driver, weather**  
+![Tracks page: best lap / top speed with date, driver, weather](mdev_trackdash/2-tracks-records.png)
 
 **Warning overlay: coolant**  
 ![Warning overlay: coolant](mdev_trackdash/3-overlay-1-coolant.png)

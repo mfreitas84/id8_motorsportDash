@@ -512,8 +512,7 @@ function tracks(cv, t, m, act) {
             const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
             line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
             if (sel.type !== 'stage') line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
-            const bl = m.bestOf ? m.bestOf(sel.id) : null;
-            if (bl) line(sel.type !== 'stage' ? 5 : 4, 'Best ' + (sel.type === 'stage' ? 'run ' : 'lap ') + lapText(bl.ms) + '   ' + bl.date.slice(0, 10) + (bl.driver ? '   ' + bl.driver : ''), t.text);
+            // (its best lap: under the map since 1.0.6)
         }
         if (!cv.own) {
             // software path (no mgu-render running the screen): page buttons can't be tapped here
@@ -536,9 +535,45 @@ function tracks(cv, t, m, act) {
     else {
         const shown = m.store.get(m.selId) || m.track || null;
         const onIt = shown && m.track && shown.id === m.track.id;
-        drawMap(cv, t, rect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null }));
+        // under the map (1.0.6, owner): the track's records over all sessions - best lap, top speed, each with its date,
+        // driver and weather (the car's outside air + the internet's conditions at that hour)
+        const recH = shown ? 150 : 0;
+        const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
+        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: !shown || onIt ? m.pos : null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null }));
+        if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box
+}
+
+/**
+ * Tracks page, under the map (1.0.6): the track's best lap and top speed over all sessions (laps.js bestOf / topOf),
+ * each with date, driver and weather: the car's outside air when it was set (OBD 01 46) and Open-Meteo's conditions
+ * at that hour (weather.js; '--' until fetched / offline).
+ */
+function trackRecords(cv, t, r, tr, m, cut) {
+    const P = G.panel(cv, t, r.x, r.y, r.w, r.h, '');
+    plain(cv, t, r.x, r.y);                       // (tricolour stripe only on the page's first box)
+    const best = m.bestOf ? m.bestOf(tr.id) : null, top = m.topOf ? m.topOf(tr.id) : null;
+    if (!best && !top) {
+        cv.text('No timed laps on this track yet.', P.x + P.w / 2, P.y + P.h / 2 + 7, 20, t.dim, { align: 'center' });
+        return;
+    }
+    const cw = (P.w - 48 - 20) / 2;
+    const col = (i, label, rec, value) => {
+        const x = P.x + 24 + i * (cw + 20), y = P.y;
+        cv.text(label, x, y + 30, 14, t.dim, { font: 'bold', spacing: 1.5 });
+        if (!rec) { cv.text('--', x, y + 70, 34, t.dim, { font: 'num' }); return; }
+        cv.text(value, x, y + 70, 34, label === 'BEST LAP' ? GREEN : t.text, { font: 'num' });
+        cv.text(cut(rec.date.slice(0, 10) + (rec.driver ? '   ' + rec.driver : ''), 17, cw), x, y + 96, 17, t.text, { literal: true });
+        const air = rec.wx && typeof rec.wx.t === 'number' ? 'air ' + Math.round(rec.wx.t) + ' C' : '';
+        const car = typeof rec.ambient === 'number' ? 'car ' + Math.round(rec.ambient) + ' C' : '';
+        const sky = rec.wx ? [wxText.codeText(rec.wx.code), typeof rec.wx.rain === 'number' && rec.wx.rain > 0 ? rec.wx.rain.toFixed(1) + ' mm' : '',
+            typeof rec.wx.wind === 'number' ? 'wind ' + Math.round(rec.wx.wind) + ' km/h' : ''].filter(Boolean).join('  ') : '';
+        cv.text(cut([air, car].filter(Boolean).join('   ') || 'weather --', 16, cw), x, y + 118, 16, t.dim, { literal: true });
+        if (sky) cv.text(cut(sky, 16, cw), x, y + 138, 16, t.dim, { literal: true });
+    };
+    col(0, 'BEST LAP', best, best ? lapText(best.ms) : '');
+    col(1, 'TOP SPEED', top, top ? top.kmh + ' km/h' : '');
 }
 
 /**
@@ -700,6 +735,7 @@ function lapMatches(l, F) {
 
 /* ---------------- Laps page: the track layout (1.0.1, owner) ---------------- */
 
+const wxText = require('./weather');
 const LAYOUT_COLOURS = [['white', 'White'], ['speed', 'Speed'], ['g', 'Total G'], ['glat', 'Lat G'], ['glong', 'Long G']];
 /** Long G: braking red (f -1) .. grey (0) .. accelerating green (f +1). */
 function longRamp(f) {

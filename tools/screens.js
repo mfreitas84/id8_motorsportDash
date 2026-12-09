@@ -98,13 +98,18 @@ if (APPS.includes('mdev_trackdash')) {
     // laps page + lap popups (GPU path)
     const pl = path.join(TMP, 'td-laps');
     run('node', ['tools/preview_laps.js', pl], true);
-    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green, Export overlay / Clear session', 'laps-empty': 'Laps page before the first lap', 'laps-two-tracks': 'Laps page: two tracks in one session (Track column, filters)', 'laps-scrolled': 'Laps page: the list scrolled', 'laps-filter-menu': 'Laps page: Run filter open', 'laps-filtered': 'Laps page: filtered by driver and track (3 of 12 laps)',
+    addAll(A, pl, '2-', { 'laps-page': 'Laps page: a session of laps, best green, Export overlay / Clear session', 'laps-empty': 'Laps page before the first lap', 'laps-two-tracks': 'Laps page: two tracks in one session (Track column, filters)', 'laps-scrolled': 'Laps page: the list scrolled', 'laps-filter-menu': 'Laps page: Run filter open', 'laps-filtered': 'Laps page: filtered by driver and track (3 of 12 laps)', 'laps-selected-estoril': 'Laps page: a lap selected, its info on the right',
         'popup-best': 'Lap popup: session best', 'popup-slower': 'Lap popup: slower lap', 'popup-track-best': 'Lap popup: new track best',
         'popup-approx': 'Lap popup: car GPS lap (approx)',
         'layout-white': 'Laps page: track layout, white', 'layout-speed': 'Laps page: track layout coloured by speed',
         'layout-g': 'Laps page: track layout coloured by total G',
         'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down',
         'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x' });
+    // Tracks page: records under the map (1.0.6)
+    const pt = path.join(TMP, 'td-tracks');
+    run('node', ['tools/preview_tracks.js', pt], true);
+    addAll(A, pt, '2-', { 'tracks-records': 'Tracks page: best lap / top speed with date, driver, weather', 'tracks-records-no-weather': 'Tracks page: a record before its weather is fetched',
+        'tracks-no-laps': 'Tracks page: a track with no timed lap yet' });
     // warning overlays over the Dash
     const po = path.join(TMP, 'td-overlay');
     const dashPng = path.join(right.replace('-tyres', '-kit'), 'main_gfx-0.png');

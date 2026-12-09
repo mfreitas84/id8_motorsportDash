@@ -3,6 +3,9 @@
  * engine_reads.js - the two values only the control units give, READ-ONLY over UDS (TASU):
  *   intake air temperature   engine unit (DME, 0x12)    22 F40F (A - 40), else OBD 01 0F (A - 40)       every 1 s
  *   gearbox oil temperature  gearbox unit (EGS, 0x18)   22 6000 (A - 40, ZF 8HP), else 22 DA12 (A - 48)  every 5 s
+ *   outside air temperature  engine unit (DME, 0x12)    OBD 01 46 (A - 40, SAE J1979 ambient air)        every 30 s
+ *                            (1.0.6, kept with each lap for the Tracks page's weather; whether the S58 DME answers
+ *                            PID 46 is not confirmed yet: 3 misses = once a minute, as the others)
  * (the candidates of the kit's Car Vitals / Redline, MIT: kit/runtime/dids.js tries them in order and keeps the
  * first that answers with a plausible number).
  *
@@ -30,7 +33,10 @@ const GEARBOX = [
     { ecu: 0x18, did: '6000', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 160, timeoutMs: 1500 },
     { ecu: 0x18, did: 'DA12', bytes: 1, at: 0, factor: 1, offset: -48, min: -40, max: 160, timeoutMs: 1500 },
 ];
-const PERIOD = { iat: 1000, gearbox: 5000 }, LIST = { iat: IAT, gearbox: GEARBOX };
+const AMBIENT = [
+    { ecu: 0x12, obd: '46', bytes: 1, at: 0, factor: 1, offset: -40, min: -40, max: 70, timeoutMs: 1500 },
+];
+const PERIOD = { iat: 1000, gearbox: 5000, ambient: 30000 }, LIST = { iat: IAT, gearbox: GEARBOX, ambient: AMBIENT };
 const FAIL_AFTER = 3, FAIL_RETRY_MS = 60000, TICK_MS = 200;
 
 class EngineReads {
@@ -40,10 +46,10 @@ class EngineReads {
         this.mk = (opts && opts.link) || (() => { const { ReadOnlyDiag } = require('./kit/readonly-diag'); return new ReadOnlyDiag(ctx.signals, ctx.log); });
         this.link = null; this.rd = null;
         this.on = false; this.paused = false; this.timer = null; this.busy = false;
-        this.v = { iat: null, gearbox: null };
-        this.at = { iat: 0, gearbox: 0 };
-        this.next = { iat: 0, gearbox: 0 };
-        this.fails = { iat: 0, gearbox: 0 };
+        this.v = { iat: null, gearbox: null, ambient: null };
+        this.at = { iat: 0, gearbox: 0, ambient: 0 };
+        this.next = { iat: 0, gearbox: 0, ambient: 0 };
+        this.fails = { iat: 0, gearbox: 0, ambient: 0 };
         this.state = 'off'; this.note = '';
         this.stats = { asked: 0, values: 0, refused: 0 };
         this.wantGearbox = () => true;
@@ -110,6 +116,7 @@ class EngineReads {
     _due(now) {
         if (now >= this.next.iat) return 'iat';
         if (now >= this.next.gearbox && this.wantGearbox()) return 'gearbox';
+        if (now >= this.next.ambient) return 'ambient';
         return null;
     }
 
@@ -168,4 +175,4 @@ class EngineReads {
     _trace(what, d) { if (this.onTrace) this.onTrace(what, d); }
 }
 
-module.exports = { EngineReads, IAT, GEARBOX };
+module.exports = { EngineReads, IAT, GEARBOX, AMBIENT };

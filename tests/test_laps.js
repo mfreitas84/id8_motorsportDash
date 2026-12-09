@@ -234,6 +234,40 @@ test('every lap keeps its own path (1.0.5): lapTrace(run, lap) from its file, go
     assert.ok(m.lapTrace(ml.run, ml.lap));
 });
 
+test('track records (1.0.6): top speed and the car\'s outside air kept with the bests, for good; weather queue', () => {
+    const dir = tmp();
+    let amb = 17;
+    const lt = new LapTimer(dir, quiet, { driver: () => 'Driver 1', ambient: () => amb });
+    lt.setTrack(TRACK);
+    const n = Math.round(3.2 * LAP_S * 10) + 30;
+    for (let i = 0; i < n; i++) {
+        const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
+        lt.feed(1e12 + i * 100, p[0], p[1], 'usb');
+        lt.note(10, 9, 170 + (i > n / 2 ? 30 : 0) + (i % 5));
+    }
+    const b = lt.bestOf('test_ring'), tp = lt.topOf('test_ring');
+    assert.ok(b && b.ambient === 17 && b.driver === 'Driver 1' && b.wx === null);
+    assert.ok(tp && tp.kmh === 204 && tp.driver === 'Driver 1' && tp.ambient === 17, JSON.stringify(tp));
+    const miss = lt.wxMissing(Date.now(), 15 * 60000);
+    assert.deepStrictEqual(miss.map((x) => x.kind).sort(), ['best', 'top']);
+    lt.setWx('best', 'test_ring', b.date, null, 1000);                     // a failed try: waits 15 min
+    assert.deepStrictEqual(lt.wxMissing(2000, 15 * 60000).map((x) => x.kind), ['top']);
+    lt.setWx('top', 'test_ring', tp.date, { t: 18, code: 2 }, 3000);
+    assert.strictEqual(lt.topOf('test_ring').wx.t, 18);
+    lt.setWx('top', 'test_ring', '1999-01-01', { t: 1 }, 3000);               // another record's date: ignored
+    assert.strictEqual(lt.topOf('test_ring').wx.t, 18);
+    for (let k = 0; k < 6; k++) lt.setWx('best', 'test_ring', b.date, null, 1e9 * (k + 2));
+    assert.strictEqual(lt.wxMissing(1e13, 0).length, 0, 'given up after 6 tries');
+    const re = new LapTimer(dir, quiet);
+    re.clearSession();
+    assert.ok(re.topOf('test_ring') && re.topOf('test_ring').wx.t === 18, 'kept over a restart and Clear session');
+    // before 1.0.6: no top speed kept -> taken from the session's laps on load
+    const f = path.join(dir, 'laps.json'), d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    delete d.top; d.session.laps = [{ track: 'old', vmax: 211, date: '2026-12-01T10:00:00Z', driver: 'Driver 2' }, { track: 'old', vmax: 199, date: 'x' }];
+    fs.writeFileSync(f, JSON.stringify(d));
+    assert.strictEqual(new LapTimer(dir, quiet).topOf('old').kmh, 211);
+});
+
 test('NMEA: checksum, coordinates, UTC time', () => {
     const l = rmc('101500.20', 40.5, -20.25, '50.0', '90.0');
     assert.ok(checksumOk(l));

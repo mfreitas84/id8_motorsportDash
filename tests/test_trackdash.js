@@ -865,6 +865,24 @@ test('Laps page (1.0.5): the right box follows the selected lap: lap info for it
     assert.ok(/selectLap: \(run, lap\) => \{ lapSel = \{ run, lap \}; \}/.test(main) && /timer\.lapTrace\(lv\.sel\.run, lv\.sel\.lap\)/.test(main));
 });
 
+test('Tracks page (1.0.6): records under the map - best lap, top speed, date, driver, weather', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const { TrackStore } = require(path.join(APP, 'tracks'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const store = new TrackStore(null, null, { memoryOnly: true, builtin: require(path.join(APP, 'trackdb')).tracks });
+    const texts = (m) => { const out = []; const r = new Recorder(1600, 520); r.own = true;
+        const tx = r.text; r.text = function (s) { out.push(String(s)); return tx.apply(this, arguments); };
+        draw.tracks(r, t, Object.assign({ store, track: null, pos: null, gpsState: 'ok', fixAge: 0, heading: 0 }, m), new Proxy({}, { get: () => () => {} })); return out; };
+    const best = { ms: 98510, date: '2026-12-08T10:41:00Z', driver: 'Driver 1', ambient: 16, wx: { t: 17.4, code: 2, wind: 12.3, rain: 0 } };
+    const top = { kmh: 246, date: '2026-12-08T11:05:00Z', driver: 'Driver 2', ambient: null, wx: null };
+    const a = texts({ selId: 'estoril', bestOf: () => best, topOf: () => top });
+    ['BEST LAP', '1:38.51', '2026-12-08   Driver 1', 'air 17 C   car 16 C', 'Partly cloudy  wind 12 km/h', 'TOP SPEED', '246 km/h', '2026-12-08   Driver 2', 'weather --']
+        .forEach((x) => assert.ok(a.indexOf(x) >= 0, 'shows ' + x + ': ' + a.join('|')));
+    assert.ok(texts({ selId: 'estoril', bestOf: () => null, topOf: () => null }).indexOf('No timed laps on this track yet.') >= 0);
+});
+
 /** A fake read-only link: answers 22 F40F (IAT 35 C) and 22 6000 (gearbox 80 C); records every request. */
 test('Laps page (1.0.1): Layout <-> Lap info on one button, colour drop-down, speed / G ramp', () => {
     const draw = require(path.join(APP, 'draw'));
