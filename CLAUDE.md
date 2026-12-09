@@ -655,6 +655,8 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
 - 1.0.9 (2026-12-09): Tracks page map = the track line only (owner): no car dot, no GPS status ("no fix" / Hz /
   sats / GPS messages; `clean: true` in drawMap). The middle box's "GPS: ..." line stays. Recording a new circuit / stage
   still shows the car's dot.
+- 1.0.10 (2026-12-09): the Dash's brake bar no longer says "on/off + decel" (owner); "no data" / "est. from decel"
+  (no DSC flag) stay.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

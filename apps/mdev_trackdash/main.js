@@ -731,8 +731,8 @@ mgu.run({
 function brake(d, demo) {
     const decel = G.isNum(d.gLong) ? Math.max(0, -d.gLong) : null;
     const fromG = decel === null ? null : Math.min(100, (decel / 1.3) * 100);
-    if (d.braking === true) return { pct: Math.max(8, fromG || 0), note: demo ? '' : 'on/off + decel' };
-    if (d.braking === false) return { pct: 0, note: demo ? '' : 'on/off + decel' };
+    if (d.braking === true) return { pct: Math.max(8, fromG || 0), note: '' };
+    if (d.braking === false) return { pct: 0, note: '' };
     if (fromG === null) return { pct: null, note: 'no data' };          // neither the flag nor g: "--", not 0 %
     return { pct: decel > 0.15 ? fromG : 0, note: 'est. from decel' };
 }
