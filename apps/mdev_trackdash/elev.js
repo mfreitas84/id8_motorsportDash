@@ -261,4 +261,4 @@ function getJson(u) {
     });
 }
 
-module.exports = { Elevation, demUrl, STEP };
+module.exports = { Elevation, demUrl, STEP, fill, smooth1 };

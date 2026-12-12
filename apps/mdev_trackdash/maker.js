@@ -88,7 +88,7 @@ class Maker {
         if (!ll) return false;
         this.d = {
             kind: kind === 'stage' ? 'stage' : 'circuit', state: 'rec',
-            line: [geo.round6(ll)], len: 0, t0: now, t1: now,
+            line: [geo.round6(ll)], alt: [null], len: 0, t0: now, t1: now,
             startHdg: okHdg(hdg) ? hdg : null, finishHdg: null, closed: false,
             name: (kind === 'stage' ? 'Stage ' : 'Circuit ') + pretty(now), target: null,
         };
@@ -98,7 +98,8 @@ class Maker {
         return true;
     }
 
-    feed(ll, hdg, now) {
+    /** alt (1.0.12): the USB GPS altitude there, m (else null): the drawing's 3D view and the saved track's heights. */
+    feed(ll, hdg, now, alt) {
         const d = this.d;
         if (!d || d.state !== 'rec' || !ll) return;
         const q = this.pl.xy(ll), step = Math.hypot(q[0] - this.last[0], q[1] - this.last[1]);
@@ -107,6 +108,8 @@ class Maker {
         if (d.line.length >= MAX_POINTS) return;                                    // (80 km: Finish here ends it)
         d.len += step; this.last = q;
         d.line.push(geo.round6(ll));
+        if (!d.alt) d.alt = d.line.slice(0, -1).map(() => null);                     // a draft from before 1.0.12
+        d.alt.push(typeof alt === 'number' && isFinite(alt) ? Math.round(alt * 10) / 10 : null);
         // no heading at the start (standing): the way the first 15 m went
         if (d.startHdg === null && d.len >= HDG_M) d.startHdg = geo.heading([0, 0], q);
         if (d.kind === 'circuit' && d.len >= MIN_LAP_M && d.startHdg !== null && Math.hypot(q[0], q[1]) <= CLOSE_M
@@ -205,7 +208,7 @@ class Maker {
         const n = d.line.length;
         const startHdg = d.startHdg !== null ? d.startHdg : null;
         return {
-            kind: d.kind, state: d.state, line: d.line, name: d.name, lengthM: d.len, ms: d.t1 - d.t0,
+            kind: d.kind, state: d.state, line: d.line, alt: d.alt || null, name: d.name, lengthM: d.len, ms: d.t1 - d.t0,
             start: startHdg !== null ? this._gate(0, startHdg) : null,
             finish: d.state === 'review' && d.kind === 'stage' ? this._gate(n - 1, d.finishHdg !== null ? d.finishHdg : startHdg || 0) : null,
             closed: d.closed,

@@ -670,6 +670,13 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   Speed / G per bin. `Orbit`: one-finger drag turns / tilts (8-85 deg), double tap resets; main.js routes the layout
   touches to it in 3D (zoom off). Button 2D / 3D left of Lap info. Track without a saved line: "No 3D view". Diagnostics
   report line "track heights (3D)". Tests: tests/test_elev.js. Previews: preview_laps.js layout-3d-*.png.
+- 1.0.12 (2026-12-12): **2D / 3D on the Tracks page** (owner: "both"): the saved track's map (`trackMap3d`, heights via
+  `m.elevOf` = the same elev.js profile / terrain request as the Laps page) and a New circuit / stage drawing (`drawMake`):
+  maker.js keeps `alt` beside each point (USB GPS altitude, `feed(ll, hdg, now, alt)`; null = car GPS / old draft), drawn
+  smoothed (+-8 points); on Save the drive's heights seed the new track's GPS profile (`elev.addLap`). One button
+  (`btn3d`, top right of the map box, `act.track3d`) for both; own `trkOrbit` (drag turns / tilts, double tap resets),
+  routed only on the Tracks page (`trkRect` / `trkSkip`). Shared `box3d` (height colours, legend, source, hint).
+  Previews: preview_tracks.js tracks-3d / tracks-stage-drawing-2d / -3d. Tests: test_elev.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

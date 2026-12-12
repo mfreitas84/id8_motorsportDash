@@ -111,7 +111,9 @@ if (APPS.includes('mdev_trackdash')) {
     const pt = path.join(TMP, 'td-tracks');
     run('node', ['tools/preview_tracks.js', pt], true);
     addAll(A, pt, '2-', { 'tracks-records': 'Tracks page: best lap / top speed with date, driver, weather', 'tracks-records-no-weather': 'Tracks page: a record before its weather is fetched',
-        'tracks-no-laps': 'Tracks page: a track with no timed lap yet' });
+        'tracks-no-laps': 'Tracks page: a track with no timed lap yet',
+        'tracks-3d': 'Tracks page: the track in 3D (made-up hills)', 'tracks-stage-drawing-2d': 'Tracks page: a new stage being drawn (2D)',
+        'tracks-stage-drawing-3d': 'Tracks page: a new stage being drawn in 3D (its USB GPS heights, made up here)' });
     // warning overlays over the Dash
     const po = path.join(TMP, 'td-overlay');
     const dashPng = path.join(right.replace('-tyres', '-kit'), 'main_gfx-0.png');

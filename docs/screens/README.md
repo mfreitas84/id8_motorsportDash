@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.11 (`apps/mdev_trackdash`)
+## Track Dash 1.0.12 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -108,6 +108,9 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Lap popup: new track best**  
 ![Lap popup: new track best](mdev_trackdash/2-popup-track-best.png)
 
+**Tracks page: the track in 3D (made-up hills)**  
+![Tracks page: the track in 3D (made-up hills)](mdev_trackdash/2-tracks-3d.png)
+
 **Tracks page: a track with no timed lap yet**  
 ![Tracks page: a track with no timed lap yet](mdev_trackdash/2-tracks-no-laps.png)
 
@@ -116,6 +119,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Tracks page: best lap / top speed with date, driver, weather**  
 ![Tracks page: best lap / top speed with date, driver, weather](mdev_trackdash/2-tracks-records.png)
+
+**Tracks page: a new stage being drawn (2D)**  
+![Tracks page: a new stage being drawn (2D)](mdev_trackdash/2-tracks-stage-drawing-2d.png)
+
+**Tracks page: a new stage being drawn in 3D (its USB GPS heights, made up here)**  
+![Tracks page: a new stage being drawn in 3D (its USB GPS heights, made up here)](mdev_trackdash/2-tracks-stage-drawing-3d.png)
 
 **Warning overlay: coolant**  
 ![Warning overlay: coolant](mdev_trackdash/3-overlay-1-coolant.png)

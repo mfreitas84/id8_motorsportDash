@@ -288,12 +288,16 @@ mgu.run({
                 const tgt = m.d && m.d.target ? store().get(m.d.target.id) : null;
                 const tr = m.build(tgt && !tgt.line ? tgt : null);
                 if (!tr) return toast('Nothing to save');
-                store().add(tr); m.clear();
+                store().add(tr);
+                // the drive's USB GPS heights = the new track's first height profile (3D view, elev.js)
+                if (!demoWas && v.alt && v.alt.some((a) => typeof a === 'number')) elev.addLap(tr, v.line.map((p, i) => [p[0], p[1], null, null, null, null, v.alt[i]]));
+                m.clear();
                 selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
             layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
             view3d: () => { lap3d = !lap3d; colourOpen = false; zoom.fit(); orbit.reset(); },           // Laps layout: 2D <-> 3D (1.0.11)
+            track3d: () => { trk3d = !trk3d; trkOrbit.reset(); },                                          // Tracks page map / drawing: 2D <-> 3D (1.0.12)
             colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
             // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
             selectLap: (run, lap) => { lapSel = { run, lap }; },
@@ -338,16 +342,18 @@ mgu.run({
         // Laps page track layout: a double tap zooms, a drag moves the map (zoom.js; one finger only on the car, no pinch)
         const zoom = new MapZoom();
         const orbit = new Orbit();                                // 3D layout (1.0.11): a drag turns / tilts, double tap resets
-        const zt = () => (lap3d ? orbit : zoom);
+        const trkOrbit = new Orbit();                             // Tracks page 3D (1.0.12)
+        let trk3d = false, trkRect = null, trkSkip = [];
+        const zt = () => (page === P_TRACKS ? trkOrbit : lap3d ? orbit : zoom);
         let zoomRect = null, zoomSkip = [], touchBy = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
             const now = Date.now();
             if (phase === 1) {
-                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zt().touch(1, x, y, now, zoomRect, zoomSkip) ? zt() : null;
+                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zt().touch(1, x, y, now, page === P_TRACKS ? trkRect : zoomRect, page === P_TRACKS ? trkSkip : zoomSkip) ? zt() : null;
                 return !!touchBy;
             }
             const by = touchBy; if (phase === 3) touchBy = null;
-            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, zoomRect, zoomSkip) : false;
+            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, by === trkOrbit ? trkRect : zoomRect, by === trkOrbit ? trkSkip : zoomSkip) : false;
         });
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
@@ -451,7 +457,7 @@ mgu.run({
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true;
                 // the lap's USB GPS heights into its track's profile (3D view, elev.js)
                 if (!dm && e.path) { const T = timer.lapTrace(e.run, e.lap), tr = realStore.get(e.track); if (T && tr) elev.addLap(tr, T.pts); } } });
-            mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
+            mk().feed(ll, pos.heading(), now, useExt && ext.last ? ext.last.alt : null);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with
             // no one looking at the dash: owner, 0.1.39). The car's GPS is read always (1 Hz), so the track is found.
             const visible = ctx.ui.isVisible(SCREEN), wanted = visible || logger.on || (!dm && !!timer.track);
@@ -564,7 +570,20 @@ mgu.run({
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
-            else if (page === P_TRACKS) { m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); m.topOf = (id) => timer.topOf(id); draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax); }
+            else if (page === P_TRACKS) {
+                m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); m.topOf = (id) => timer.topOf(id);
+                // 2D / 3D (1.0.12, owner): the saved track's map and a new circuit / stage drawing; heights as the Laps page's 3D
+                m.trk3d = trk3d; m.orbit = trkOrbit;
+                m.elevOf = (tr) => {
+                    const E = dm ? demoElev : elev;
+                    if (dm && !E.profile(tr)) E.demoHills(tr);
+                    if (!dm && S.get('weatherNet') !== false && E.demNeeded(tr, now)) E.fetchDem(tr);
+                    const ref = E.ref(tr), sf = tr.start_finish && tr.type !== 'stage' ? [(tr.start_finish.a[0] + tr.start_finish.b[0]) / 2, (tr.start_finish.a[1] + tr.start_finish.b[1]) / 2] : null;
+                    return { ref, prof: E.profile(tr), state: E.state, net: S.get('weatherNet') !== false && !dm, sfBin: ref && sf ? E.locate(tr, [sf])[0] : null };
+                };
+                draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax);
+                trkRect = trk3d ? m.orbitRect : null; trkSkip = m.orbitSkip || [];
+            }
             else draw.stats(cv, t, {
                 stats, now, from: statsFrom, rec: st.on, shown: STATS.filter((x) => S.get(x.setting) !== false),
                 settings: m.settings,
@@ -576,6 +595,7 @@ mgu.run({
             if (lapPop && now - lapPop.t > LAP_POP_MS) lapPop = null;
             zoomRect = page === P_LAPS && lapLayout && !colourOpen && !filterOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
             zoomSkip = (lastLv && lastLv.zoomSkip) || [];
+            if (page !== P_TRACKS || lapPop || al || agent.stopped) trkRect = null;                    // Tracks 3D: nothing over the page
             holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };

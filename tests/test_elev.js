@@ -145,7 +145,41 @@ test('Laps page: 2D / 3D button, the 3D view draws, its texts; main.js wires hei
     assert.ok(/timer\.sample\(f\.lat, f\.lon, G\.isNum\(f\.kmh\) \? f\.kmh : d\.speed, gTot, d\.gLat, d\.gLong, f\.alt\)/.test(main), 'USB GPS altitude in the lap path');
     assert.ok(/if \(!dm && e\.path\) \{ const T = timer\.lapTrace\(e\.run, e\.lap\), tr = realStore\.get\(e\.track\); if \(T && tr\) elev\.addLap\(tr, T\.pts\); \}/.test(main));
     assert.ok(/S\.get\('weatherNet'\) !== false && E\.demNeeded\(tr3, now\)\) E\.fetchDem\(tr3\)/.test(main), 'terrain only with the internet setting on');
-    assert.ok(/const zt = \(\) => \(lap3d \? orbit : zoom\);/.test(main));
+    assert.ok(/const zt = \(\) => \(page === P_TRACKS \? trkOrbit : lap3d \? orbit : zoom\);/.test(main));
+});
+
+test('Tracks page (1.0.12): 2D / 3D on the saved track and on a new circuit / stage drawing (its USB GPS heights)', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const { TrackStore } = require(path.join(APP, 'tracks'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const store = new TrackStore(null, null, { memoryOnly: true, builtin: [Object.assign({ detect: { lat: 10, lon: 10, radius_m: 600 } }, track)] });
+    const e = new Elevation(null); e.demoHills(track);
+    const run = (m) => { const out = []; const r = new Recorder(1600, 520); r.own = true;
+        const tx = r.text; r.text = function (s) { out.push(String(s)); return tx.apply(this, arguments); };
+        const M = Object.assign({ store, selId: 'ring', track: null, pos: null, gpsState: 'ok', fixAge: 0, heading: 0, bestOf: () => null, topOf: () => null }, m);
+        draw.tracks(r, t, M, new Proxy({}, { get: () => () => {} })); Object.assign(m, { orbitRect: M.orbitRect, orbitSkip: M.orbitSkip }); return out; };
+    const m2 = {}; assert.ok(run(m2).indexOf('3D') >= 0 && !m2.orbitRect && m2.orbitSkip.length === 1, '2D: offers 3D');
+    const m3 = { trk3d: true, orbit: new Orbit(), elevOf: (tr) => ({ ref: e.ref(tr), prof: e.profile(tr), state: 'idle', sfBin: 0 }) };
+    const a = run(m3);
+    assert.ok(a.indexOf('2D') >= 0 && a.some((x) => /^Heights: made up \(demo\)   x\d+ height$/.test(x)) && m3.orbitRect, a.join('|'));
+    // a stage being recorded: its own heights (alt per point), else flat with a note
+    const line = Array.from({ length: 120 }, (_, i) => ll(i / 200 * 2 * Math.PI));
+    const make = { kind: 'stage', state: 'rec', line, alt: line.map((_, i) => 100 + i * 0.2), name: 'Stage x', start: null, finish: null };
+    const d3 = run({ trk3d: true, orbit: new Orbit(), make });
+    assert.ok(d3.some((x) => /^Heights: USB GPS, this drive   x\d+ height$/.test(x)), d3.join('|'));
+    const flat = run({ trk3d: true, orbit: new Orbit(), make: Object.assign({}, make, { alt: line.map(() => null) }) });
+    assert.ok(flat.indexOf('No heights: they come from the USB GPS') >= 0);
+    // maker.js keeps the altitude beside each point; a saved drive seeds the track's heights
+    const { Maker } = require(path.join(APP, 'maker'));
+    const mk = new Maker(null, null);
+    mk.start('stage', line[0], 90, 0);
+    line.slice(1).forEach((p, i) => mk.feed(p, 90, (i + 1) * 100, 100 + i));
+    const v = mk.view();
+    assert.ok(v.alt.length === v.line.length && v.alt[0] === null && v.alt[5] === 104, JSON.stringify(v.alt.slice(0, 6)));
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/mk\(\)\.feed\(ll, pos\.heading\(\), now, useExt && ext\.last \? ext\.last\.alt : null\)/.test(main) && /elev\.addLap\(tr, v\.line\.map/.test(main));
 });
 
 (async () => {

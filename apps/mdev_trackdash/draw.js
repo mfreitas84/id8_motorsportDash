@@ -11,6 +11,7 @@ const geo = require('./geo');
 const { lapText, deltaText } = require('./laps');
 const { clipPolyline, MAX_Z } = require('./zoom');
 const view3d = require('./view3d');
+const elevMod = require('./elev');
 
 const GREEN = '#2ecc40', RED = '#ff3b30';
 
@@ -415,6 +416,45 @@ function gMeter(cv, t, x, y, w, h, gLat, gLong, gMax) {
 const clampG = (v) => Math.max(-G_MAX, Math.min(G_MAX, v));
 
 /**
+ * The Tracks page's 2D / 3D button (1.0.12, owner) at a map box's top right: the saved track's map and the drawing of a
+ * new circuit / stage. m.trk3d = on; m.orbitSkip = the button (main.js leaves taps there to the kit).
+ */
+function btn3d(cv, t, r, m, act) {
+    const b = { x: r.x + r.w - 116, y: r.y + 8, w: 100, h: 42 };
+    G.button(cv, t, b.x, b.y, b.w, b.h, m.trk3d ? '2D' : '3D', (act && act.track3d) || (() => {}), { key: 'trk_3d' });
+    m.orbitSkip = [b];
+}
+
+/**
+ * A track in 3D in `area` (view3d.js), coloured by height, with its legend, where the heights come from and the drag
+ * hint. o = { bins (local m), h (or null = flat), closed, sfBin, src }. Sets m.orbitRect (main.js: a drag there turns it).
+ */
+function box3d(cv, t, area, m, o) {
+    const or = m.orbit || { yaw: view3d.YAW0, pitch: view3d.PITCH0 };
+    let colours, lo = 0, hi = 0;
+    if (o.h) { lo = Math.min.apply(null, o.h); hi = Math.max.apply(null, o.h); const rng = Math.max(0.5, hi - lo); colours = o.h.map((x) => ramp((x - lo) / rng)); }
+    else colours = o.bins.map(() => '#e8ecf2');
+    const r = view3d.render(cv, t, { x: area.x, y: area.y + 36, w: area.w, h: area.h - 36 - (o.h ? 38 : 0) },
+        { bins: o.bins, h: o.h, closed: o.closed, colours, yaw: or.yaw, pitch: or.pitch, sf: o.sfBin, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+    if (o.h) rampLegend(cv, t, area.x, area.y + area.h - 30, Math.min(220, area.w * 0.45), { lo, hi }, (x) => (x === lo ? 'low' : '+' + Math.round(hi - lo) + ' m'));
+    cv.text(o.src + (o.h ? '   x' + r.exag + ' height' : ''), area.x, area.y + 6, 17, t.dim, { literal: true });
+    cv.text(or.turned ? 'Double tap: back to the start view' : 'Drag to turn and tilt', area.x, area.y + 28, 15, t.dim, { literal: true });
+    m.orbitRect = area;
+}
+
+/** The Tracks page's saved track in 3D (1.0.12): its heights from elev.js (m.elevOf(track) = { ref, prof, state, net }). */
+function trackMap3d(cv, t, r, tr, m) {
+    const box = G.panel(cv, t, r.x, r.y, r.w, r.h, tr.name);
+    const area = { x: box.x + 14, y: box.y + 62, w: box.w - 28, h: box.h - 72 };
+    const E = (m.elevOf && m.elevOf(tr)) || {};
+    if (!E.ref) { cv.text('3D needs the track\'s saved line', area.x + area.w / 2, area.y + area.h / 2, 22, t.dim, { align: 'center' }); return; }
+    const prof = E.prof;
+    const src = prof ? (prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)')
+        : E.state === 'asking' ? 'Heights: asking for terrain data...' : 'No heights yet: drive a lap with the USB GPS' + (E.net === false ? '' : ' (or wait for terrain data)');
+    box3d(cv, t, area, m, { bins: E.ref.bins, h: prof ? prof.h : null, closed: E.ref.closed, sfBin: E.sfBin === undefined ? null : E.sfBin, src });
+}
+
+/**
  * The line of a track being made (0.1.33, maker.js): m.make = { kind: 'circuit' | 'stage', state: 'rec' | 'review',
  * line: [[lat, lon], ...], start: { a, b }, finish: { a, b } | null, lengthM, ms, name } - drawn in rect r, with the
  * start gate green and the finish gate red, and the car's dot while recording.
@@ -429,6 +469,16 @@ function drawMake(cv, t, r, m) {
     }
     const pl = geo.plane(mk.line[0]);
     const xy = mk.line.map((p) => pl.xy(p));
+    m.orbitRect = null;
+    if (m.trk3d) {
+        btn3d(cv, t, r, m, m.act);
+        // 3D (1.0.12, owner): the line so far with this drive's USB GPS heights (smoothed over ~30 m)
+        const known = (mk.alt || []).filter((a) => typeof a === 'number').length;
+        const h = known >= 2 ? elevMod.smooth1(elevMod.fill(mk.alt.slice(0, xy.length).concat(new Array(Math.max(0, xy.length - mk.alt.length)).fill(null)), false), 8, false) : null;
+        box3d(cv, t, { x: area.x, y: box.y + 62, w: area.w, h: box.h - 72 }, m, { bins: xy, h, closed: mk.kind === 'circuit' && mk.state === 'review', sfBin: 0,
+            src: h ? 'Heights: USB GPS, this drive' : 'No heights: they come from the USB GPS' });
+        return;
+    }
     const gates = [mk.start, mk.finish].filter(Boolean);
     const all = xy.concat(...gates.map((g) => [pl.xy(g.a), pl.xy(g.b)]));
     const map = fitter(all, area, 24);
@@ -442,6 +492,7 @@ function drawMake(cv, t, r, m) {
     if (mk.state === 'rec' && m.pos) carDot(cv, t, map(pl.xy(m.pos)));
     const legend = (mk.start ? 'green = start' : '') + (mk.finish ? '   red = finish' : mk.kind === 'circuit' && mk.state === 'rec' ? '   closes back at the start' : '');
     cv.text(legend, area.x + 10, area.y + area.h - 8, 18, t.dim);
+    btn3d(cv, t, r, m, m.act);
 }
 
 function tracks(cv, t, m, act) {
@@ -534,14 +585,17 @@ function tracks(cv, t, m, act) {
     // and no GPS status); else the track the car is on; else what the Dash shows (the live trail) - 0.1.33: no
     // more "the first saved track" there, the Dash and this page show the same thing
     const mx = ix + infoW + gap, rect = { x: mx, y: top, w: sp.x1 - mx, h: bottom - top };
-    if (mk) drawMake(cv, t, rect, m);
+    if (mk) { m.act = act; drawMake(cv, t, rect, m); }
     else {
         const shown = m.store.get(m.selId) || m.track || null;
         // under the map (1.0.6, owner): the track's records over all sessions - best lap, top speed, each with its date,
         // driver and weather (the car's outside air + the internet's conditions at that hour)
         const recH = shown ? 150 : 0;
         const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
-        drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true }));
+        m.orbitRect = null;
+        if (m.trk3d && shown) trackMap3d(cv, t, mapRect, shown, m);
+        else drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true }));
+        if (shown && shown.line && shown.line.length > 2) btn3d(cv, t, mapRect, m, act);
         if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }
     plain(cv, t, mx, top);                        // the tricolour stripe only on the page's first box

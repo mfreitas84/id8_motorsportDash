@@ -30,12 +30,13 @@ const recs = {
     jarama: { best: { ms: 95120, date: '2026-11-20T15:02:00Z', driver: 'Driver 1', ambient: null, wx: null }, top: null },
 };
 const act = new Proxy({}, { get: () => () => {} });
-const shot = (name, selId) => {
+const shot = (name, selId, extra) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
     G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 2, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
     const m = { store, selId, track: null, pos: null, gpsState: 'ok', fixAge: 400, heading: 90,
         bestOf: (id) => (recs[id] || {}).best || null, topOf: (id) => (recs[id] || {}).top || null };
+    Object.assign(m, extra || {});
     draw.tracks(r, t, m, act);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);
@@ -44,4 +45,16 @@ const shot = (name, selId) => {
 shot('tracks-records.png', 'estoril');
 shot('tracks-records-no-weather.png', 'jarama');
 shot('tracks-no-laps.png', 'portimao');
+// 2D / 3D (1.0.12): Estoril with MADE-UP hills (elev.js demoHills, not its real heights); a stage being drawn in 3D with
+// made-up heights along part of Jarama's outline (a drive's USB GPS altitude)
+{
+    const { Elevation } = A('elev'), { Orbit } = A('view3d');
+    const el = new Elevation(null);
+    const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), state: 'ok', sfBin: 0 }; };
+    shot('tracks-3d.png', 'estoril', { trk3d: true, orbit: new Orbit(), elevOf });
+    const jar = store.get('jarama'), line = jar.line.slice(0, Math.round(jar.line.length * 0.6));
+    const make = { kind: 'stage', state: 'rec', line, alt: line.map((_, i) => 600 + 14 * Math.sin(i / line.length * 5) + i * 0.02), name: 'Stage', lengthM: 2400, ms: 95000, start: null, finish: null };
+    shot('tracks-stage-drawing-2d.png', 'jarama', { make });
+    shot('tracks-stage-drawing-3d.png', 'jarama', { make, trk3d: true, orbit: new Orbit() });
+}
 console.log('tracks previews in ' + outDir);
