@@ -108,7 +108,7 @@ if (APPS.includes('mdev_trackdash')) {
         'layout-g': 'Laps page: track layout coloured by total G',
         'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down',
         'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x',
-        'layout-3d-height': 'Laps page: track layout in 3D, coloured by height (made-up hills)', 'layout-3d-speed': 'Laps page: 3D, coloured by speed',
+        'layout-3d-height': 'Laps page: track layout in 3D, coloured by height (Estoril, real heights from Copernicus 30 m)', 'layout-3d-speed': 'Laps page: 3D, coloured by speed',
         'layout-splits-2d': 'Laps page: track layout with the sector splits (violet)', 'layout-splits-3d': 'Laps page: 3D with the sector splits',
         'layout-3d-turned': 'Laps page: 3D turned and tilted by a drag, longitudinal G', 'layout-3d-no-heights': 'Laps page: 3D with no heights yet (asking for terrain data)' });
     // Analysis page (1.0.14): two made-up laps of Estoril
@@ -126,7 +126,8 @@ if (APPS.includes('mdev_trackdash')) {
     run('node', ['tools/preview_tracks.js', pt], true);
     addAll(A, pt, '2-', { 'tracks-records': 'Tracks page: best lap / top speed with date, driver, weather', 'tracks-records-no-weather': 'Tracks page: a record before its weather is fetched',
         'tracks-no-laps': 'Tracks page: a track with no timed lap yet',
-        'tracks-3d': 'Tracks page: the track in 3D (made-up hills)',
+        'tracks-3d': 'Tracks page: Estoril in 3D with its real heights',
+        'tracks-3d-nordschleife': 'Tracks page: the Nordschleife in 3D (RLP 1 m LiDAR heights)', 'tracks-3d-jarama': 'Tracks page: Jarama in 3D (IGN 5 m LiDAR heights)',
         'tracks-splits-2d': 'Tracks page: the sector splits (violet) on the map', 'tracks-splits-3d': 'Tracks page: the sector splits in 3D', 'tracks-stage-drawing-2d': 'Tracks page: a new stage being drawn (2D)',
         'tracks-stage-drawing-3d': 'Tracks page: a new stage being drawn in 3D (its USB GPS heights, made up here)' });
     // warning overlays over the Dash

@@ -9,7 +9,11 @@
  *    A lap that covers less than 60 % of the line, or a bin 15 m off the profile, is left out.
  *  - dem: terrain heights from Open-Meteo's elevation API (Copernicus 90 m DEM, no key), asked once per track while
  *    there are no GPS laps: up to 400 points along the line, 100 per request. Smooth (90 m grid): no bridges / cuttings.
- * The GPS profile wins as soon as one lap is in. Both kept in data/elev.json; a changed line (other point count) starts
+ *  - survey (1.0.19, owner: "the most real and accurate" for the built-in tracks): ground heights of each line point
+ *    from the country's LiDAR terrain model, baked in track_heights.js by tools/track_heights.py (no internet on the car).
+ *    Used for a track whose line is the built-in one (same id and point count, the user's copy too), and it wins over
+ *    both others: a 1-5 m LiDAR ground model is far more exact than GPS altitude.
+ * Else the GPS profile wins as soon as one lap is in. Both kept in data/elev.json; a changed line (other point count) starts
  * its track again.
  *
  *   const e = new Elevation(dataDir, log);
@@ -23,6 +27,14 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const geo = require('./geo');
+let BUILTIN = {};
+try { BUILTIN = require('./track_heights').heights || {}; } catch (e) { BUILTIN = {}; }
+
+/** A track's measured heights (1.0.19): one per line point, or null (another line, or not a built-in). */
+function surveyOf(track) {
+    const B = track && BUILTIN[track.id];
+    return B && Array.isArray(B.h) && track.line && B.n === track.line.length && B.h.length === B.n ? B : null;
+}
 
 const STEP = 10;              // m between bins
 const NEAR_M = 30;            // a lap point further from the line than this is not used
@@ -141,16 +153,34 @@ class Elevation {
     /** The heights to draw: { h (one per bin, gaps filled, smoothed), src, laps, lo, hi } or null. */
     profile(track) {
         const R = this.ref(track); if (!R) return null;
+        const c = this.cache.get(track.id);
+        if (c && c.sig === R.sig) return c;
+        const B = surveyOf(track);
+        if (B) {
+            // heights of the line's points -> bins (linear along the line; a circuit closes back to its first point)
+            const hp = R.closed ? B.h.concat([B.h[0]]) : B.h;
+            const h = [];
+            for (let b = 0; b < R.n; b++) {
+                const s = (b + 0.5) * R.bl;
+                let i = 1; while (i < R.cum.length - 1 && R.cum[i] < s) i++;
+                const f = (s - R.cum[i - 1]) / Math.max(1e-9, R.cum[i] - R.cum[i - 1]), a = hp[i - 1], z = hp[i];
+                h.push(a === null ? z : z === null ? a : a + (z - a) * f);
+            }
+            const hf = fill(h, R.closed);
+            if (hf) {
+                const P = { sig: R.sig, h: hf, src: 'survey', label: B.src, laps: 0, lo: Math.min.apply(null, hf), hi: Math.max.apply(null, hf) };
+                this.cache.set(track.id, P);
+                return P;
+            }
+        }
         const E = this.data[track.id];
         if (!E || E.sig !== R.sig) return null;
-        const c = this.cache.get(track.id);
-        if (c) return c;
         const src = E.gps && E.gps.laps ? 'gps' : E.dem ? 'dem' : null;
         if (!src) return null;
         const raw = src === 'gps' ? E.gps.h : E.dem.h;
         const h = smooth1(fill(raw, R.closed), src === 'gps' ? 3 : 1, R.closed);
         if (!h) return null;
-        const P = { h, src: src === 'dem' && E.dem.date === 'demo' ? 'demo' : src, laps: src === 'gps' ? E.gps.laps : 0, lo: Math.min.apply(null, h), hi: Math.max.apply(null, h) };
+        const P = { sig: R.sig, h, src: src === 'dem' && E.dem.date === 'demo' ? 'demo' : src, laps: src === 'gps' ? E.gps.laps : 0, lo: Math.min.apply(null, h), hi: Math.max.apply(null, h) };
         this.cache.set(track.id, P);
         return P;
     }
@@ -166,7 +196,7 @@ class Elevation {
 
     /** True while terrain data should be asked for this track: no profile at all, not busy, tries left. */
     demNeeded(track, now) {
-        const R = this.ref(track); if (!R || this.busy) return false;
+        const R = this.ref(track); if (!R || this.busy || surveyOf(track)) return false;     // measured: nothing to ask
         const E = this.data[track.id];
         if (E && E.sig === R.sig && ((E.gps && E.gps.laps) || E.dem)) return false;
         const T = this.tries.get(track.id);
@@ -261,4 +291,4 @@ function getJson(u) {
     });
 }
 
-module.exports = { Elevation, demUrl, STEP, fill, smooth1 };
+module.exports = { Elevation, demUrl, STEP, fill, smooth1, surveyOf };

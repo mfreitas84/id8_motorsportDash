@@ -491,7 +491,7 @@ function trackMap3d(cv, t, r, tr, m) {
     const E = (m.elevOf && m.elevOf(tr)) || {};
     if (!E.ref) { cv.text('3D needs the track\'s saved line', area.x + area.w / 2, area.y + area.h / 2, 22, t.dim, { align: 'center' }); return; }
     const prof = E.prof;
-    const src = prof ? (prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)')
+    const src = prof ? (prof.src === 'survey' ? 'Heights: ' + prof.label : prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)')
         : E.state === 'asking' ? 'Heights: asking for terrain data...' : 'No heights yet: drive a lap with the USB GPS' + (E.net === false ? '' : ' (or wait for terrain data)');
     box3d(cv, t, area, m, { bins: E.ref.bins, h: prof ? prof.h : null, closed: E.ref.closed, sfBin: E.sfBin === undefined ? null : E.sfBin, splits: E.splitBins, src });
 }
@@ -998,7 +998,7 @@ function layout3d(cv, t, R, area, v, pts, mode) {
     if (sc && E.lapBins) rampLegend(cv, t, area.x, ly, lw, sc, (x) => (mode === 'speed' ? Math.round(x) + ' km/h' : x.toFixed(2) + ' g'));
     else if (h) rampLegend(cv, t, area.x, ly, lw, { lo: prof.lo, hi: prof.hi }, (x) => (x === prof.lo ? 'low' : '+' + Math.round(prof.hi - prof.lo) + ' m'));
     const src = !prof ? (E.state === 'asking' ? 'Heights: asking for terrain data...' : 'No heights yet: drive a lap with the USB GPS' + (E.net === false ? '' : ' (or wait for terrain data)'))
-        : (prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)') + '   x' + r.exag + ' height';
+        : (prof.src === 'survey' ? 'Heights: ' + prof.label : prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)') + '   x' + r.exag + ' height';
     cv.text(src, area.x, R.y + 84, 17, t.dim, { literal: true });
     cv.text((o.turned ? 'Double tap: back to the start view' : 'Drag to turn and tilt'), area.x, R.y + 106, 15, t.dim, { literal: true });
     if (!sc && mode !== 'white') cv.text('No ' + (LAYOUT_COLOURS.find((c) => c[0] === mode) || ['', mode])[1] + ' samples in this lap', area.x + area.w / 2, area.y + area.h - 4, 17, t.dim, { align: 'center' });

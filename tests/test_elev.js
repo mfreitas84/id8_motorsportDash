@@ -204,6 +204,39 @@ test('Dash (1.0.13): 2D / 3D button on a saved track, 3D = fixed view with the c
     assert.ok(/dash3d: \(\) => \{ dash3d = !dash3d; S\.set\('dash3d', dash3d\); \}/.test(main), 'kept in a hidden setting');
 });
 
+test('built-in tracks: measured ground heights (1.0.19) for every line point, sane, and they win', async () => {
+    const H = require(path.join(APP, 'track_heights')).heights, T = require(path.join(APP, 'trackdb')).tracks;
+    // published facts to check against: the Nordschleife climbs ~300 m; the others 15-35 m
+    const relief = { nurburgring_nordschleife: [270, 320], estoril: [15, 35], portimao: [20, 40], jerez: [12, 30], jarama: [20, 40] };
+    T.forEach((t) => {
+        const B = H[t.id];
+        assert.ok(B, t.id + ' has heights');
+        assert.strictEqual(B.n, t.line.length); assert.strictEqual(B.h.length, t.line.length);
+        assert.ok(B.h.every((x) => typeof x === 'number' && x > -50 && x < 1000), t.id + ' heights in range');
+        const r = Math.max(...B.h) - Math.min(...B.h), want = relief[t.id];
+        assert.ok(want && r >= want[0] && r <= want[1], t.id + ' relief ' + r.toFixed(1));
+        // no spikes: next points (~5 m apart) never more than 3 m apart in height
+        B.h.forEach((x, i) => { if (i) assert.ok(Math.abs(x - B.h[i - 1]) < 3, t.id + ' step at ' + i); });
+        assert.ok(/LiDAR|Copernicus/.test(B.src));
+    });
+    const est = T.find((t) => t.id === 'estoril'), e = new Elevation(null);
+    const P = e.profile(est);
+    assert.strictEqual(P.src, 'survey'); assert.ok(/Copernicus/.test(P.label));
+    assert.strictEqual(P.h.length, e.ref(est).n);
+    assert.ok(Math.abs(P.lo - Math.min(...H.estoril.h)) < 1 && Math.abs(P.hi - Math.max(...H.estoril.h)) < 1);
+    assert.strictEqual(e.demNeeded(est, Date.now()), false, 'no terrain request for a measured track');
+    // made-up hills (the demo) do not replace it; neither would GPS laps (profile() takes the survey first)
+    e.demoHills(est);
+    assert.strictEqual(e.profile(est).src, 'survey');
+    // the user's copy of a built-in (same id and line) keeps them; another line (other point count) does not
+    assert.strictEqual(e.profile(Object.assign({}, est, { from_builtin: true, sectors: [] })).src, 'survey');
+    const other = Object.assign({}, est, { line: est.line.slice(0, -5) });
+    const e2 = new Elevation(null); assert.strictEqual(e2.profile(other), null);
+    assert.ok(e2.demNeeded(other, Date.now()));
+    const src = fs.readFileSync(path.join(APP, 'draw.js'), 'utf8');
+    assert.strictEqual((src.match(/prof\.src === 'survey' \? 'Heights: ' \+ prof\.label/g) || []).length, 2, 'labelled in both 3D views');
+});
+
 (async () => {
     for (const [name, fn] of tests) { await fn(); passed++; console.log('ok   ' + name); }
     console.log(passed + ' passed');

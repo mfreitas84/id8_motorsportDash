@@ -116,7 +116,7 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
     zoom.zoomIn();
     shot('layout-zoom-4x.png', lv('speed'));
     zoom.fit();
-    // 3D (1.0.11): Estoril's outline with MADE-UP hills (elev.js demoHills, not the real heights), turned by a drag
+    // 3D (1.0.11): Estoril's outline; since 1.0.19 its real heights (track_heights.js win over demoHills), turned by a drag
     const { Elevation } = require(path.join(root, 'apps/mdev_trackdash/elev'));
     const { Orbit } = require(path.join(root, 'apps/mdev_trackdash/view3d'));
     const el = new Elevation(null); el.demoHills(est);

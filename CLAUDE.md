@@ -741,6 +741,20 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   same splits (`draw.sectorTable` key track + count + own / thirds). Filters / scroll / row select work as in the lap
   times. Previews preview_laps.js laps-sectors(-own). Tests: test_analysis.js (16).
 
+- 1.0.19 (2026-12-12): **real heights for the built-in tracks** (owner: "from internet google maps or similar ... the most
+  real and accurate"). Google's Elevation API needs a paid key and its terms forbid storing results: not used. Instead
+  `tools/track_heights.py` (Python + rasterio, `pip install rasterio`; downloads cached in `.dem_cache/`, gitignored) reads
+  each line point's ground height from the best OPEN model per country, bilinear, light smoothing (+-2 points for 1 / 5 m
+  models): Spain (Jerez, Jarama) **IGN MDT05** 5 m LiDAR ground model (WCS servicios.idee.es, Elevacion4258_5);
+  Rheinland-Pfalz (Nordschleife) **LVermGeo DGM1** 1 m LiDAR ground model (21 GeoTIFF 1 km tiles, EPSG:25832, listed in
+  the state's meta4 files for Landkreis 07131 / 07233); Portugal (Estoril, Portimao) **Copernicus GLO-30** 30 m SURFACE
+  model (AWS COG) because DGT's 2 m LiDAR MDT needs an account (owner could get one: then switch SOURCE to it).
+  Output `apps/mdev_trackdash/track_heights.js` (generated, ~46 KB, keyed by id + line point count, licences in its
+  header). elev.js `surveyOf(track)` (same id + point count, the user's copy too) -> profile src 'survey' (label = the
+  source), WINS over GPS laps and terrain requests (no Open-Meteo request for them); other / own tracks unchanged.
+  Checks: Nordschleife 332-627 m (295 m relief; published ~300 m), steepest 50 m 15.8 % (published max ~17 %); Estoril
+  23 m, Portimao 28 m, Jerez 19 m, Jarama 28 m; no spikes (test_elev.js). Previews tracks-3d(-nordschleife / -jarama).
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

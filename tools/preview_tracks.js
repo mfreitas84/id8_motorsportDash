@@ -50,13 +50,16 @@ const estS = store.get('estoril'), splitPts = [0.2, 0.45, 0.72].map((f) => estS.
 const store2 = new TrackStore(null, null, { memoryOnly: true, builtin: A('trackdb').tracks }); store2.setSectors('estoril', splitPts);
 const withSplits = () => ({ store: store2 });
 shot('tracks-splits-2d.png', 'estoril', withSplits('estoril'));
-// 2D / 3D (1.0.12): Estoril with MADE-UP hills (elev.js demoHills, not its real heights); a stage being drawn in 3D with
+// 2D / 3D (1.0.12): Estoril (since 1.0.19 with its real heights, track_heights.js); a stage being drawn in 3D with
 // made-up heights along part of Jarama's outline (a drive's USB GPS altitude)
 {
     const { Elevation } = A('elev'), { Orbit } = A('view3d');
     const el = new Elevation(null);
     const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), state: 'ok', sfBin: 0 }; };
     shot('tracks-3d.png', 'estoril', { trk3d: true, orbit: new Orbit(), elevOf });
+    // real heights (1.0.19): the Nordschleife (RLP 1 m LiDAR) and Jarama (IGN 5 m LiDAR)
+    shot('tracks-3d-nordschleife.png', 'nurburgring_nordschleife', { trk3d: true, orbit: new Orbit(), elevOf });
+    shot('tracks-3d-jarama.png', 'jarama', { trk3d: true, orbit: new Orbit(), elevOf });
     shot('tracks-splits-3d.png', 'estoril', Object.assign(withSplits('estoril'), { trk3d: true, orbit: new Orbit(),
         elevOf: (tr) => Object.assign(elevOf(tr), { splitBins: (tr.sectors || []).map((p) => el.locate(tr, [p])[0]) }) }));
     const jar = store.get('jarama'), line = jar.line.slice(0, Math.round(jar.line.length * 0.6));
