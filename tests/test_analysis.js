@@ -199,19 +199,93 @@ test('draw.analysis: compare, no B, no lap, pickers; the drag area', () => {
     const base = { A: lapA, B: { key: 'lap:1.1', label: 'R1 L1  1:20.00', ms: B.ms }, P, cur, graphs: ['speed', 'delta', 'thr', 'brk'], pick: null,
         choicesA: [{ key: 'lap:2.3', label: 'R2 L3', run: 2, lap: 3 }], choicesB: [{ key: 'none', label: 'None' }, { key: 'lap:1.1', label: 'R1 L1  1:20.00', run: 1, lap: 1 }], aKey: 'lap:2.3', bKey: 'lap:1.1' };
     const v = Object.assign({}, base), out = run(v);
-    ['Speed  km/h', 'Delta  s', 'SECTOR', 'S1', 'S3', '120 km/h', '100 km/h'].forEach((s) => assert.ok(out.indexOf(s) >= 0, s + ' in ' + out.join('|')));
+    ['Speed  km/h', 'Delta  s', 'THIRDS', 'S1', 'S3', '120 km/h', '100 km/h'].forEach((s) => assert.ok(out.indexOf(s) >= 0, s + ' in ' + out.join('|')));
     assert.ok(out.some((s) => /^at [\d.]+ km$/.test(s)), 'distance at the line');
     assert.ok(out.some((s) => /^-\d+\.\d\d s$/.test(s)), 'delta at the line, A ahead');
     assert.ok(v.graphRect && v.graphRect.w > 800, 'drag area');
     const single = run(Object.assign({}, base, { B: null, P: ana.prepare(A, null), bKey: 'none' }));
     assert.ok(single.indexOf('Pick lap B to compare') >= 0);
     const old = run(Object.assign({}, base, { P: ana.prepare({ ms: A.ms, pts: A.pts.map((p) => p.slice(0, 7)) }, null), B: null }));
-    assert.ok(old.indexOf('Not recorded in this lap') >= 0 && old.indexOf('Times worked out from speed (lap before 1.0.14)') >= 0);
+    assert.ok(old.indexOf('Not recorded in this lap') >= 0 && old.indexOf('Times from speed (lap before 1.0.14)') >= 0);
     const vn = Object.assign({}, base, { A: null, P: null });
     assert.ok(run(vn).indexOf('No lap to analyse yet') >= 0); assert.strictEqual(vn.graphRect, null);
     assert.ok(run(Object.assign({}, base, { P: null })).indexOf('No path recorded for this lap') >= 0);
     assert.ok(run(Object.assign({}, base, { pick: 'B' })).indexOf('Lap B: compare with (laps on the same track)') >= 0);
     assert.ok(run(Object.assign({}, base, { pick: 'graphs' })).some((s) => /^Graphs shown/.test(s)));
+});
+
+test('own sector splits (1.0.15): on lap A, ordered, ends / close ones left out, far ones missed; sectors add up', () => {
+    const A = lap(() => 120), B = lap((f) => (f < 0.5 ? 120 : 100));
+    const at = (f) => ll(R * Math.cos(f * 2 * Math.PI), R * Math.sin(f * 2 * Math.PI));
+    // given out of order, one 5 m from another (dropped), one at the very start (dropped), one 300 m off (missed)
+    const splits = [at(0.75), at(0.25), at(0.252), at(0.001), ll(R + 300, 0), at(0.5)];
+    const P = ana.prepare(A, B, { splits });
+    assert.ok(P.sectors.custom);
+    assert.strictEqual(P.sectors.missed, 1);
+    assert.strictEqual(P.sectors.A.length, 4);
+    assert.deepStrictEqual(P.sectors.splitK, [1, 5, 0], 'ordered along the lap: which split each is');
+    P.sectors.splitI.forEach((i, j) => assert.ok(Math.abs(i * ana.STEP_M / P.len - [0.25, 0.5, 0.75][j]) < 0.01));
+    const sum = (a) => a.reduce((x, y) => x + y, 0);
+    assert.ok(Math.abs(sum(P.sectors.A) - A.ms) < 1 && Math.abs(sum(P.sectors.B) - B.ms) < 1);
+    assert.ok(Math.abs(P.sectors.A[1] - P.sectors.B[1]) < 200 && P.sectors.B[3] > P.sectors.A[3] + 1000);
+    // none on the path: thirds
+    const T = ana.prepare(A, B, { splits: [ll(R + 300, 0)] });
+    assert.ok(!T.sectors.custom && T.sectors.A.length === 3);
+});
+
+test('mini map: nearestStep near the last point first, else anywhere; the line follows a map drag', () => {
+    // a hairpin: out along y = 0, back along y = 10 px (two stretches 10 px apart)
+    const pts = [];
+    for (let i = 0; i < 400; i++) pts.push([i, 0]);
+    for (let i = 399; i >= 0; i--) pts.push([i, 10]);
+    assert.strictEqual(ana.nearestStep(pts, 100, 4, null), 100, 'anywhere: the nearest');
+    assert.strictEqual(ana.nearestStep(pts, 100, 6, 690, 40), 699, 'near the last point: stays on the way back');
+    assert.strictEqual(ana.nearestStep(pts, 100, 300, null, 40), null, 'too far');
+    const c = new ana.Cursor(); c.reset(1598);
+    const map = { rect: { x: 0, y: -5, w: 400, h: 20 }, pick: (x, y, near) => ana.nearestStep(pts, x, y, near, 40) };
+    const graphs = { x: 500, y: 0, w: 1000, h: 400 };
+    assert.strictEqual(c.touch(1, 50, 1, 0, graphs, [], map), true);
+    assert.strictEqual(c.i, 50);
+    c.touch(2, 120, 1, 10, graphs, [], map);
+    assert.strictEqual(c.i, 120);
+    c.touch(3, 120, 1, 20, graphs, [], map);
+    // zoomed: a map pick outside the shown part brings it there
+    c.zoomIn(); c.zoomIn(); c.zoomIn();
+    c.touch(1, 300, 9, 100, graphs, [], map); c.touch(3, 300, 9, 110, graphs, [], map);
+    const [s0, s1] = c.win;
+    assert.ok(c.s >= s0 && c.s <= s1, c.s + ' in ' + s0 + '..' + s1);
+});
+
+test('TrackStore.setSectors: own track in place, a built-in gets the user copy', () => {
+    const { TrackStore } = require(path.join(APP, 'tracks'));
+    const dir = tmp();
+    const bi = { id: 'bi', name: 'Built', detect: { lat: 40, lon: -20, radius_m: 900 }, line: [ll(R, 0), ll(0, R), ll(-R, 0)] };
+    const st = new TrackStore(dir, quiet, { builtin: [bi] });
+    assert.ok(st.setSectors('bi', [[40.0012345678, -20.1], ['x', 1]]));
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'tracks.json'), 'utf8'));
+    const own = saved.tracks.find((t) => t.id === 'bi');
+    assert.deepStrictEqual(own.sectors, [[40.001235, -20.1]]);
+    assert.strictEqual(new TrackStore(dir, quiet, { builtin: [bi] }).get('bi').sectors.length, 1);
+    assert.ok(st.setSectors('bi', []));
+    assert.deepStrictEqual(st.get('bi').sectors, []);
+    assert.strictEqual(st.setSectors('nope', []), false);
+});
+
+test('draw.analysis with own splits: SECTOR rows for each, map touch target', () => {
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes');
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const draw = require(path.join(APP, 'draw'));
+    const A = lap(() => 120), B = lap((f) => (f < 0.5 ? 120 : 100));
+    const at = (f) => ll(R * Math.cos(f * 2 * Math.PI), R * Math.sin(f * 2 * Math.PI));
+    const P = ana.prepare(A, B, { splits: [0.2, 0.4, 0.6, 0.8].map(at) }), cur = new ana.Cursor(); cur.reset(P.len);
+    const r = new rec.Recorder(1600, 520); r.own = true; const out = []; const tx = r.text.bind(r); r.text = (s, ...a) => { out.push(String(s)); return tx(s, ...a); };
+    const v = { A: { run: 1, lap: 2, ms: A.ms }, B: { key: 'lap:1.1', label: 'R1 L1', ms: B.ms }, P, cur, graphs: ['speed', 'thr', 'brk', 'rpm'], pick: null,
+        choicesA: [], choicesB: [], aKey: 'lap:1.2', bKey: 'lap:1.1', track: { id: 'x' } };
+    draw.analysis(r, t, v, new Proxy({}, { get: () => () => {} }));
+    ['SECTOR', 'S1', 'S5', 'SPLIT HERE', 'REMOVE SPLIT'].forEach((s) => assert.ok(out.indexOf(s) >= 0, s + ': ' + out.join('|')));
+    assert.ok(v.mapTouch && v.mapTouch.rect.w > 300 && typeof v.mapTouch.pick === 'function');
+    assert.ok(out.indexOf('RPM') < 0 || out.lastIndexOf('RPM') > out.indexOf('S5'), 'with 5 sectors fewer value rows fit');
 });
 
 test('main.js / draw.js / app.json wiring', () => {
@@ -220,7 +294,9 @@ test('main.js / draw.js / app.json wiring', () => {
     assert.ok(/P_ANALYSIS = 2, P_TRACKS = 3, P_STATS = 4/.test(main));
     assert.ok(/else if \(page === P_ANALYSIS\) drawAnalysis\(cv, t, timer, dm\);/.test(main));
     assert.ok(/timer\.sample\(ll\[0\], ll\[1\], d\.speed, gTot, d\.gLat, d\.gLong, null, now, ch\)/.test(main), 'car GPS: time on this clock');
-    assert.ok(/if \(page !== P_ANALYSIS \|\| anaPick \|\| lapPop \|\| al \|\| agent\.stopped\) anaRect = null;/.test(main));
+    assert.ok(/if \(page !== P_ANALYSIS \|\| anaPick \|\| lapPop \|\| al \|\| agent\.stopped\) \{ anaRect = null; anaMap = null; \}/.test(main));
+    assert.ok(/z\.touch\(1, x, y, now, rectOf\(z\), skipOf\(z\), z === anaCur \? anaMap : null\)/.test(main), 'map touches routed');
+    assert.ok(/ana\.prepare\(\{ ms: A\.ms, pts: TA\.pts \}, TB \? \{ ms: TB\.ms, pts: TB\.pts \} : null, \{ splits \}\)/.test(main), "the track's splits used");
     assert.ok(/'Analyse', \(\) => act\.analyse\(v\.sel\.run, v\.sel\.lap\)/.test(draw), 'Laps page: Analyse button');
     const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     const s = spec.settings.find((x) => x.key === 'anaGraphs');

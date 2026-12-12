@@ -699,6 +699,17 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (at the edge it pans when zoomed), double tap 2x there (8x then whole lap). Lap B default: session best on A's track,
   else the best ever when faster, else the next fastest. Laps page Lap info: **Analyse** button. Preview
   `node tools/preview_analysis.js` (two made-up Estoril laps). Tests: tests/test_analysis.js.
+- 1.0.15 (2026-12-12): **own sector splits + touchable mini map** (owner: "how are sectors defined? free to change?" /
+  "the map, how to move the cursor"). Splits = points on the track saved in the track (`sectors: [[lat, lon]]`,
+  `TrackStore.setSectors`; a built-in gets the user's copy). Analysis title row: **Split here** (adds a split at the line,
+  on lap A's path; refused within 20 m of the lap's ends or another split; max 9 = 10 sectors) and **Remove split** (the
+  split nearest the line; none left = thirds). `analysis.splitsOn`: each split put on lap A's path (nearest point, > 40 m
+  = missed, e.g. another layout), ordered along the lap. Sector table header SECTOR (own) / THIRDS (default), rows shrink
+  past 3 sectors and the value rows above give way; splits drawn violet (`SPLIT_COL`) in the graphs and map. Mini map:
+  tap / drag = the line at the nearest point of lap A's path (`nearestStep`: near the last point first, +-300 m, so a
+  track passing close to itself keeps the dragged stretch; else anywhere, <= 40 px); zoomed, the shown part follows
+  (`Cursor.touch(..., map)`, main.js `anaMap`). Changing splits keeps the line / zoom (cache `base`). Preview
+  analysis-splits.png. Tests: test_analysis.js (12).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

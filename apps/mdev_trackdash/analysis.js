@@ -148,7 +148,7 @@ function onPath(Axy, Acum, B) {
  * A and B (B may be null) resampled along A: { len, n, step, A: { t, v }, B, delta, sectors, measured, xy (A's
  * positions on its plane, every STEP_M), pl }. null: A has no usable path.
  */
-function prepare(A, B) {
+function prepare(A, B, opts) {
     const first = A && A.pts ? A.pts.find((p) => isNum(p[0]) && isNum(p[1])) : null;
     if (!first) return null;
     const pl = geo.plane([first[0], first[1]]);
@@ -190,19 +190,23 @@ function prepare(A, B) {
             }
         }
     }
-    // sectors: the lap in equal thirds of its distance (no surveyed sector lines yet)
-    const bounds = [];
-    for (let k = 0; k <= SECTORS; k++) bounds.push(Math.min(n - 1, Math.round(k * (n - 1) / SECTORS)));
+    // sectors: the track's own splits (1.0.15, opts.splits = [[lat, lon]], put on lap A's path), else the lap in thirds
+    const sp = splitsOn(xy, pl, opts && opts.splits);
+    const bounds = [0];
+    if (sp.idx.length) sp.idx.forEach((i) => bounds.push(i));
+    else for (let k = 1; k < SECTORS; k++) bounds.push(Math.round(k * (n - 1) / SECTORS));
+    bounds.push(n - 1);
+    const N = bounds.length - 1;
     const secOf = (R, total) => {
         if (!R) return null;
         return bounds.slice(1).map((b, k) => {
             const i0 = bounds[k];
             // the lap's own start / end times at its ends (0 and its lap time), so the sectors add up to the lap
-            const t0 = k === 0 ? 0 : R.t[i0], t1 = k === SECTORS - 1 && isNum(total) ? total : R.t[b];
+            const t0 = k === 0 ? 0 : R.t[i0], t1 = k === N - 1 && isNum(total) ? total : R.t[b];
             return isNum(t0) && isNum(t1) ? t1 - t0 : null;
         });
     };
-    const sectors = { bounds, A: secOf(RA, A.ms), B: RB ? secOf(RB, B.ms) : null };
+    const sectors = { bounds, custom: sp.idx.length > 0, missed: sp.missed, splitI: sp.idx, splitK: sp.k, A: secOf(RA, A.ms), B: RB ? secOf(RB, B.ms) : null };
     const range = {};
     CHANNELS.forEach((c) => {
         const arrs = c.key === 'delta' ? [delta || []] : [RA.v[c.key]].concat(RB ? [RB.v[c.key]] : []);
@@ -221,6 +225,32 @@ function prepare(A, B) {
     VALUE_KEYS.forEach((k) => { has[k] = RA.v[k].some(isNum) || !!(RB && RB.v[k].some(isNum)); });
     has.delta = !!delta;
     return { len, n, step: STEP_M, A: RA, B: RB, delta, sectors, range, has, xy, bxy, pl, measured: a.measured && bMeasured };
+}
+
+/**
+ * The track's splits on lap A's path (xy every STEP_M): { idx: [step, ...] in order along the lap, k: [which split, ...]
+ * (same order), missed: splits further than OFF_M from the path }. Splits within 20 m of the lap's ends or of another are
+ * left out (no empty sector).
+ */
+function splitsOn(xy, pl, splits) {
+    const out = { idx: [], k: [], missed: 0 };
+    if (!Array.isArray(splits) || !xy || xy.length < 20) return out;
+    const n = xy.length, edge = Math.round(20 / STEP_M);
+    const found = [];
+    splits.forEach((ll, k) => {
+        if (!Array.isArray(ll) || !isNum(ll[0]) || !isNum(ll[1])) return;
+        const q = pl.xy([ll[0], ll[1]]);
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < n; i++) { const d = Math.hypot(xy[i][0] - q[0], xy[i][1] - q[1]); if (d < bd) { bd = d; best = i; } }
+        if (bd > OFF_M) { out.missed++; return; }
+        found.push({ i: best, k });
+    });
+    found.sort((a, b) => a.i - b.i).forEach((f) => {
+        if (f.i < edge || f.i > n - 1 - edge) return;
+        if (out.idx.length && f.i - out.idx[out.idx.length - 1] < edge) return;
+        out.idx.push(f.i); out.k.push(f.k);
+    });
+    return out;
 }
 
 /** Channel value at step i for a lap side ('A' | 'B'); delta in s. */
@@ -252,6 +282,15 @@ class Cursor {
     zoomOut() { this.z = Math.max(1, this.z / 2); this.c = this.s; this._clamp(); }
     fit() { this.z = 1; this.c = this.len / 2; }
 
+    /** The line at the map point (map.pick(x, y, near) = step index or null); the shown part follows when zoomed. */
+    _toMap(map, x, y, near) {
+        const i = map.pick(x, y, near);
+        if (i === null || i === undefined) return;
+        this.setS(i * STEP_M);
+        const [s0, s1] = this.win;
+        if (this.zoomed && (this.s < s0 || this.s > s1)) { this.c = this.s; this._clamp(); }
+    }
+
     /** screen x in rect -> metres along the lap. */
     sAt(x, rect) { const [s0, s1] = this.win; return s0 + Math.max(0, Math.min(1, (x - rect.x) / rect.w)) * (s1 - s0); }
 
@@ -260,8 +299,20 @@ class Cursor {
      * there; near either edge while zoomed the shown part moves along. A double tap zooms in 2x there (2, 4, 8, then
      * the whole lap). true while it owns the gesture.
      */
-    touch(phase, x, y, now, rect, skip) {
+    touch(phase, x, y, now, rect, skip, map) {
         const inside = (r) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+        // the mini map (1.0.15): down / drag = the line at the nearest point of lap A's path (near where it was)
+        if (phase === 1 && map && this.len && inside(map.rect)) {
+            this.down = { map };
+            this._toMap(map, x, y, null);
+            return true;
+        }
+        if (this.down && this.down.map) {
+            const m = this.down.map;
+            if (phase === 3) this.down = null;
+            else this._toMap(m, x, y, this.i);
+            return true;
+        }
         if (phase === 1) {
             if (!this.len || !inside(rect) || (skip || []).some(inside)) { this.down = null; return false; }
             this.down = { x, y, t: now, moved: false, rect };
@@ -297,4 +348,20 @@ class Cursor {
     }
 }
 
-module.exports = { prepare, at, Cursor, CHANNELS, DEFAULT_GRAPHS, MAX_GRAPHS, graphList, toggleGraph, onPath, STEP_M, IDX, SECTORS };
+/**
+ * Nearest step of a path to screen point (x, y): pts = screen points every STEP_M. Near a given step first (+-300 m:
+ * a track that passes close to itself keeps the line on the stretch being dragged), else anywhere. null: > maxPx away.
+ */
+function nearestStep(pts, x, y, near, maxPx) {
+    const scan = (i0, i1) => {
+        let best = null, bd = Infinity;
+        for (let i = Math.max(0, i0); i < Math.min(pts.length, i1); i++) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - y); if (d < bd) { bd = d; best = i; } }
+        return { i: best, d: bd };
+    };
+    const W = Math.round(300 / STEP_M);
+    let r = isNum(near) ? scan(near - W, near + W) : null;
+    if (!r || r.d > 12) { const g = scan(0, pts.length); if (!r || g.d < r.d) r = g; }
+    return r.i !== null && r.d <= (maxPx || 40) ? r.i : null;
+}
+
+module.exports = { prepare, at, Cursor, nearestStep, splitsOn, CHANNELS, DEFAULT_GRAPHS, MAX_GRAPHS, graphList, toggleGraph, onPath, STEP_M, IDX, SECTORS };

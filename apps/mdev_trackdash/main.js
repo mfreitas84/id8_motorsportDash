@@ -308,6 +308,24 @@ mgu.run({
             anaSetA: (run, lap) => { anaA = { run, lap }; anaB = null; anaPick = null; },
             anaSetB: (key) => { anaB = key; anaPick = null; },
             anaGraph: (key) => { S.set('anaGraphs', ana.toggleGraph(ana.graphList(S.get('anaGraphs')), key).join(',')); },
+            // own sector splits (1.0.15): a split at the line, on lap A's path; Remove = the split nearest the line
+            anaSplit: () => {
+                const P = anaCache.P, tr = anaCache.track && store().get(anaCache.track);
+                if (!P || !tr) return toast('Splits need a saved track');
+                const ll = P.pl.ll(P.xy[Math.max(0, Math.min(P.n - 1, anaCur.i))]);
+                const pts = (tr.sectors || []).concat([ll]);
+                const chk = ana.splitsOn(P.xy, P.pl, pts);
+                if (chk.idx.length < (P.sectors.custom ? P.sectors.splitI.length : 0) + 1) return toast('Too close to the line or another split');
+                store().setSectors(tr.id, pts); toast('Split ' + chk.idx.length + ' added (' + tr.name + ')');
+            },
+            anaUnsplit: () => {
+                const P = anaCache.P, tr = anaCache.track && store().get(anaCache.track);
+                if (!P || !tr || !P.sectors.custom) return;
+                let bk = 0, bd = Infinity;
+                P.sectors.splitI.forEach((i, j) => { const dd = Math.abs(i - anaCur.i); if (dd < bd) { bd = dd; bk = P.sectors.splitK[j]; } });
+                store().setSectors(tr.id, (tr.sectors || []).filter((q, k) => k !== bk));
+                toast('Split removed' + ((tr.sectors || []).length <= 1 ? ': back to thirds' : ''));
+            },
             anaZoomIn: () => anaCur.zoomIn(), anaZoomOut: () => anaCur.zoomOut(), anaZoomFit: () => anaCur.fit(),                     // Laps: Layout <-> Best laps
             view3d: () => { lap3d = !lap3d; colourOpen = false; zoom.fit(); orbit.reset(); },           // Laps layout: 2D <-> 3D (1.0.11)
             track3d: () => { trk3d = !trk3d; trkOrbit.reset(); },
@@ -360,7 +378,7 @@ mgu.run({
         let trk3d = false, trkRect = null, trkSkip = [];
         let dash3d = S.get('dash3d') === true;                    // Dash map 3D (1.0.13), kept over restarts (hidden setting)
         const anaCur = new ana.Cursor();                          // Analysis page (1.0.14): the graphs' line, zoom
-        let anaRect = null, anaSkip = [];
+        let anaRect = null, anaSkip = [], anaMap = null;
         const zt = () => (page === P_TRACKS ? trkOrbit : page === P_ANALYSIS ? anaCur : lap3d ? orbit : zoom);
         const rectOf = (o) => (o === trkOrbit ? trkRect : o === anaCur ? anaRect : zoomRect);
         const skipOf = (o) => (o === trkOrbit ? trkSkip : o === anaCur ? anaSkip : zoomSkip);
@@ -369,11 +387,11 @@ mgu.run({
             const now = Date.now();
             if (phase === 1) {
                 const z = zt();
-                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : z.touch(1, x, y, now, rectOf(z), skipOf(z)) ? z : null;
+                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : z.touch(1, x, y, now, rectOf(z), skipOf(z), z === anaCur ? anaMap : null) ? z : null;
                 return !!touchBy;
             }
             const by = touchBy; if (phase === 3) touchBy = null;
-            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, rectOf(by), skipOf(by)) : false;
+            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, rectOf(by), skipOf(by), by === anaCur ? anaMap : null) : false;
         });
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
@@ -554,18 +572,22 @@ mgu.run({
                     : same.length ? 'lap:' + same[0].run + '.' + same[0].lap : refs.length ? refs[0].key : 'none';
             }
             const Bc = choicesB.find((c) => c.key === bKey) || choicesB[0];
-            const key = (dm ? 'd|' : '') + S0.id + '|' + (A ? A.run + '.' + A.lap + '.' + A.ms : '') + '|' + Bc.key + '.' + (Bc.ms || '');
+            const trA = A ? store().get(A.track) : null, splits = trA && Array.isArray(trA.sectors) ? trA.sectors : [];
+            const base = (dm ? 'd|' : '') + S0.id + '|' + (A ? A.run + '.' + A.lap + '.' + A.ms : '') + '|' + Bc.key + '.' + (Bc.ms || '');
+            const key = base + '|' + JSON.stringify(splits);
             if (key !== anaCache.key) {
                 const TA = A ? timer.lapTrace(A.run, A.lap) : null;
                 const TB = Bc.ref ? timer.refTrace(Bc.ref.trace) : Bc.run ? timer.lapTrace(Bc.run, Bc.lap) : null;
-                const P = TA ? ana.prepare({ ms: A.ms, pts: TA.pts }, TB ? { ms: TB.ms, pts: TB.pts } : null) : null;
-                anaCache = { key, P };
-                anaCur.reset(P ? P.len : 0);
+                const P = TA ? ana.prepare({ ms: A.ms, pts: TA.pts }, TB ? { ms: TB.ms, pts: TB.pts } : null, { splits }) : null;
+                // the same pair with other splits: the line and zoom stay where they are
+                const same = anaCache.base === base;
+                anaCache = { key, base, P, track: trA ? trA.id : null };
+                if (!same) anaCur.reset(P ? P.len : 0);
             }
             const av = { A, B: Bc.key === 'none' ? null : Bc, P: anaCache.P, cur: anaCur, graphs: ana.graphList(S.get('anaGraphs')), pick: anaPick, pickPage: anaPickPage,
                 choicesA, choicesB, bKey, aKey: A ? 'lap:' + A.run + '.' + A.lap : null, several, track: A ? store().get(A.track) : null, demo: dm };
             draw.analysis(cv, t, av, act);
-            anaRect = av.graphRect || null; anaSkip = av.graphSkip || [];
+            anaRect = av.graphRect || null; anaSkip = av.graphSkip || []; anaMap = av.mapTouch || null;
         }
 
         // ---- the screen ------------------------------------------------------------------------------
@@ -666,7 +688,7 @@ mgu.run({
             zoomRect = page === P_LAPS && lapLayout && !colourOpen && !filterOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
             zoomSkip = (lastLv && lastLv.zoomSkip) || [];
             if (page !== P_TRACKS || lapPop || al || agent.stopped) trkRect = null;                    // Tracks 3D: nothing over the page
-            if (page !== P_ANALYSIS || anaPick || lapPop || al || agent.stopped) anaRect = null;       // Analysis: a picker open = its buttons
+            if (page !== P_ANALYSIS || anaPick || lapPop || al || agent.stopped) { anaRect = null; anaMap = null; }       // Analysis: a picker open = its buttons
             holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };

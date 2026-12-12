@@ -1021,7 +1021,7 @@ function layoutBox(cv, t, R, v, act) {
 /* ---------------- Analysis page (1.0.14, owner): lap A vs lap B by distance ---------------- */
 
 const anaMod = require('./analysis');
-const A_COL = '#3dd5ff', B_COL = '#ffb020';
+const A_COL = '#3dd5ff', B_COL = '#ffb020', SPLIT_COL = '#b48cff';      // lap A, lap B, own sector splits (1.0.15)
 
 /** "1.25 km" / "800 m" */
 const distText = (m) => (m >= 1000 ? (m / 1000).toFixed(m % 1000 === 0 ? 0 : 2).replace(/0$/, '') + ' km' : Math.round(m) + ' m');
@@ -1044,7 +1044,7 @@ function analysis(cv, t, v, act) {
     const rx = sp.x0 + LW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, 'Graphs');
     plain(cv, t, rx, top);
     const P = v.P, C = v.cur, none = () => {};
-    v.graphRect = null; v.graphSkip = [];
+    v.graphRect = null; v.graphSkip = []; v.mapTouch = null;
     // lap A / lap B: each a button opening its picker
     const pickBtn = (y, col, letter, text, k) => {
         cv.roundRect(L.x + 16, y + 6, 8, 30, 3, col);
@@ -1066,10 +1066,13 @@ function analysis(cv, t, v, act) {
 
     // mini map: A's path, the sector ends, A's and B's dots at the line
     const mr = { x: L.x + 16, y: L.y + 158, w: L.w - 32, h: 88 };
-    const map = fitter(P.xy, mr, 6), mxy = P.xy.filter((q, k) => k % 3 === 0 || k === P.n - 1).map(map);
+    const map = fitter(P.xy, mr, 6), all = P.xy.map(map), mxy = all.filter((q, k) => k % 3 === 0 || k === P.n - 1);
     cv.polyline(mxy, 6, G.withAlpha(t.text, 0.12));
     cv.polyline(mxy, 2, G.withAlpha(t.text, 0.6));
-    P.sectors.bounds.slice(1, -1).forEach((b) => { const q = map(P.xy[b]); cv.circle(q[0], q[1], 4, t.dim); });
+    // sector ends: the track's own splits (1.0.15) in violet, the default thirds as grey dots
+    P.sectors.bounds.slice(1, -1).forEach((b) => { const q = all[b]; cv.circle(q[0], q[1], P.sectors.custom ? 5 : 4, P.sectors.custom ? SPLIT_COL : t.dim); });
+    // a tap / drag on the map puts the line at the nearest point of lap A's path (1.0.15)
+    v.mapTouch = { rect: { x: L.x + 8, y: mr.y - 6, w: L.w - 16, h: mr.h + 12 }, pick: (x, y, near) => anaMod.nearestStep(all, x, y, near, 40) };
     const sq = map(P.xy[0]); cv.fillRect(sq[0] - 2, sq[1] - 7, 4, 14, t.accent);
     if (P.bxy && P.bxy[i]) { const q = map(P.bxy[i]); cv.circle(q[0], q[1], 7, B_COL); }
     { const q = map(P.xy[i]); cv.circle(q[0], q[1], 7, A_COL); cv.circle(q[0], q[1], 3, t.bg); }
@@ -1079,7 +1082,11 @@ function analysis(cv, t, v, act) {
     cv.text('at ' + distText(C.s), L.x + 18, ry, 18, t.text, { font: 'bold', literal: true });
     const dl = anaMod.at(P, 'A', 'delta', i);
     if (dl !== null) cv.text(deltaText(dl * 1000) + ' s', L.x + L.w - 18, ry, 22, dl <= 0 ? GREEN : RED, { font: 'num', align: 'right', literal: true });
-    const rows = v.graphs.filter((k) => k !== 'delta').map((k) => anaMod.CHANNELS.find((c) => c.key === k)).filter(Boolean).slice(0, 4);
+    // sectors at the bottom (as many rows as there are sectors); the values above get the room that is left
+    const SA = P.sectors.A || [], SB = P.sectors.B || [], NS = SA.length, SR = NS > 3 ? 15 : 18, SF = NS > 3 ? 14 : 16;
+    const sy = L.y + L.h - 16 - NS * SR, colX = [L.x + 18, L.x + 150, L.x + 250, L.x + L.w - 18];
+    const fit = Math.max(0, Math.min(4, Math.floor((sy - 22 - (ry + 23)) / 20) + 1));
+    const rows = v.graphs.filter((k) => k !== 'delta').map((k) => anaMod.CHANNELS.find((c) => c.key === k)).filter(Boolean).slice(0, fit);
     rows.forEach((c, r) => {
         const y = ry + 23 + r * 20;
         cv.text(c.label, L.x + 18, y, 16, t.dim, { literal: true });
@@ -1087,17 +1094,15 @@ function analysis(cv, t, v, act) {
         if (P.B) cv.text(chanValue(c, anaMod.at(P, 'B', c.key, i)), L.x + L.w - 18, y, 17, B_COL, { font: 'num', align: 'right', literal: true });
     });
 
-    // sectors: the lap in thirds of its distance; A, B and the difference
-    const sy = L.y + L.h - 70, colX = [L.x + 18, L.x + 150, L.x + 250, L.x + L.w - 18];
+    // sectors: the track's own splits, else the lap in thirds; A, B and the difference
     cv.roundRect(L.x + 12, sy - 16, L.w - 24, 1.5, 0, G.withAlpha(t.text, 0.12));
-    ['SECTOR', 'A', 'B', 'A - B'].forEach((h, k) => cv.text(h, colX[k], sy, 13, t.dim, { font: 'bold', spacing: 1.2, align: k ? 'right' : 'left' }));
-    const SA = P.sectors.A || [], SB = P.sectors.B || [];
-    for (let k = 0; k < anaMod.SECTORS; k++) {
-        const y = sy + 19 + k * 18, a = SA[k], b = SB[k];
-        cv.text('S' + (k + 1), colX[0], y, 16, t.text, { font: 'bold' });
-        cv.text(typeof a === 'number' ? lapText(a) : '--', colX[1], y, 16, A_COL, { font: 'num', align: 'right', literal: true });
-        cv.text(typeof b === 'number' ? lapText(b) : '--', colX[2], y, 16, B_COL, { font: 'num', align: 'right', literal: true });
-        if (typeof a === 'number' && typeof b === 'number') cv.text(deltaText(a - b), colX[3], y, 16, a <= b ? GREEN : RED, { font: 'num', align: 'right', literal: true });
+    [P.sectors.custom ? 'SECTOR' : 'THIRDS', 'A', 'B', 'A - B'].forEach((h, k) => cv.text(h, colX[k], sy, 13, t.dim, { font: 'bold', spacing: 1.2, align: k ? 'right' : 'left' }));
+    for (let k = 0; k < NS; k++) {
+        const y = sy + SR + 1 + k * SR, a = SA[k], b = SB[k];
+        cv.text('S' + (k + 1), colX[0], y, SF, t.text, { font: 'bold' });
+        cv.text(typeof a === 'number' ? lapText(a) : '--', colX[1], y, SF, A_COL, { font: 'num', align: 'right', literal: true });
+        cv.text(typeof b === 'number' ? lapText(b) : '--', colX[2], y, SF, B_COL, { font: 'num', align: 'right', literal: true });
+        if (typeof a === 'number' && typeof b === 'number') cv.text(deltaText(a - b), colX[3], y, SF, a <= b ? GREEN : RED, { font: 'num', align: 'right', literal: true });
     }
 
     // right: the graphs, stacked, distance across
@@ -1105,11 +1110,16 @@ function analysis(cv, t, v, act) {
     G.button(cv, t, zx, zy, zw, zh, '-', act.anaZoomOut || none, { key: 'ana_zoom_out', busy: !C.zoomed });
     G.button(cv, t, zx + zw + 6, zy, zw, zh, '+', act.anaZoomIn || none, { key: 'ana_zoom_in', busy: C.z >= 8 });
     G.button(cv, t, zx + 2 * (zw + 6), zy, zw, zh, 'Fit', act.anaZoomFit || none, { key: 'ana_zoom_fit', busy: !C.zoomed });
-    G.button(cv, t, zx - 12 - 180, zy, 180, zh, 'Graphs' + (v.pick === 'graphs' ? '  ^' : '  v'), () => (act.anaPick || none)('graphs'),
+    const gbx = zx - 12 - 170;
+    G.button(cv, t, gbx, zy, 170, zh, 'Graphs' + (v.pick === 'graphs' ? '  ^' : '  v'), () => (act.anaPick || none)('graphs'),
         v.pick === 'graphs' ? { primary: true, key: 'ana_graphs' } : { key: 'ana_graphs' });
+    // own sector splits (1.0.15): at the line; Remove = the split nearest the line
+    const rmx = gbx - 12 - 170, spx = rmx - 12 - 150, splits = P.sectors.custom ? P.sectors.splitI.length : 0;
+    G.button(cv, t, rmx, zy, 170, zh, 'Remove split', act.anaUnsplit || none, { key: 'ana_unsplit', busy: !splits || !v.track, confirm: false });
+    G.button(cv, t, spx, zy, 150, zh, 'Split here', act.anaSplit || none, { key: 'ana_split', busy: !v.track || splits >= 9 });
     // (a lap recorded before 1.0.14 has no times of its own: worked out from distance / speed)
-    const hint = !P.measured ? 'Times worked out from speed (lap before 1.0.14)' : C.zoomed ? C.z + 'x   drag to the edge to move' : 'Drag: the line   Double tap: zoom';
-    cv.text(hint, zx - 12 - 180 - 14, zy + 29, 15, t.dim, { align: 'right', literal: true });
+    const hint = !P.measured ? 'Times from speed (lap before 1.0.14)' : C.zoomed ? C.z + 'x  drag to the edge to move' : 'Drag the graphs or the map';
+    cv.text(hint, spx - 14, zy + 29, 15, t.dim, { align: 'right', literal: true });
 
     const gx = R.x + 84, gw = R.x + R.w - 16 - gx, gy = R.y + 62, gh = R.y + R.h - 30 - gy;
     const keys = v.graphs, n = keys.length, GAP = 8, h1 = (gh - (n - 1) * GAP) / n;
@@ -1130,7 +1140,7 @@ function analysis(cv, t, v, act) {
         cv.text(fmt(rg.hi), gx - 8, y0 + 34, 13, t.dim, { align: 'right', font: 'num', literal: true });
         cv.text(fmt(rg.lo), gx - 8, y0 + h1 - 4, 13, t.dim, { align: 'right', font: 'num', literal: true });
         if (rg.lo < 0 && rg.hi > 0) cv.fillRect(gx, yOf(0), gw, 1, G.withAlpha(t.text, 0.25));
-        P.sectors.bounds.slice(1, -1).forEach((b) => { const s = b * P.step; if (s > s0 && s < s1) cv.fillRect(xOf(s), y0, 1, h1, G.withAlpha(t.text, 0.18)); });
+        P.sectors.bounds.slice(1, -1).forEach((b) => { const s = b * P.step; if (s > s0 && s < s1) cv.fillRect(xOf(s), y0, 1, h1, P.sectors.custom ? G.withAlpha(SPLIT_COL, 0.7) : G.withAlpha(t.text, 0.18)); });
         const line = (side, col, w) => {
             let run = [];
             const flush = () => { if (run.length > 1) cv.polyline(run, w, col); run = []; };

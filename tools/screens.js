@@ -115,7 +115,7 @@ if (APPS.includes('mdev_trackdash')) {
         'analysis-zoom': 'Analysis: zoomed 4x on the hairpin', 'analysis-engine': 'Analysis: rpm, gear, steering, lateral G',
         'analysis-single': 'Analysis: one lap (no lap B)', 'analysis-pick-b': 'Analysis: lap B picker (best ever, session laps)',
         'analysis-graphs': 'Analysis: graphs picker', 'analysis-old-lap': 'Analysis: laps recorded before 1.0.14 (speed / G only, times from speed)',
-        'analysis-empty': 'Analysis: no lap yet' });
+        'analysis-empty': 'Analysis: no lap yet', 'analysis-splits': 'Analysis: own sector splits (Split here), 6 sectors' });
     // Tracks page: records under the map (1.0.6)
     const pt = path.join(TMP, 'td-tracks');
     run('node', ['tools/preview_tracks.js', pt], true);

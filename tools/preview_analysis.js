@@ -83,7 +83,7 @@ const act = {};
 
 const shot = (name, o) => {
     o = o || {};
-    const P = o.P !== undefined ? o.P : ana.prepare(LA, o.single ? null : LB);
+    const P = o.P !== undefined ? o.P : ana.prepare(LA, o.single ? null : LB, { splits: o.splits });
     const cur = new ana.Cursor(); cur.reset(P ? P.len : 0);
     if (o.cursor) o.cursor(cur, P);
     const B = o.single ? null : { key: 'lap:1.4', label: label(lapB), ms: LB.ms };
@@ -109,4 +109,7 @@ shot('analysis-graphs.png', { pick: 'graphs', cursor: atHairpin });
 // a lap from before 1.0.14 (position, speed, G and height only): times from speed, no pedals
 shot('analysis-old-lap.png', { P: ana.prepare({ ms: LA.ms, pts: LA.pts.map((p) => p.slice(0, 7)) }, { ms: LB.ms, pts: LB.pts.map((p) => p.slice(0, 7)) }), cursor: atHairpin });
 shot('analysis-empty.png', { noLap: true, P: null });
+// own sector splits (1.0.15): five points on the lap (made up), the line set from the map
+const splitAt = (f) => LA.pts[Math.round(f * (LA.pts.length - 1))].slice(0, 2);
+shot('analysis-splits.png', { splits: [0.18, 0.34, 0.52, 0.7, 0.86].map(splitAt), cursor: (c, P) => c.setS(P.len * 0.6) });
 console.log('analysis previews in ' + outDir + ' (A ' + lapText(LA.ms) + ', B ' + lapText(LB.ms) + ')');
