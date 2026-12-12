@@ -346,11 +346,11 @@ test('sector splits on the maps (1.0.16): Tracks 2D, Laps layout 2D, both 3D vie
     const bins = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; bins.push([300 * Math.cos(a), 300 * Math.sin(a)]); }
     let dots = [];
     const count = (splits, h) => { const r = new rec.Recorder(1600, 520); let n = 0; dots = []; const pl = r.polyline.bind(r), ci = r.circle.bind(r);
-        r.polyline = (pts, w, c) => { if (c === '#b48cff') n += 100; return pl(pts, w, c); };     // no violet lines any more
+        r.polyline = (pts, w, c) => { if (c === '#b48cff') { n += 100; assert.ok(Math.abs(pts[0][0] - pts[1][0]) < 1e-9 && Math.abs(pts[0][1] - pts[1][1] - view3d.SPLIT_POST) < 1e-9, 'straight up from the line'); } return pl(pts, w, c); };
         r.circle = (x, y, rr, c) => { if (c === '#b48cff') { n++; dots.push([x, y]); } return ci(x, y, rr, c); };
         view3d.render(r, t, { x: 0, y: 0, w: 600, h: 400 }, { bins, h: null, closed: true, colours: bins.map(() => '#ffffff'), yaw: -35, pitch: 32, sf: 0, splits, split: '#b48cff', accent: t.accent, text: '#e8ecf2', bg: '#000000' }); return n; };
     assert.strictEqual(count([]), 0);
-    assert.strictEqual(count([15, null, 40]), 2, 'a dot for each located split, no lines');
+    assert.strictEqual(count([15, null, 40]), 202, 'a post + a dot for each located split');
     // on the ribbon at its height: a hill at the split's bin lifts the dot (screen y smaller) against a flat track
     const hills = bins.map((_, i) => (i === 15 ? 60 : 0));
     const count2 = (splits) => { const r = new rec.Recorder(1600, 520); dots = []; const ci = r.circle.bind(r);

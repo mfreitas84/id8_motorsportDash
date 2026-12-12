@@ -12,6 +12,7 @@
 
 const YAW0 = -35, PITCH0 = 32, PITCH_MIN = 8, PITCH_MAX = 85;
 const TAP_PX = 14, TAP_MS = 350, DOUBLE_MS = 400, DOUBLE_PX = 60;
+const SPLIT_POST = 16;               // px from the track line up to a split's dot (1.0.16)
 const MAX_SEG = 260;                 // wall pieces drawn at most (long tracks: every few bins)
 
 class Orbit {
@@ -68,7 +69,7 @@ function shade(c, bg, k) {
 /**
  * o = { bins: [[x, y]] local m, h: [m] (null = flat), closed, colours: ['#rrggbb' per bin], yaw, pitch (deg),
  *       sf: bin index of the start / finish (or null), dot: bin index of the car (or null; the Dash), accent, text, bg,
- *       splits: bin indices of the track's own sector splits (1.0.16, dots on the ribbon; null skipped), split: their colour }
+ *       splits: bin indices of the track's own sector splits (1.0.16, a post from the ribbon up to a dot; null skipped), split: their colour }
  */
 function render(cv, t, area, o) {
     const n = o.bins.length; if (n < 2) return { exag: 1 };
@@ -103,13 +104,13 @@ function render(cv, t, area, o) {
         const run = [ta]; for (let k = g.i + 1; k !== g.j && k < n; k++) run.push(T(P[k])); run.push(tb);
         cv.polyline(run, 4, col);
     });
-    // the track's own sector splits (1.0.16, owner: dots, not lines): a violet dot ON the ribbon, at the line's own height
-    // there (T = the bin raised by its elevation), no post down to the ground
+    // the track's own sector splits (1.0.16, owner): like the start / finish, a straight post from the track line (on the
+    // ribbon, at its own height: T = the bin raised by its elevation) up to a violet dot
     (o.splits || []).forEach((b) => {
         if (b === null || b === undefined || !P[b]) return;
-        const c = T(P[b]);
-        cv.circle(c[0], c[1], 9, o.bg);
-        cv.circle(c[0], c[1], 6.5, o.split || '#b48cff');
+        const c = T(P[b]), top = [c[0], c[1] - SPLIT_POST];
+        cv.polyline([c, top], 3, o.split || '#b48cff');
+        cv.circle(top[0], top[1], 6, o.split || '#b48cff');
     });
     // start / finish: a post from the ground up to the ribbon
     if (o.sf !== null && o.sf !== undefined && P[o.sf]) {
@@ -127,4 +128,4 @@ function render(cv, t, area, o) {
     return { exag };
 }
 
-module.exports = { Orbit, render, exagFor, YAW0, PITCH0 };
+module.exports = { Orbit, render, exagFor, YAW0, PITCH0, SPLIT_POST };
