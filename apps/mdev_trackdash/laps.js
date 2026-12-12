@@ -36,7 +36,8 @@
  *   const lt = new LapTimer(dataDir, log, { driver: () => 'Driver 1' });
  *   lt.setTrack(track);                 // the detected track (null: none); another track = a new run when timed
  *   lt.feed(ts, lat, lon, 'usb');      // every fix
- *   lt.sample(lat, lon, kmh, g, gLat, gLong);       // every sample: the lap's path (the session best's is kept: traceOf(id))
+ *   lt.sample(lat, lon, kmh, g, gLat, gLong, alt, ts, ch);   // every sample: the lap's path (the session best's is kept: traceOf(id));
+ *                                       // ts = the feed's clock, ch = { thr, brk, steer, rpm, gear, boost, iat, oil, cool } (1.0.14)
  *   lt.view(ts)                         // Dash: { kind, running, curMs, lastMs, bestMs, bestEver, pred, ... } or null
  *
  * PREDICTION (1.0.4, owner): every timed lap keeps its path in time (a point every 4 m: lat, lon, ms since the line).
@@ -304,11 +305,18 @@ class LapTimer {
      * for the session's best lap of each track (session.traces[trackId] = { run, lap, ms, pts: [[lat, lon, kmh, g,
      * gLat, gLong, alt]] }), in laps.json until Clear session. alt (1.0.11, the 3D view) = the USB GPS altitude, m (car: none).
      */
-    sample(lat, lon, kmh, g, gLat, gLong, alt) {
+    sample(lat, lon, kmh, g, gLat, gLong, alt, ts, ch) {
         if (this.lapStart === null || !this.trace || typeof lat !== 'number' || typeof lon !== 'number') return;
         if (this.trace.length >= TRACE_MAX) return;
         const r = (x, k) => (typeof x === 'number' && isFinite(x) ? Math.round(x * k) / k : null);
-        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100), r(gLat, 100), r(gLong, 100), r(alt, 10)]);
+        const p = [r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100), r(gLat, 100), r(gLong, 100), r(alt, 10)];
+        // 1.0.14 (Analysis page): the time since the lap's start, on the lap's own clock, and the logged channels
+        if (typeof ts === 'number' && isFinite(ts)) {
+            const c = ch || {};
+            p.push(Math.round(ts - this.lapStart), r(c.thr, 1), r(c.brk, 1), r(c.steer, 10), r(c.rpm, 1), r(c.gear, 1),
+                r(c.boost, 100), r(c.iat, 10), r(c.oil, 10), r(c.cool, 10));
+        }
+        this.trace.push(p);
     }
 
     /** The session's best lap path on a track (sample()), or null. */
@@ -344,6 +352,63 @@ class LapTimer {
         }
         this._tc = { key, T };
         return T;
+    }
+
+    /** File names of the references' whole paths in use (laps/refs/). */
+    _refFiles() {
+        const out = new Set();
+        Object.keys(this.data.refs).forEach((id) => {
+            const R = this.data.refs[id]; if (!R) return;
+            if (R.all && R.all.trace) out.add(R.all.trace);
+            Object.keys(R.drivers || {}).forEach((d) => { const r = R.drivers[d]; if (r && r.trace) out.add(r.trace); });
+        });
+        return out;
+    }
+
+    /** A reference's whole path: laps/refs/<track>_<date>_<run>_<lap>.json (memory in the demo). Its name, or null. */
+    _writeRef(T) {
+        const name = String(T.track).replace(/[^A-Za-z0-9_-]/g, '_') + '_' + stamp(T.date) + '_' + T.run + '_' + T.lap + '.json';
+        if (!this.csvDir) { this.refMem = this.refMem || new Map(); this.refMem.set(name, T); return name; }
+        try {
+            const f = path.join(this.csvDir, 'refs', name);
+            fs.mkdirSync(path.dirname(f), { recursive: true });
+            fs.writeFileSync(f + '.tmp', JSON.stringify(T));
+            fs.renameSync(f + '.tmp', f);
+            return name;
+        } catch (e) { this.log.warn('laps: cannot write the reference path (' + e.message + ')'); return null; }
+    }
+
+    /** The reference paths that were in use before and are no longer: deleted. */
+    _dropRefFiles(was) {
+        const now = this._refFiles();
+        was.forEach((name) => {
+            if (now.has(name)) return;
+            if (this.refMem) this.refMem.delete(name);
+            if (this.csvDir) { try { fs.unlinkSync(path.join(this.csvDir, 'refs', name)); } catch (e) { /* gone */ } }
+        });
+    }
+
+    /** A reference's whole path ({ track, run, lap, ms, driver, date, src, pts }) by file name, or null. Last one cached. */
+    refTrace(name) {
+        if (!name) return null;
+        if (this._rc && this._rc.name === name) return this._rc.T;
+        let T = this.refMem && this.refMem.has(name) ? this.refMem.get(name) : null;
+        if (!T && this.csvDir) { try { T = JSON.parse(fs.readFileSync(path.join(this.csvDir, 'refs', name), 'utf8')); } catch (e) { T = null; } }
+        this._rc = { name, T };
+        return T;
+    }
+
+    /**
+     * The laps kept for good on a track that have a whole path (1.0.14, Analysis "Compare"): the track's best ever, then
+     * each driver's best. [{ key: 'ref:all' | 'ref:<driver>', label, ms, driver, date, trace }] (same lap listed once).
+     */
+    refsOf(id) {
+        const R = this.data.refs[id], out = [];
+        if (!R) return out;
+        const add = (key, label, r) => { if (r && r.trace && !out.some((o) => o.trace === r.trace)) out.push({ key, label, ms: r.ms, driver: r.driver || '', date: r.date, trace: r.trace }); };
+        add('ref:all', 'Best ever', R.all);
+        Object.keys(R.drivers || {}).sort().forEach((d) => add('ref:' + d, 'Best of ' + d, R.drivers[d]));
+        return out;
     }
 
     /** The GPS's fix rate (Hz), satellites and the car's speed (km/h) now (null: unknown); every sample while a lap runs. */
@@ -395,7 +460,8 @@ class LapTimer {
         // the session's new best on this track: keep its path for the Laps page's track layout
         if ((!sbWas || lap.ms < sbWas.ms) && this.trace && this.trace.length >= 10) {
             S.traces = S.traces || {};
-            S.traces[id] = { run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, pts: this.trace.slice() };
+            // (position, speed, G and height only: laps.json is rewritten after every lap; the lap's own file has it all)
+            S.traces[id] = { run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, pts: this.trace.map((p) => p.slice(0, 7)) };
         }
         // every lap's own path (1.0.5, owner: the layout shows the lap selected in the list): one small file a lap,
         // laps/traces/<session>_<run>_<lap>.json (~40 KB), written once; gone with Clear session
@@ -417,8 +483,17 @@ class LapTimer {
             const ref = { ms: lap.ms, date: lap.date, driver: lap.driver, src, pts: this.path.slice() };
             const R = this.data.refs[id] = this.data.refs[id] || { all: null, drivers: {} };
             R.drivers = R.drivers || {};
-            if (beats(R.all)) R.all = ref;
-            if (lap.driver && beats(R.drivers[lap.driver])) R.drivers[lap.driver] = ref;
+            const was = this._refFiles();
+            let kept = false;
+            if (beats(R.all)) { R.all = ref; kept = true; }
+            if (lap.driver && beats(R.drivers[lap.driver])) { R.drivers[lap.driver] = ref; kept = true; }
+            // the reference's whole path too, kept for good (1.0.14: the Analysis page compares with the best ever)
+            if (kept && this.trace && this.trace.length >= 10) {
+                const T = { track: id, run: lap.run, lap: lap.lap, ms: lap.ms, driver: lap.driver, date: lap.date, src, pts: this.trace.slice() };
+                const name = this._writeRef(T);
+                if (name) ref.trace = name;
+            }
+            this._dropRefFiles(was);
         }
         this.last = lap;
         this.save();

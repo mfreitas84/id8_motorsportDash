@@ -89,7 +89,7 @@ if (APPS.includes('mdev_trackdash')) {
     add(A, path.join(pd, 'dash-predict-behind.png'), '04-dash-predict-behind.png', "Dash lap prediction: behind the selected driver's best (red)");
     add(A, path.join(pd, 'dash-3d.png'), '05-dash-3d.png', 'Dash map in 3D: the track with its hills (made up here), the car on it');
     // every header page from the kit preview (software path)
-    kitPages(A, { splashS: 0, alColdOn: false }, ['Dash', 'Laps', 'Tracks', 'Stats']).forEach((p, i) => add(A, p.file, '1' + i + '-page-' + slug(p.label) + '.png', p.label + ' page (software path: page buttons left out)'));
+    kitPages(A, { splashS: 0, alColdOn: false }, ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats']).forEach((p, i) => add(A, p.file, '1' + i + '-page-' + slug(p.label) + '.png', p.label + ' page (software path: page buttons left out)'));
     const right = path.join(TMP, A + '-tyres');
     run('node', ['kit/tools/preview.js', 'dist/' + A, right, 'wait=8', 'render', '--set', 'splashS=0', '--set', 'alColdOn=false', '--set', 'rightBox=tyres'], true);
     add(A, path.join(right, 'main_gfx-0.png'), '15-dash-tyres.png', 'Dash with the Tyres box on the right (Settings: Dash right box)');
@@ -108,6 +108,14 @@ if (APPS.includes('mdev_trackdash')) {
         'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x',
         'layout-3d-height': 'Laps page: track layout in 3D, coloured by height (made-up hills)', 'layout-3d-speed': 'Laps page: 3D, coloured by speed',
         'layout-3d-turned': 'Laps page: 3D turned and tilted by a drag, longitudinal G', 'layout-3d-no-heights': 'Laps page: 3D with no heights yet (asking for terrain data)' });
+    // Analysis page (1.0.14): two made-up laps of Estoril
+    const pa = path.join(TMP, 'td-analysis');
+    run('node', ['tools/preview_analysis.js', pa], true);
+    addAll(A, pa, '2-', { 'analysis-compare': 'Analysis: lap A vs lap B by distance (speed, delta, throttle, brake), sectors, the line at the hairpin',
+        'analysis-zoom': 'Analysis: zoomed 4x on the hairpin', 'analysis-engine': 'Analysis: rpm, gear, steering, lateral G',
+        'analysis-single': 'Analysis: one lap (no lap B)', 'analysis-pick-b': 'Analysis: lap B picker (best ever, session laps)',
+        'analysis-graphs': 'Analysis: graphs picker', 'analysis-old-lap': 'Analysis: laps recorded before 1.0.14 (speed / G only, times from speed)',
+        'analysis-empty': 'Analysis: no lap yet' });
     // Tracks page: records under the map (1.0.6)
     const pt = path.join(TMP, 'td-tracks');
     run('node', ['tools/preview_tracks.js', pt], true);

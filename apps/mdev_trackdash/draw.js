@@ -740,6 +740,8 @@ function laps(cv, t, v, act) {
     plain(cv, t, rx, top);
     if (v.layout) { layoutBox(cv, t, R, v, act); menu(); return; }       // (draws its Lap info button over the map)
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Layout', act.layout || (() => {}), { key: 'laps_layout' });
+    // the selected lap on the Analysis page (1.0.14)
+    if (v.sel && act.analyse) G.button(cv, t, R.x + R.w - 214 - 12 - 170, R.y + 8, 170, 46, 'Analyse', () => act.analyse(v.sel.run, v.sel.lap), { key: 'laps_analyse' });
     lapInfo(cv, t, R, v, S, cut);
     menu();
 }
@@ -775,7 +777,7 @@ function lapInfo(cv, t, R, v, S, cut) {
         return;
     }
     const st = lapStats(S, sel);
-    cv.text(cut(sel.name || sel.track, 24, tw - 220), x0, R.y + 78, 24, t.text, { font: 'bold', literal: true });
+    cv.text(cut(sel.name || sel.track, 24, tw), x0, R.y + 78, 24, t.text, { font: 'bold', literal: true });
     cv.text(cut('Run ' + sel.run + '  lap ' + sel.lap + (sel.driver ? '   ' + sel.driver : '') + (sel.date ? '   ' + sel.date.slice(0, 10) : ''), 17, tw),
         x0, R.y + 104, 17, t.dim, { literal: true });
     const cell = (c, r, label, value, colour, note) => {
@@ -1016,6 +1018,193 @@ function layoutBox(cv, t, R, v, act) {
     G.button(cv, t, dx, dy, dw, dh, 'Colour: ' + cur + (v.colourOpen ? '  ^' : '  v'), act.colourMenu || (() => {}), { key: 'laps_colour' });
 }
 
+/* ---------------- Analysis page (1.0.14, owner): lap A vs lap B by distance ---------------- */
+
+const anaMod = require('./analysis');
+const A_COL = '#3dd5ff', B_COL = '#ffb020';
+
+/** "1.25 km" / "800 m" */
+const distText = (m) => (m >= 1000 ? (m / 1000).toFixed(m % 1000 === 0 ? 0 : 2).replace(/0$/, '') + ' km' : Math.round(m) + ' m');
+
+function chanValue(c, x) {
+    if (typeof x !== 'number' || !isFinite(x)) return '--';
+    if (c.key === 'delta') return deltaText(x * 1000);
+    if (c.key === 'gear') return x <= -1 ? 'R' : x === 0 ? 'N' : String(Math.round(x));
+    return x.toFixed(c.dec) + (c.unit ? ' ' + c.unit : '');
+}
+
+/**
+ * v = { A (lap), B (choice or null), P (analysis.prepare), cur (Cursor), graphs: [keys], pick: null | 'A' | 'B' | 'graphs',
+ * pickPage, choicesA, choicesB, aKey, bKey, track }. Sets v.graphRect (where a drag moves the line) and v.graphSkip.
+ */
+function analysis(cv, t, v, act) {
+    const top = G.TOP + 8, bottom = G.BOTTOM - 6, sp = span(cv), gap = 16, LW = 372;
+    const cut = (s, size, w) => { s = String(s || ''); while (s.length > 1 && cv.textWidth(s, size) > w) s = s.slice(0, -2) + '.'; return s; };
+    const L = G.panel(cv, t, sp.x0, top, LW, bottom - top, 'Analysis');
+    const rx = sp.x0 + LW + gap, R = G.panel(cv, t, rx, top, sp.x1 - rx, bottom - top, 'Graphs');
+    plain(cv, t, rx, top);
+    const P = v.P, C = v.cur, none = () => {};
+    v.graphRect = null; v.graphSkip = [];
+    // lap A / lap B: each a button opening its picker
+    const pickBtn = (y, col, letter, text, k) => {
+        cv.roundRect(L.x + 16, y + 6, 8, 30, 3, col);
+        G.button(cv, t, L.x + 32, y, L.w - 48, 42, cut(letter + '   ' + text, 17, L.w - 90) + (v.pick === k ? '  ^' : '  v'), () => (act.anaPick || none)(k),
+            v.pick === k ? { primary: true, key: 'ana_pick_' + k } : { key: 'ana_pick_' + k });
+    };
+    pickBtn(L.y + 60, A_COL, 'A', v.A ? 'R' + v.A.run + ' L' + v.A.lap + '  ' + lapText(v.A.ms) + (v.A.driver ? '  ' + v.A.driver : '') : 'no lap', 'A');
+    pickBtn(L.y + 108, B_COL, 'B', v.B ? v.B.label : 'none', 'B');
+
+    if (!v.A || !P) {
+        const msg = !v.A ? ['No lap to analyse yet', 'Laps are timed on a saved circuit or stage (Tracks page).']
+            : ['No path recorded for this lap', 'Laps keep their path from Track Dash 1.0.5; their channels from 1.0.14.'];
+        cv.text(msg[0], R.x + R.w / 2, R.y + R.h / 2 - 10, 30, t.dim, { align: 'center', font: 'bold' });
+        cv.text(msg[1], R.x + R.w / 2, R.y + R.h / 2 + 28, 19, t.dim, { align: 'center', literal: true });
+        anaPicker(cv, t, R, v, act, cut);
+        return;
+    }
+    const i = Math.max(0, Math.min(P.n - 1, C.i));
+
+    // mini map: A's path, the sector ends, A's and B's dots at the line
+    const mr = { x: L.x + 16, y: L.y + 158, w: L.w - 32, h: 88 };
+    const map = fitter(P.xy, mr, 6), mxy = P.xy.filter((q, k) => k % 3 === 0 || k === P.n - 1).map(map);
+    cv.polyline(mxy, 6, G.withAlpha(t.text, 0.12));
+    cv.polyline(mxy, 2, G.withAlpha(t.text, 0.6));
+    P.sectors.bounds.slice(1, -1).forEach((b) => { const q = map(P.xy[b]); cv.circle(q[0], q[1], 4, t.dim); });
+    const sq = map(P.xy[0]); cv.fillRect(sq[0] - 2, sq[1] - 7, 4, 14, t.accent);
+    if (P.bxy && P.bxy[i]) { const q = map(P.bxy[i]); cv.circle(q[0], q[1], 7, B_COL); }
+    { const q = map(P.xy[i]); cv.circle(q[0], q[1], 7, A_COL); cv.circle(q[0], q[1], 3, t.bg); }
+
+    // at the line: distance, delta, each graph's A / B values
+    const ry = L.y + 272;
+    cv.text('at ' + distText(C.s), L.x + 18, ry, 18, t.text, { font: 'bold', literal: true });
+    const dl = anaMod.at(P, 'A', 'delta', i);
+    if (dl !== null) cv.text(deltaText(dl * 1000) + ' s', L.x + L.w - 18, ry, 22, dl <= 0 ? GREEN : RED, { font: 'num', align: 'right', literal: true });
+    const rows = v.graphs.filter((k) => k !== 'delta').map((k) => anaMod.CHANNELS.find((c) => c.key === k)).filter(Boolean).slice(0, 4);
+    rows.forEach((c, r) => {
+        const y = ry + 23 + r * 20;
+        cv.text(c.label, L.x + 18, y, 16, t.dim, { literal: true });
+        cv.text(chanValue(c, anaMod.at(P, 'A', c.key, i)), L.x + 250, y, 17, A_COL, { font: 'num', align: 'right', literal: true });
+        if (P.B) cv.text(chanValue(c, anaMod.at(P, 'B', c.key, i)), L.x + L.w - 18, y, 17, B_COL, { font: 'num', align: 'right', literal: true });
+    });
+
+    // sectors: the lap in thirds of its distance; A, B and the difference
+    const sy = L.y + L.h - 70, colX = [L.x + 18, L.x + 150, L.x + 250, L.x + L.w - 18];
+    cv.roundRect(L.x + 12, sy - 16, L.w - 24, 1.5, 0, G.withAlpha(t.text, 0.12));
+    ['SECTOR', 'A', 'B', 'A - B'].forEach((h, k) => cv.text(h, colX[k], sy, 13, t.dim, { font: 'bold', spacing: 1.2, align: k ? 'right' : 'left' }));
+    const SA = P.sectors.A || [], SB = P.sectors.B || [];
+    for (let k = 0; k < anaMod.SECTORS; k++) {
+        const y = sy + 19 + k * 18, a = SA[k], b = SB[k];
+        cv.text('S' + (k + 1), colX[0], y, 16, t.text, { font: 'bold' });
+        cv.text(typeof a === 'number' ? lapText(a) : '--', colX[1], y, 16, A_COL, { font: 'num', align: 'right', literal: true });
+        cv.text(typeof b === 'number' ? lapText(b) : '--', colX[2], y, 16, B_COL, { font: 'num', align: 'right', literal: true });
+        if (typeof a === 'number' && typeof b === 'number') cv.text(deltaText(a - b), colX[3], y, 16, a <= b ? GREEN : RED, { font: 'num', align: 'right', literal: true });
+    }
+
+    // right: the graphs, stacked, distance across
+    const zw = 56, zh = 44, zy = R.y + 8, zx = R.x + R.w - 16 - 3 * zw - 2 * 6;
+    G.button(cv, t, zx, zy, zw, zh, '-', act.anaZoomOut || none, { key: 'ana_zoom_out', busy: !C.zoomed });
+    G.button(cv, t, zx + zw + 6, zy, zw, zh, '+', act.anaZoomIn || none, { key: 'ana_zoom_in', busy: C.z >= 8 });
+    G.button(cv, t, zx + 2 * (zw + 6), zy, zw, zh, 'Fit', act.anaZoomFit || none, { key: 'ana_zoom_fit', busy: !C.zoomed });
+    G.button(cv, t, zx - 12 - 180, zy, 180, zh, 'Graphs' + (v.pick === 'graphs' ? '  ^' : '  v'), () => (act.anaPick || none)('graphs'),
+        v.pick === 'graphs' ? { primary: true, key: 'ana_graphs' } : { key: 'ana_graphs' });
+    // (a lap recorded before 1.0.14 has no times of its own: worked out from distance / speed)
+    const hint = !P.measured ? 'Times worked out from speed (lap before 1.0.14)' : C.zoomed ? C.z + 'x   drag to the edge to move' : 'Drag: the line   Double tap: zoom';
+    cv.text(hint, zx - 12 - 180 - 14, zy + 29, 15, t.dim, { align: 'right', literal: true });
+
+    const gx = R.x + 84, gw = R.x + R.w - 16 - gx, gy = R.y + 62, gh = R.y + R.h - 30 - gy;
+    const keys = v.graphs, n = keys.length, GAP = 8, h1 = (gh - (n - 1) * GAP) / n;
+    const [s0, s1] = C.win, xOf = (s) => gx + (s - s0) / (s1 - s0) * gw;
+    const k0 = Math.max(0, Math.floor(s0 / P.step)), k1 = Math.min(P.n - 1, Math.ceil(s1 / P.step));
+    const stride = Math.max(1, Math.floor((k1 - k0) / (gw / 2)));
+    keys.forEach((key, gi) => {
+        const c = anaMod.CHANNELS.find((x) => x.key === key), y0 = gy + gi * (h1 + GAP);
+        cv.roundRect(gx, y0, gw, h1, 6, G.withAlpha('#ffffff', 0.03));
+        cv.text(c.label + (c.unit ? '  ' + c.unit : ''), gx - 8, y0 + 16, 14, t.dim, { align: 'right', font: 'bold', literal: true });
+        const rg = P.range[key];
+        if (!P.has[key] || !rg) {
+            cv.text(key === 'delta' ? 'Pick lap B to compare' : 'Not recorded in ' + (P.B ? 'these laps' : 'this lap'), gx + gw / 2, y0 + h1 / 2 + 6, 16, t.dim, { align: 'center', literal: true });
+            return;
+        }
+        const yOf = (x) => y0 + 4 + (1 - (x - rg.lo) / (rg.hi - rg.lo)) * (h1 - 8);
+        const fmt = (x) => (key === 'delta' ? (x > 0 ? '+' : '') + x.toFixed(x && Math.abs(x) < 1 ? 2 : 1) : c.dec ? x.toFixed(c.dec > 1 ? 1 : c.dec) : String(Math.round(x)));
+        cv.text(fmt(rg.hi), gx - 8, y0 + 34, 13, t.dim, { align: 'right', font: 'num', literal: true });
+        cv.text(fmt(rg.lo), gx - 8, y0 + h1 - 4, 13, t.dim, { align: 'right', font: 'num', literal: true });
+        if (rg.lo < 0 && rg.hi > 0) cv.fillRect(gx, yOf(0), gw, 1, G.withAlpha(t.text, 0.25));
+        P.sectors.bounds.slice(1, -1).forEach((b) => { const s = b * P.step; if (s > s0 && s < s1) cv.fillRect(xOf(s), y0, 1, h1, G.withAlpha(t.text, 0.18)); });
+        const line = (side, col, w) => {
+            let run = [];
+            const flush = () => { if (run.length > 1) cv.polyline(run, w, col); run = []; };
+            for (let k = k0; k <= k1; k += stride) {
+                const x = anaMod.at(P, side, key, k);
+                if (x === null) { flush(); continue; }
+                run.push([xOf(k * P.step), yOf(x)]);
+            }
+            flush();
+        };
+        if (key === 'delta') {
+            // A vs B: green where A is ahead (below 0), red where behind
+            let run = [], neg = null;
+            const flush = () => { if (run.length > 1) cv.polyline(run, 2.5, neg ? GREEN : RED); };
+            for (let k = k0; k <= k1; k += stride) {
+                const x = anaMod.at(P, 'A', 'delta', k);
+                if (x === null) { flush(); run = []; continue; }
+                const q = [xOf(k * P.step), yOf(x)], ng = x <= 0;
+                if (neg !== null && ng !== neg && run.length) { const last = run[run.length - 1]; flush(); run = [last]; }
+                neg = ng; run.push(q);
+            }
+            flush();
+        } else {
+            if (P.B) line('B', B_COL, 2);
+            line('A', A_COL, 2.5);
+        }
+    });
+    // the line, through every graph
+    if (C.s >= s0 && C.s <= s1) cv.fillRect(xOf(C.s) - 1, gy, 2, gh, G.withAlpha('#ffffff', 0.75));
+    // distance along the bottom
+    const span1 = s1 - s0, steps = [10, 20, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+    const st = steps.find((x) => span1 / x <= 8) || 10000;
+    for (let s = Math.ceil(s0 / st) * st; s <= s1; s += st) {
+        const x = xOf(s);
+        cv.fillRect(x, gy + gh, 1, 6, t.dim);
+        cv.text(distText(s), x, gy + gh + 22, 14, t.dim, { align: 'center', literal: true });
+    }
+    // (a drag over the graphs and the distance labels moves the line)
+    v.graphRect = { x: gx, y: gy, w: gw, h: gh + 26 };
+    anaPicker(cv, t, R, v, act, cut);
+}
+
+/** The open picker over the graphs: lap A, lap B (compare) or the graphs shown. */
+function anaPicker(cv, t, R, v, act, cut) {
+    if (!v.pick) return;
+    const none = () => {};
+    const box = { x: R.x + 2, y: R.y + 58, w: R.w - 4, h: R.h - 62 };
+    cv.roundRect(box.x, box.y, box.w, box.h, 10, '#0c0d10');
+    if (v.pick === 'graphs') {
+        cv.text('Graphs shown (up to ' + anaMod.MAX_GRAPHS + '; a 5th replaces the oldest)', box.x + 16, box.y + 30, 18, t.dim, { literal: true });
+        const bw = 200, bh = 44, cols = Math.max(1, Math.floor((box.w - 20) / (bw + 10)));
+        anaMod.CHANNELS.forEach((c, k) => {
+            const x = box.x + 16 + (k % cols) * (bw + 10), y = box.y + 48 + Math.floor(k / cols) * (bh + 10), on = v.graphs.indexOf(c.key) >= 0;
+            G.button(cv, t, x, y, bw, bh, c.label, () => (act.anaGraph || none)(c.key), on ? { primary: true, key: 'ana_g_' + c.key } : { key: 'ana_g_' + c.key });
+        });
+        return;
+    }
+    const isA = v.pick === 'A', list = isA ? v.choicesA : v.choicesB, cur = isA ? v.aKey : v.bKey;
+    cv.text(isA ? 'Lap A: the lap to analyse' : 'Lap B: compare with (laps on the same track)', box.x + 16, box.y + 30, 18, t.dim, { literal: true });
+    const bw = 360, bh = 40, cols = Math.max(1, Math.floor((box.w - 20) / (bw + 8))), rowsN = Math.max(1, Math.floor((box.h - 56) / (bh + 6)));
+    const per = cols * rowsN, pages = list.length > per ? Math.ceil(list.length / (per - 1)) : 1, size = pages > 1 ? per - 1 : per;
+    const pg = Math.min(v.pickPage || 0, pages - 1), shown = list.slice(pg * size, pg * size + size);
+    if (!list.length) cv.text('No lap with a recorded path yet', box.x + box.w / 2, box.y + box.h / 2, 22, t.dim, { align: 'center' });
+    shown.forEach((c, k) => {
+        const x = box.x + 16 + Math.floor(k / rowsN) * (bw + 8), y = box.y + 46 + (k % rowsN) * (bh + 6);
+        const fn = isA ? () => (act.anaSetA || none)(c.run, c.lap) : () => (act.anaSetB || none)(c.key);
+        G.button(cv, t, x, y, bw, bh, cut(c.label, 15, bw - 90), fn, c.key === cur ? { primary: true, key: 'ana_c_' + k } : c.best ? { color: GREEN, key: 'ana_c_' + k } : { key: 'ana_c_' + k });
+    });
+    if (pages > 1) {
+        const k = size, x = box.x + 16 + Math.floor(k / rowsN) * (bw + 8), y = box.y + 46 + (k % rowsN) * (bh + 6);
+        G.button(cv, t, x, y, bw, bh, 'More (' + (pg + 1) + ' of ' + pages + ')', () => (act.anaMore || none)(pages), { key: 'ana_more' });
+    }
+}
+
 /**
  * The lap just finished, 4 s over any page (owner, 0.1.39). pop = { lap (laps.js lap), kind: 'lap' | 'finish' };
  * session = sessionView() (the session best of its track). Green when it is the session's best, else blue.
@@ -1101,4 +1290,4 @@ function toast(cv, t, msg) {
 }
 
 module.exports = {
-    lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+    analysis, lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

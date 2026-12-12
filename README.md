@@ -8,7 +8,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | Version | What it is | State |
 |---|---|---|---|
-| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.13** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.14** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, lap analysis, session logs | Released, in use on the car |
 | [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
 | [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
 | [App Manager](apps/mdev_manager) (`mdev_manager`) | **1.0.1** | Status, Stop / Resume, logs and USB stick of the apps above | Released, in use on the car |
@@ -20,7 +20,7 @@ Uno R4 sketch 0.1.14 + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
-### Track Dash 1.0.13
+### Track Dash 1.0.14
 - **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
   gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
   On a saved track the map has a **2D / 3D** button (1.0.13): 3D = the track with its hills, the car on it (fixed view).
@@ -42,6 +42,12 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
   **3D** (1.0.11): the track with its hills, coloured by height or by the lap's speed / G; drag to turn and tilt, double tap resets;
   under the list: the session's lap / run count, **Export overlay** (a CSV for video overlay tools, Telemetry Overlay's
   Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
+- **Analysis page (1.0.14):** lap A against lap B lined up by distance, so the two laps meet corner by corner. Up to 4
+  graphs from speed, **delta** (where the time is gained or lost), throttle, brake, steering, rpm, gear, lateral /
+  longitudinal G, boost, oil, coolant, intake air and height. Drag over the graphs = a line through all of them, with
+  both laps' values and dots on a small map; double tap or + / - to zoom; sector times (the lap in thirds). Lap B = any lap
+  of the session on the same track, or the track's best ever / each driver's best (kept for good). **Analyse** on the
+  Laps page opens the selected lap. Laps recorded before 1.0.14 show speed, G and height only.
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
   overlay, Settings > Save to USB, Diagnostics and GPS diagnostics pages. Settings > Weather from the internet (on / off); each REC LOG
   session gets an info file beside it (start / end, rows, driver, track, GPS,

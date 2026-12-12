@@ -1,0 +1,230 @@
+'use strict';
+/**
+ * Tests for Track Dash's Analysis page (1.0.14): analysis.js (laps lined up by distance, delta, sectors, the cursor),
+ * the lap paths with time + channels and the kept reference paths (laps.js), the page drawing and its wiring.
+ *   node tests/test_analysis.js
+ * Positions are a made-up circle in the open sea (no real place).
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const APP = path.join(ROOT, 'apps', 'mdev_trackdash');
+const Module = require('module'), resolve = Module._resolveFilename;   // the app's ./kit/ = kit/runtime
+Module._resolveFilename = function (req, parent, ...rest) {
+    if (req.indexOf('./kit/') === 0) req = path.join(ROOT, 'kit', 'runtime', req.slice(6));
+    return resolve.call(this, req, parent, ...rest);
+};
+const ana = require(path.join(APP, 'analysis'));
+const { LapTimer } = require(path.join(APP, 'laps'));
+
+let passed = 0;
+const test = (name, fn) => { fn(); passed++; console.log('ok   ' + name); };
+const quiet = { info() {}, warn() {}, error() {} };
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ana-'));
+
+// a made-up circle: 300 m radius around (40 N, 20 W)
+const C0 = [40, -20], R = 300, MLAT = 111320, MLON = 111320 * Math.cos(C0[0] * Math.PI / 180);
+const ll = (x, y) => [C0[0] + y / MLAT, C0[1] + x / MLON];
+const LEN = 2 * Math.PI * R;
+
+/** A lap round the circle (radius r), 10 Hz, at kmh(f) (f = 0..1 of the lap); full 1.0.14 points unless old. */
+function lap(kmhOf, r, old) {
+    const pts = [];
+    let s = 0, t = 0;
+    while (s < LEN) {
+        const f = s / LEN, kmh = kmhOf(f), a = s / R, p = ll((r || R) * Math.cos(a), (r || R) * Math.sin(a));
+        const q = [p[0], p[1], kmh, 1, 0.8, 0.1, 50 + 10 * f];
+        if (!old) q.push(Math.round(t), Math.round(100 * f), f > 0.5 ? 40 : 0, -30, 6000 + kmh, 4, 0.8, 30, 110, 95);
+        pts.push(q);
+        s += kmh / 3.6 * 0.1; t += 100;
+    }
+    return { ms: Math.round(t), pts };
+}
+
+test('graphList / toggleGraph: known keys, at most 4, never empty', () => {
+    assert.deepStrictEqual(ana.graphList(''), ['speed', 'delta', 'thr', 'brk']);
+    assert.deepStrictEqual(ana.graphList('rpm,bogus,rpm,gear'), ['rpm', 'gear']);
+    assert.deepStrictEqual(ana.toggleGraph(['speed', 'delta', 'thr', 'brk'], 'rpm'), ['delta', 'thr', 'brk', 'rpm']);   // the oldest goes
+    assert.deepStrictEqual(ana.toggleGraph(['speed', 'rpm'], 'speed'), ['rpm']);
+    assert.deepStrictEqual(ana.toggleGraph(['rpm'], 'rpm'), ['rpm']);
+});
+
+test('prepare: distance axis, values resampled, delta grows where B is slower, sectors add up', () => {
+    const A = lap(() => 120), B = lap((f) => (f < 0.5 ? 120 : 100));
+    const P = ana.prepare(A, B);
+    assert.ok(Math.abs(P.len - LEN) < 15, 'length ' + P.len);
+    assert.strictEqual(P.n, Math.floor(P.len / ana.STEP_M) + 1);
+    assert.ok(P.measured);
+    const mid = Math.round(P.n * 0.4), late = P.n - 20;
+    assert.ok(Math.abs(ana.at(P, 'A', 'speed', mid) - 120) < 0.01);
+    assert.ok(Math.abs(ana.at(P, 'B', 'speed', late) - 100) < 0.01);
+    assert.ok(Math.abs(ana.at(P, 'A', 'delta', mid)) < 0.15, 'equal first half: ' + ana.at(P, 'A', 'delta', mid));
+    const dEnd = ana.at(P, 'A', 'delta', late);
+    assert.ok(dEnd < -5, 'A ahead by the end: ' + dEnd);
+    assert.ok(Math.abs(dEnd * 1000 - (A.ms - B.ms)) < 1200, dEnd + ' vs ' + (A.ms - B.ms));
+    // sectors: three of each lap, adding up to the lap times
+    const sum = (a) => a.reduce((x, y) => x + y, 0);
+    assert.ok(Math.abs(sum(P.sectors.A) - A.ms) < 1);
+    assert.ok(Math.abs(sum(P.sectors.B) - B.ms) < 1);
+    assert.ok(Math.abs(P.sectors.A[0] - P.sectors.B[0]) < 200, 'S1 equal');
+    assert.ok(P.sectors.B[2] > P.sectors.A[2] + 1000, 'S3 slower for B');
+    assert.ok(P.has.thr && P.has.gear && P.has.delta);
+    assert.deepStrictEqual([P.range.thr.lo, P.range.thr.hi], [0, 100]);
+    assert.ok(P.range.delta.lo < 0 && P.range.delta.hi === -P.range.delta.lo, 'delta range around 0');
+    // gear held, not blended
+    assert.strictEqual(ana.at(P, 'A', 'gear', mid), 4);
+    // no B: no delta
+    const S = ana.prepare(A, null);
+    assert.strictEqual(S.B, null); assert.strictEqual(S.delta, null); assert.ok(!S.has.delta);
+    assert.strictEqual(ana.prepare({ ms: 1, pts: [] }, null), null);
+});
+
+test('onPath: B on another line (5 m wider) lines up by distance; B starting before the line is not put at the end', () => {
+    const A = lap(() => 120), B = lap(() => 120, R + 5);
+    // B's first point a few metres BEFORE A's start (the line): it must map to A's start, not its end
+    const pre = ll((R + 5) * Math.cos(-0.01), (R + 5) * Math.sin(-0.01));
+    B.pts.unshift([pre[0], pre[1], 120, 1, 0.8, 0.1, 50, -100, 0, 0, 0, 6000, 4, 0.8, 30, 110, 95]);
+    const P = ana.prepare(A, B);
+    assert.ok(P.B.t[5] !== null && P.B.t[5] < 2000, 'B at the start: ' + P.B.t[5]);
+    const covered = P.B.t.filter((x) => x !== null).length / P.n;
+    assert.ok(covered > 0.97, 'covered ' + covered);
+    // far off (200 m): nothing
+    const far = lap(() => 120, R + 200);
+    assert.strictEqual(ana.prepare(A, far).B, null);
+});
+
+test('older paths (before 1.0.14): times from distance / speed, scaled to the lap time; no pedals', () => {
+    const A = lap((f) => 80 + 80 * f, R, true), B = lap(() => 110, R, true);
+    const P = ana.prepare(A, B);
+    assert.strictEqual(P.measured, false);
+    assert.ok(!P.has.thr && !P.has.rpm && P.has.speed && P.has.glat && P.has.alt && P.has.delta);
+    const sum = P.sectors.A.reduce((x, y) => x + y, 0);
+    assert.ok(Math.abs(sum - A.ms) < 1);
+    assert.ok(Math.abs(P.A.t[P.n - 1] - A.ms) < 300, P.A.t[P.n - 1] + ' vs ' + A.ms);
+});
+
+test('Cursor: drag moves the line, double tap zooms 2x there (8x then back), + / - / Fit, edge pans', () => {
+    const c = new ana.Cursor(), rect = { x: 100, y: 50, w: 1000, h: 400 };
+    c.reset(2000);
+    assert.deepStrictEqual(c.win, [0, 2000]);
+    assert.strictEqual(c.touch(1, 50, 100, 0, rect), false, 'outside');
+    assert.strictEqual(c.touch(1, 600, 100, 0, rect, [{ x: 550, y: 60, w: 100, h: 60 }]), false, 'on a button');
+    assert.strictEqual(c.touch(1, 600, 200, 0, rect), true);
+    assert.strictEqual(c.s, 1000);
+    c.touch(2, 850, 200, 20); c.touch(3, 850, 200, 40);
+    assert.strictEqual(c.s, 1500);
+    // double tap at 1500 m
+    c.touch(1, 850, 200, 1000, rect); c.touch(3, 850, 200, 1050);
+    c.touch(1, 850, 200, 1200, rect); assert.strictEqual(c.touch(3, 850, 200, 1250), 'double');
+    assert.strictEqual(c.z, 2); assert.deepStrictEqual(c.win, [1000, 2000]);   // centred on 1500, clamped to the lap's end
+    c.zoomIn(); c.zoomIn(); assert.strictEqual(c.z, 8);
+    const w = c.win; assert.ok(w[0] <= c.s && w[1] >= c.s && Math.abs(w[1] - w[0] - 250) < 1e-6);
+    c.touch(1, 600, 200, 3000, rect); c.touch(3, 600, 200, 3050); c.touch(1, 600, 200, 3200, rect);
+    assert.strictEqual(c.touch(3, 600, 200, 3250), 'double'); assert.strictEqual(c.z, 1, '8x: a double tap = whole lap');
+    c.setS(1000); c.zoomIn(); const before = c.win[0];
+    c.touch(1, 1090, 200, 5000, rect); c.touch(2, 1095, 200, 5010); c.touch(2, 1098, 200, 5020); c.touch(3, 1098, 200, 5030);
+    assert.ok(c.win[0] > before, 'dragged to the right edge: the shown part moves on');
+    c.zoomOut(); c.fit(); assert.strictEqual(c.z, 1);
+});
+
+test('LapTimer: lap paths keep time + channels; laps.json keeps 7 values; best ever path kept for good', () => {
+    const dir = tmp();
+    const TRACK = { id: 'test_ring', name: 'Test ring', type: 'circuit', min_lap_s: 20, start_finish: { a: ll(R - 12, 0), b: ll(R + 12, 0) } };
+    let drv = 'Driver 1';
+    const lt = new LapTimer(dir, quiet, { driver: () => drv });
+    lt.setTrack(TRACK);
+    let ts = 1e12;
+    const go = (laps, v) => {
+        const n = Math.round(laps * LEN / v * 10) + 30;
+        for (let i = 0; i < n; i++) {
+            const a = -0.05 + (i * 0.1 * v) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
+            lt.feed(ts, p[0], p[1], 'usb');
+            lt.sample(p[0], p[1], v * 3.6, 1, 0.9, 0, 55, ts, { thr: 80, brk: 0, steer: -20, rpm: 6100, gear: 4, boost: 0.9, iat: 31, oil: 105, cool: 92 });
+            ts += 100;
+        }
+    };
+    go(2.2, 50);                                  // a timed lap (run 1 lap 1)
+    const L1 = lt.data.session.laps[0];
+    const T = lt.lapTrace(L1.run, L1.lap);
+    assert.strictEqual(T.pts[0].length, 17);
+    assert.deepStrictEqual(T.pts[5].slice(8), [80, 0, -20, 6100, 4, 0.9, 31, 105, 92]);
+    assert.ok(T.pts[0][7] >= 0 && T.pts[0][7] < 150 && T.pts[10][7] - T.pts[0][7] === 1000, 'ms since the lap start');
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'laps.json'), 'utf8'));
+    assert.strictEqual(saved.session.traces.test_ring.pts[0].length, 7, 'laps.json: position, speed, G, height only');
+    // best ever: its whole path in laps/refs/, listed by refsOf
+    const refs = lt.refsOf('test_ring');
+    assert.strictEqual(refs.length, 1);
+    assert.strictEqual(refs[0].key, 'ref:all');
+    const file = path.join(dir, 'laps', 'refs', refs[0].trace);
+    assert.ok(fs.existsSync(file));
+    assert.strictEqual(lt.refTrace(refs[0].trace).pts[0].length, 17);
+    // a faster lap by another driver: the track best moves, Driver 1's best stays (two paths), none deleted in use
+    drv = 'Driver 2';
+    go(1.2, 55);
+    const r2 = lt.refsOf('test_ring');
+    assert.deepStrictEqual(r2.map((r) => r.key), ['ref:all', 'ref:Driver 1']);
+    assert.ok(fs.existsSync(file), "Driver 1's best still in use");
+    // Driver 1 faster still: the track best AND Driver 1's best = that lap; the two old paths go
+    drv = 'Driver 1';
+    go(1.2, 60);
+    const r3 = lt.refsOf('test_ring');
+    assert.strictEqual(r3.length, 2, r3.map((r) => r.key).join());     // ref:all + Driver 2's (Driver 1 = the same lap as all)
+    assert.ok(!fs.existsSync(file), 'the old path deleted');
+    assert.strictEqual(fs.readdirSync(path.join(dir, 'laps', 'refs')).length, 2);
+    // Clear session: lap paths go, reference paths stay
+    lt.clearSession();
+    assert.strictEqual(fs.readdirSync(path.join(dir, 'laps', 'traces')).length, 0);
+    assert.strictEqual(fs.readdirSync(path.join(dir, 'laps', 'refs')).length, 2);
+    assert.strictEqual(new LapTimer(dir, quiet).refsOf('test_ring').length, 2);
+    // demo (no dir): in memory
+    const m = new LapTimer(null, quiet); m.setTrack(TRACK);
+    for (let i = 0; i < 520; i++) { const a = -0.05 + (i * 0.1 * 50) / R, p = ll(R * Math.cos(a), R * Math.sin(a)); m.feed(2e12 + i * 100, p[0], p[1], 'usb'); m.sample(p[0], p[1], 180, 1, 0.9, 0, null, 2e12 + i * 100, {}); }
+    const mr = m.refsOf('test_ring');
+    assert.strictEqual(mr.length, 1); assert.ok(m.refTrace(mr[0].trace).pts.length > 300);
+});
+
+test('draw.analysis: compare, no B, no lap, pickers; the drag area', () => {
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes');
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const draw = require(path.join(APP, 'draw'));
+    const run = (v) => { const r = new rec.Recorder(1600, 520); r.own = true; const out = []; const tx = r.text.bind(r); r.text = (s, ...a) => { out.push(String(s)); return tx(s, ...a); };
+        draw.analysis(r, t, v, new Proxy({}, { get: () => () => {} })); return out; };
+    const A = lap(() => 120), B = lap((f) => (f < 0.5 ? 120 : 100));
+    const P = ana.prepare(A, B), cur = new ana.Cursor(); cur.reset(P.len); cur.setS(P.len * 0.8);
+    const lapA = { run: 2, lap: 3, ms: A.ms, driver: 'Driver 1' };
+    const base = { A: lapA, B: { key: 'lap:1.1', label: 'R1 L1  1:20.00', ms: B.ms }, P, cur, graphs: ['speed', 'delta', 'thr', 'brk'], pick: null,
+        choicesA: [{ key: 'lap:2.3', label: 'R2 L3', run: 2, lap: 3 }], choicesB: [{ key: 'none', label: 'None' }, { key: 'lap:1.1', label: 'R1 L1  1:20.00', run: 1, lap: 1 }], aKey: 'lap:2.3', bKey: 'lap:1.1' };
+    const v = Object.assign({}, base), out = run(v);
+    ['Speed  km/h', 'Delta  s', 'SECTOR', 'S1', 'S3', '120 km/h', '100 km/h'].forEach((s) => assert.ok(out.indexOf(s) >= 0, s + ' in ' + out.join('|')));
+    assert.ok(out.some((s) => /^at [\d.]+ km$/.test(s)), 'distance at the line');
+    assert.ok(out.some((s) => /^-\d+\.\d\d s$/.test(s)), 'delta at the line, A ahead');
+    assert.ok(v.graphRect && v.graphRect.w > 800, 'drag area');
+    const single = run(Object.assign({}, base, { B: null, P: ana.prepare(A, null), bKey: 'none' }));
+    assert.ok(single.indexOf('Pick lap B to compare') >= 0);
+    const old = run(Object.assign({}, base, { P: ana.prepare({ ms: A.ms, pts: A.pts.map((p) => p.slice(0, 7)) }, null), B: null }));
+    assert.ok(old.indexOf('Not recorded in this lap') >= 0 && old.indexOf('Times worked out from speed (lap before 1.0.14)') >= 0);
+    const vn = Object.assign({}, base, { A: null, P: null });
+    assert.ok(run(vn).indexOf('No lap to analyse yet') >= 0); assert.strictEqual(vn.graphRect, null);
+    assert.ok(run(Object.assign({}, base, { P: null })).indexOf('No path recorded for this lap') >= 0);
+    assert.ok(run(Object.assign({}, base, { pick: 'B' })).indexOf('Lap B: compare with (laps on the same track)') >= 0);
+    assert.ok(run(Object.assign({}, base, { pick: 'graphs' })).some((s) => /^Graphs shown/.test(s)));
+});
+
+test('main.js / draw.js / app.json wiring', () => {
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8'), draw = fs.readFileSync(path.join(APP, 'draw.js'), 'utf8');
+    assert.ok(/const PAGES = \['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'\];/.test(main));
+    assert.ok(/P_ANALYSIS = 2, P_TRACKS = 3, P_STATS = 4/.test(main));
+    assert.ok(/else if \(page === P_ANALYSIS\) drawAnalysis\(cv, t, timer, dm\);/.test(main));
+    assert.ok(/timer\.sample\(ll\[0\], ll\[1\], d\.speed, gTot, d\.gLat, d\.gLong, null, now, ch\)/.test(main), 'car GPS: time on this clock');
+    assert.ok(/if \(page !== P_ANALYSIS \|\| anaPick \|\| lapPop \|\| al \|\| agent\.stopped\) anaRect = null;/.test(main));
+    assert.ok(/'Analyse', \(\) => act\.analyse\(v\.sel\.run, v\.sel\.lap\)/.test(draw), 'Laps page: Analyse button');
+    const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
+    const s = spec.settings.find((x) => x.key === 'anaGraphs');
+    assert.ok(s && s.hidden && s.default === 'speed,delta,thr,brk');
+});
+
+console.log(passed + ' passed');

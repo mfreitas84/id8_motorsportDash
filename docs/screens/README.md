@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.13 (`apps/mdev_trackdash`)
+## Track Dash 1.0.14 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -30,11 +30,14 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page (software path: page buttons left out)**  
 ![Laps page (software path: page buttons left out)](mdev_trackdash/11-page-laps.png)
 
+**Analysis page (software path: page buttons left out)**  
+![Analysis page (software path: page buttons left out)](mdev_trackdash/12-page-analysis.png)
+
 **Tracks page (software path: page buttons left out)**  
-![Tracks page (software path: page buttons left out)](mdev_trackdash/12-page-tracks.png)
+![Tracks page (software path: page buttons left out)](mdev_trackdash/13-page-tracks.png)
 
 **Stats page (software path: page buttons left out)**  
-![Stats page (software path: page buttons left out)](mdev_trackdash/13-page-stats.png)
+![Stats page (software path: page buttons left out)](mdev_trackdash/14-page-stats.png)
 
 **Dash with the Tyres box on the right (Settings: Dash right box)**  
 ![Dash with the Tyres box on the right (Settings: Dash right box)](mdev_trackdash/15-dash-tyres.png)
@@ -110,6 +113,30 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Lap popup: new track best**  
 ![Lap popup: new track best](mdev_trackdash/2-popup-track-best.png)
+
+**Analysis: lap A vs lap B by distance (speed, delta, throttle, brake), sectors, the line at the hairpin**  
+![Analysis: lap A vs lap B by distance (speed, delta, throttle, brake), sectors, the line at the hairpin](mdev_trackdash/2-analysis-compare.png)
+
+**Analysis: no lap yet**  
+![Analysis: no lap yet](mdev_trackdash/2-analysis-empty.png)
+
+**Analysis: rpm, gear, steering, lateral G**  
+![Analysis: rpm, gear, steering, lateral G](mdev_trackdash/2-analysis-engine.png)
+
+**Analysis: graphs picker**  
+![Analysis: graphs picker](mdev_trackdash/2-analysis-graphs.png)
+
+**Analysis: laps recorded before 1.0.14 (speed / G only, times from speed)**  
+![Analysis: laps recorded before 1.0.14 (speed / G only, times from speed)](mdev_trackdash/2-analysis-old-lap.png)
+
+**Analysis: lap B picker (best ever, session laps)**  
+![Analysis: lap B picker (best ever, session laps)](mdev_trackdash/2-analysis-pick-b.png)
+
+**Analysis: one lap (no lap B)**  
+![Analysis: one lap (no lap B)](mdev_trackdash/2-analysis-single.png)
+
+**Analysis: zoomed 4x on the hairpin**  
+![Analysis: zoomed 4x on the hairpin](mdev_trackdash/2-analysis-zoom.png)
 
 **Tracks page: the track in 3D (made-up hills)**  
 ![Tracks page: the track in 3D (made-up hills)](mdev_trackdash/2-tracks-3d.png)

@@ -47,12 +47,13 @@ const { Splash } = require('./splash');              // #UNDER2 logo, 4 s at the
 const brand = require('./brand');                   // the mini logo at the right end of the menu bar
 const { Agent } = require('./agent');               // reports to / obeys the App Manager (same file in every app)
 const { Hold } = require('./hold');                 // press and hold the Dash map: clear the trail
-const { MapZoom } = require('./zoom');                 // Laps page track layout: double tap / + - zoom, drag to move
+const { MapZoom } = require('./zoom');
+const ana = require('./analysis');                     // Analysis page (1.0.14): laps lined up by distance, graphs, compare                 // Laps page track layout: double tap / + - zoom, drag to move
 const { Vin } = require('./vin');                   // the car's VIN: the USB folder <VIN>_logs (same file in every app)
 const { Maker } = require('./maker');               // Tracks page: New circuit / New stage
 const { GnssProbe } = require('./gnss_probe');      // GPS test: the unit's other GPS sources (listen + log only)
 const { ExtGps, GpsCsv } = require('./ext_gps');     // a USB GPS (10 Hz) through the mdev-gps helper
-const { LapTimer } = require('./laps');              // lap / stage timing and the lap session
+const { LapTimer, lapText } = require('./laps');              // lap / stage timing and the lap session
 const { OverlayCsv } = require('./overlay_csv');             // the overlay CSV for video tools (1.0.4)
 const path = require('path');
 const fs = require('fs');
@@ -74,8 +75,8 @@ const { gearText } = require('./inputs');
 const SCREEN = 'MAIN';
 const SAMPLE_MS = 100;            // 10 Hz: dashboard model, dead reckoning, log rows
 const DEMO_AFTER_MS = 5000;
-const PAGES = ['Dash', 'Laps', 'Tracks', 'Stats'];
-const P_DASH = 0, P_LAPS = 1, P_TRACKS = 2, P_STATS = 3;
+const PAGES = ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'];
+const P_DASH = 0, P_LAPS = 1, P_ANALYSIS = 2, P_TRACKS = 3, P_STATS = 4;     // Analysis (1.0.14, owner)
 const LAP_POP_MS = 4000;          // a finished lap pops up this long (owner, 0.1.39)
 
 const { COLUMNS, logColumns } = require('./columns');
@@ -201,7 +202,11 @@ mgu.run({
         let overlaySeen = { t: 0, n: 0 };                         // Laps page: overlay CSVs there are (read every 2 s)
         let lapFilter = { driver: null, run: null, track: null }, filterOpen = null;     // Laps page filters (1.0.5)
         let lapSel = null;                                       // Laps page: the lap tapped { run, lap } (1.0.5)
-        let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null, lap3d = false;                // Laps page: track layout instead of Best laps (1.0.1)
+        let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null, lap3d = false;
+        // Analysis page (1.0.14): lap A { run, lap } (null = the Laps page's selected lap, else the newest with a path), lap B
+        // 'none' | 'lap:<run>.<lap>' | 'ref:all' | 'ref:<driver>' (null = the session best on A's track, else the best ever),
+        // the graphs shown (hidden setting anaGraphs), the open picker ('A' | 'B' | 'graphs'), its page, the prepared pair
+        let anaA = null, anaB = null, anaPick = null, anaPickPage = 0, anaCache = { key: null, P: null };                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -218,7 +223,7 @@ mgu.run({
 
         // ---- actions (header tabs, HMI bar buttons and page buttons all land here) -------------------
         const act = {
-            page: (i) => { page = i; filterOpen = null; },
+            page: (i) => { page = i; filterOpen = null; anaPick = null; },
             toggleRec: () => {
                 if (logger.on) {
                     // the count BEFORE stopping: afterwards status() falls back to the columns logger, which never ran
@@ -295,7 +300,15 @@ mgu.run({
                 selId = tr.id; lastDetect = 0; listScroll = 0;                   // (the trail stays as it is; the new one is on top)
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
-            layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
+            layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },
+            // Analysis page (1.0.14)
+            analyse: (run, lap) => { anaA = { run, lap }; anaB = null; anaPick = null; page = P_ANALYSIS; },
+            anaPick: (k) => { anaPick = anaPick === k ? null : k; anaPickPage = 0; },
+            anaMore: (n) => { anaPickPage = (anaPickPage + 1) % Math.max(1, n); },
+            anaSetA: (run, lap) => { anaA = { run, lap }; anaB = null; anaPick = null; },
+            anaSetB: (key) => { anaB = key; anaPick = null; },
+            anaGraph: (key) => { S.set('anaGraphs', ana.toggleGraph(ana.graphList(S.get('anaGraphs')), key).join(',')); },
+            anaZoomIn: () => anaCur.zoomIn(), anaZoomOut: () => anaCur.zoomOut(), anaZoomFit: () => anaCur.fit(),                     // Laps: Layout <-> Best laps
             view3d: () => { lap3d = !lap3d; colourOpen = false; zoom.fit(); orbit.reset(); },           // Laps layout: 2D <-> 3D (1.0.11)
             track3d: () => { trk3d = !trk3d; trkOrbit.reset(); },
             dash3d: () => { dash3d = !dash3d; S.set('dash3d', dash3d); },                                // Dash map: 2D <-> 3D (1.0.13), kept                                          // Tracks page map / drawing: 2D <-> 3D (1.0.12)
@@ -346,16 +359,21 @@ mgu.run({
         const trkOrbit = new Orbit();                             // Tracks page 3D (1.0.12)
         let trk3d = false, trkRect = null, trkSkip = [];
         let dash3d = S.get('dash3d') === true;                    // Dash map 3D (1.0.13), kept over restarts (hidden setting)
-        const zt = () => (page === P_TRACKS ? trkOrbit : lap3d ? orbit : zoom);
+        const anaCur = new ana.Cursor();                          // Analysis page (1.0.14): the graphs' line, zoom
+        let anaRect = null, anaSkip = [];
+        const zt = () => (page === P_TRACKS ? trkOrbit : page === P_ANALYSIS ? anaCur : lap3d ? orbit : zoom);
+        const rectOf = (o) => (o === trkOrbit ? trkRect : o === anaCur ? anaRect : zoomRect);
+        const skipOf = (o) => (o === trkOrbit ? trkSkip : o === anaCur ? anaSkip : zoomSkip);
         let zoomRect = null, zoomSkip = [], touchBy = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
             const now = Date.now();
             if (phase === 1) {
-                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zt().touch(1, x, y, now, page === P_TRACKS ? trkRect : zoomRect, page === P_TRACKS ? trkSkip : zoomSkip) ? zt() : null;
+                const z = zt();
+                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : z.touch(1, x, y, now, rectOf(z), skipOf(z)) ? z : null;
                 return !!touchBy;
             }
             const by = touchBy; if (phase === 3) touchBy = null;
-            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, by === trkOrbit ? trkRect : zoomRect, by === trkOrbit ? trkSkip : zoomSkip) : false;
+            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, rectOf(by), skipOf(by)) : false;
         });
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
@@ -454,8 +472,10 @@ mgu.run({
             timer.note(gpsHz, gpsSats, d.speed);
             // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
-            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong, f.alt));
-            else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong);
+            // + the time on the lap's clock and the logged channels (1.0.14, Analysis page)
+            const ch = timer.lapStart !== null ? { thr: d.throttle, brk: brake(d, dm).pct, steer: d.steer, rpm: d.rpm, gear: d.gear, boost: d.boost, iat: d.iat, oil: d.oil, cool: d.coolant } : null;
+            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong, f.alt, f.utc, ch));
+            else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong, null, now, ch);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true;
                 // the lap's USB GPS heights into its track's profile (3D view, elev.js)
                 if (!dm && e.path) { const T = timer.lapTrace(e.run, e.lap), tr = realStore.get(e.track); if (T && tr) elev.addLap(tr, T.pts); } } });
@@ -504,6 +524,49 @@ mgu.run({
                 logger.row(row);
             }
         }, SAMPLE_MS);
+
+        // ---- Analysis page (1.0.14, owner): lap A vs lap B by distance -------------------------------------
+        const lapLabel = (l, withTrack) => 'R' + l.run + ' L' + l.lap + '  ' + lapText(l.ms) + (l.driver ? '  ' + l.driver : '') + (withTrack ? '  ' + (l.name || l.track) : '');
+        const refLabel = (r) => r.label + '  ' + lapText(r.ms) + (r.label.indexOf(r.driver) < 0 && r.driver ? '  ' + r.driver : '') + '  ' + String(r.date || '').slice(0, 10);
+        function drawAnalysis(cv, t, timer, dm) {
+            const S0 = timer.sessionView();
+            const best = {}; S0.laps.forEach((l) => { if (l.best) best[l.track] = l; });
+            const hasPath = (l) => !!l.path || (() => { const B = timer.traceOf(l.track); return !!(B && B.run === l.run && B.lap === l.lap); })();
+            const withPath = S0.laps.filter(hasPath);                        // newest first
+            const several = S0.tracks.length > 1;
+            // lap A: the one picked here, else the Laps page's selected one, else the newest with a path
+            const find = (q) => q && S0.laps.find((l) => l.run === q.run && l.lap === q.lap);
+            const A = find(anaA) || find(lapSel) || withPath[0] || null;
+            const choicesA = withPath.map((l) => ({ key: 'lap:' + l.run + '.' + l.lap, label: lapLabel(l, several), run: l.run, lap: l.lap, best: l.best }));
+            let choicesB = [{ key: 'none', label: 'None' }];
+            let bKey = 'none';
+            if (A) {
+                const refs = timer.refsOf(A.track).filter((r) => !(r.ms === A.ms && r.date === A.date));
+                const same = withPath.filter((l) => l.track === A.track && !(l.run === A.run && l.lap === A.lap)).sort((a, b) => a.ms - b.ms);
+                choicesB = choicesB.concat(refs.map((r) => ({ key: r.key, label: refLabel(r), ms: r.ms, ref: r })),
+                    same.map((l) => ({ key: 'lap:' + l.run + '.' + l.lap, label: lapLabel(l), ms: l.ms, run: l.run, lap: l.lap, best: l.best })));
+                // default: the session best on A's track (when A is not it), else the best ever when faster than A, else the
+                // session's next fastest lap there
+                const sb = best[A.track], ever = refs.find((r) => r.key === 'ref:all');
+                bKey = anaB && choicesB.some((c) => c.key === anaB) ? anaB
+                    : sb && hasPath(sb) && !(sb.run === A.run && sb.lap === A.lap) ? 'lap:' + sb.run + '.' + sb.lap
+                    : ever && ever.ms < A.ms ? ever.key
+                    : same.length ? 'lap:' + same[0].run + '.' + same[0].lap : refs.length ? refs[0].key : 'none';
+            }
+            const Bc = choicesB.find((c) => c.key === bKey) || choicesB[0];
+            const key = (dm ? 'd|' : '') + S0.id + '|' + (A ? A.run + '.' + A.lap + '.' + A.ms : '') + '|' + Bc.key + '.' + (Bc.ms || '');
+            if (key !== anaCache.key) {
+                const TA = A ? timer.lapTrace(A.run, A.lap) : null;
+                const TB = Bc.ref ? timer.refTrace(Bc.ref.trace) : Bc.run ? timer.lapTrace(Bc.run, Bc.lap) : null;
+                const P = TA ? ana.prepare({ ms: A.ms, pts: TA.pts }, TB ? { ms: TB.ms, pts: TB.pts } : null) : null;
+                anaCache = { key, P };
+                anaCur.reset(P ? P.len : 0);
+            }
+            const av = { A, B: Bc.key === 'none' ? null : Bc, P: anaCache.P, cur: anaCur, graphs: ana.graphList(S.get('anaGraphs')), pick: anaPick, pickPage: anaPickPage,
+                choicesA, choicesB, bKey, aKey: A ? 'lap:' + A.run + '.' + A.lap : null, several, track: A ? store().get(A.track) : null, demo: dm };
+            draw.analysis(cv, t, av, act);
+            anaRect = av.graphRect || null; anaSkip = av.graphSkip || [];
+        }
 
         // ---- the screen ------------------------------------------------------------------------------
         ctx.loop(SCREEN, 10, () => {
@@ -583,6 +646,7 @@ mgu.run({
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
+            else if (page === P_ANALYSIS) drawAnalysis(cv, t, timer, dm);
             else if (page === P_TRACKS) {
                 m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); m.topOf = (id) => timer.topOf(id);
                 // 2D / 3D (1.0.12, owner): the saved track's map and a new circuit / stage drawing; heights as the Laps page's 3D
@@ -602,6 +666,7 @@ mgu.run({
             zoomRect = page === P_LAPS && lapLayout && !colourOpen && !filterOpen && !lapPop && !al && !agent.stopped ? lastLv && lastLv.zoomRect : null;
             zoomSkip = (lastLv && lastLv.zoomSkip) || [];
             if (page !== P_TRACKS || lapPop || al || agent.stopped) trkRect = null;                    // Tracks 3D: nothing over the page
+            if (page !== P_ANALYSIS || anaPick || lapPop || al || agent.stopped) anaRect = null;       // Analysis: a picker open = its buttons
             holdRect = page === P_DASH && !lapPop && !al && !agent.stopped && !(track && track.line) && m.holdRect ? m.holdRect : null;
             if (al) {
                 const sp = draw.span(cv), area = { x0: sp.x0 - 16, x1: sp.x1 + 16, top: G.TOP, bottom: G.BOTTOM };

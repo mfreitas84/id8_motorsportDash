@@ -41,7 +41,7 @@ const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el
 const shot = (name, b) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 0,
+    G.frame(r, t, ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'], 0,
         [brand.miniBadge(), { text: 'v' + version, color: 'dim' }, { text: 'DEMO' }, b.rec && { text: 'REC 3:12', color: t.crit }].filter(Boolean));
     const m = {
         d: Object.assign({}, d), demo: true, src: {}, settings: { coolWarn: 110, oilWarn: 130, steerRange: 540, driverName: 'Driver 1', rightBox: 'g' },

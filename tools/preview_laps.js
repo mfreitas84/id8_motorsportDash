@@ -29,7 +29,7 @@ const session = {
     laps: raw.slice().reverse().map((l) => Object.assign({}, l, { best: l.ms === best, diff: l.ms - best })),
     tracks: [{ id: 'estoril', name: 'Estoril', sessionBest: best, ever: { ms: 100980, date: '2026-11-15T11:20:00Z', driver: 'Driver 1', src: 'usb' } }],
 };
-const act = { clearSession() {} };
+const act = { clearSession() {}, analyse() {} };
 // as on the car: recorded (kit record.js, own = buttons drawn), then played back into a PC canvas
 const shot = (name, v, pop) => {
     // as main.js: the lap tapped (v.pick = { run, lap }), else the newest the filters show
@@ -37,7 +37,7 @@ const shot = (name, v, pop) => {
         v.sel = (v.pick && shown.find((l) => l.run === v.pick.run && l.lap === v.pick.lap)) || shown[0] || null; }
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 1, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
+    G.frame(r, t, ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'], 1, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
     draw.laps(r, t, v, act);
     if (pop) draw.lapPopup(r, t, { lap: pop.lap, kind: 'lap' }, pop.s, { x0: 0, x1: 1600, top: 46, bottom: 512 });
     const cv = new Canvas(1600, 520);

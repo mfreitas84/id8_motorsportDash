@@ -142,10 +142,10 @@ test('Laps page: 2D / 3D button, the 3D view draws, its texts; main.js wires hei
     const noLine = run(Object.assign({}, v3, { elev: { ref: null } }));
     assert.ok(noLine.indexOf('No 3D view') >= 0);
     const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
-    assert.ok(/timer\.sample\(f\.lat, f\.lon, G\.isNum\(f\.kmh\) \? f\.kmh : d\.speed, gTot, d\.gLat, d\.gLong, f\.alt\)/.test(main), 'USB GPS altitude in the lap path');
+    assert.ok(/timer\.sample\(f\.lat, f\.lon, G\.isNum\(f\.kmh\) \? f\.kmh : d\.speed, gTot, d\.gLat, d\.gLong, f\.alt, f\.utc, ch\)/.test(main), 'USB GPS altitude in the lap path');
     assert.ok(/if \(!dm && e\.path\) \{ const T = timer\.lapTrace\(e\.run, e\.lap\), tr = realStore\.get\(e\.track\); if \(T && tr\) elev\.addLap\(tr, T\.pts\); \}/.test(main));
     assert.ok(/S\.get\('weatherNet'\) !== false && E\.demNeeded\(tr3, now\)\) E\.fetchDem\(tr3\)/.test(main), 'terrain only with the internet setting on');
-    assert.ok(/const zt = \(\) => \(page === P_TRACKS \? trkOrbit : lap3d \? orbit : zoom\);/.test(main));
+    assert.ok(/const zt = \(\) => \(page === P_TRACKS \? trkOrbit : page === P_ANALYSIS \? anaCur : lap3d \? orbit : zoom\);/.test(main));
 });
 
 test('Tracks page (1.0.12): 2D / 3D on the saved track and on a new circuit / stage drawing (its USB GPS heights)', () => {

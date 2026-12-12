@@ -33,7 +33,7 @@ const act = new Proxy({}, { get: () => () => {} });
 const shot = (name, selId, extra) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
-    G.frame(r, t, ['Dash', 'Laps', 'Tracks', 'Stats'], 2, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
+    G.frame(r, t, ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'], 3, [{ text: 'v' + require(path.join(root, 'apps/mdev_trackdash/app.json')).version, color: 'dim' }]);
     const m = { store, selId, track: null, pos: null, gpsState: 'ok', fixAge: 400, heading: 90,
         bestOf: (id) => (recs[id] || {}).best || null, topOf: (id) => (recs[id] || {}).top || null };
     Object.assign(m, extra || {});

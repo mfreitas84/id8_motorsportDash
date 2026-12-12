@@ -165,7 +165,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   steering centred bar; coolant / oil / speed tiles; track map with the GPS dot.
 - Track line: **record once, reuse** — saved line when GPS detects a known track, live trail otherwise,
   New circuit / New stage on the Tracks page (0.1.33). Tracks in `data/tracks.json`, CanBusTrackAnalyser format + `line`.
-- Header menu: Dash · Laps · Tracks · Stats (REC LOG under the Dash map, Save to USB in Settings since 0.1.48). Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
+- Header menu: Dash · Laps · Analysis (1.0.14) · Tracks · Stats (REC LOG under the Dash map, Save to USB in Settings since 0.1.48). Log = CSV per session in `data/logs/`, 10 Hz, incl. GPS.
 - Save USB: any time a stick is present (parked rule dropped 0.1.16 at the user's request: it only made them
   restart the car; the stick is rw just for the seconds a copy takes). Root helper = Store tool `tools/mdev-usb`
   (own code, not usb-rw.sh): rw only while `/dev/shm/mdev-usb/request` is fresh.
@@ -682,6 +682,23 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (YAW0 / PITCH0, no drag: a glance while driving; the 2 s trail hold only exists without a line), height colours, the car's
   dot on the ribbon at its bin (`view3d.render` `dot`), lap strip and REC LOG as in 2D. Kept in hidden setting `dash3d`.
   main.js `elevOf(tr)` now shared by all pages (`dotBin`). Preview dash-3d / dash-3d-predict. Test: test_elev.js.
+- 1.0.14 (2026-12-12): **Analysis tab** (owner: a lap analysis "directly load laps from the track dash app and display
+  graphs for each logged channel ... compare with other lap"; owner chose a tab in Track Dash over a separate app: apps
+  run as different uids and cannot read each other's data). Header = Dash / Laps / **Analysis** / Tracks / Stats
+  (P_ANALYSIS = 2). Lap paths gain point [7] = ms since the lap's start (the feed's clock: USB fix UTC, else the head
+  unit's) and [8..16] = throttle, brake % (brake() est.), steering, rpm, gear (number), boost, IAT, oil, coolant
+  (`sample(..., alt, ts, ch)`); laps.json's session-best copy keeps only [0..6]. The track best / each driver's best
+  keep their WHOLE path for good in `data/laps/refs/<track>_<date>_<run>_<lap>.json` (`ref.trace`, `refsOf(id)`,
+  `refTrace(name)`; a replaced one is deleted when no ref uses it; Clear session keeps them). `analysis.js`: x axis =
+  lap A's own distance, lap B's positions put on A's path (nearest piece near the last match, > 40 m off = none; B's
+  first point only on A's first stretch), both resampled every 2 m; delta = tA - tB (green below 0 = A ahead); sectors
+  = thirds of A's distance (no surveyed sector lines; they add up to the lap times); laps before 1.0.14 = time from
+  distance / speed scaled to the lap time ("Times worked out from speed"). Page (`draw.analysis`): left = A / B pickers,
+  mini map with both dots, values at the line, sectors; right = up to 4 stacked graphs (Graphs picker, hidden setting
+  `anaGraphs`, default speed, delta, throttle, brake; a 5th replaces the oldest), + / - / Fit; `Cursor`: drag = the line
+  (at the edge it pans when zoomed), double tap 2x there (8x then whole lap). Lap B default: session best on A's track,
+  else the best ever when faster, else the next fastest. Laps page Lap info: **Analyse** button. Preview
+  `node tools/preview_analysis.js` (two made-up Estoril laps). Tests: tests/test_analysis.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
