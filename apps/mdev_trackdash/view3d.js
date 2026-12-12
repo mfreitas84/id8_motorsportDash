@@ -68,7 +68,7 @@ function shade(c, bg, k) {
 /**
  * o = { bins: [[x, y]] local m, h: [m] (null = flat), closed, colours: ['#rrggbb' per bin], yaw, pitch (deg),
  *       sf: bin index of the start / finish (or null), dot: bin index of the car (or null; the Dash), accent, text, bg,
- *       splits: bin indices of the track's own sector splits (1.0.16; null entries skipped), split: their colour }
+ *       splits: bin indices of the track's own sector splits (1.0.16, dots on the ribbon; null skipped), split: their colour }
  */
 function render(cv, t, area, o) {
     const n = o.bins.length; if (n < 2) return { exag: 1 };
@@ -103,14 +103,13 @@ function render(cv, t, area, o) {
         const run = [ta]; for (let k = g.i + 1; k !== g.j && k < n; k++) run.push(T(P[k])); run.push(tb);
         cv.polyline(run, 4, col);
     });
-    // the track's own sector splits (1.0.16, owner): a violet line across the ribbon and a thin post down to the ground
+    // the track's own sector splits (1.0.16, owner: dots, not lines): a violet dot ON the ribbon, at the line's own height
+    // there (T = the bin raised by its elevation), no post down to the ground
     (o.splits || []).forEach((b) => {
         if (b === null || b === undefined || !P[b]) return;
-        const c = T(P[b]), a = T(P[Math.max(0, b - 2)]), e = T(P[Math.min(n - 1, b + 2)]), g = Gd(P[b]);
-        const dx = e[0] - a[0], dy = e[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * 13, ny = dx / L * 13;
-        cv.polyline([g, c], 2, o.split || '#b48cff');
-        cv.polyline([[c[0] - nx, c[1] - ny], [c[0] + nx, c[1] + ny]], 9, o.bg);
-        cv.polyline([[c[0] - nx, c[1] - ny], [c[0] + nx, c[1] + ny]], 5, o.split || '#b48cff');
+        const c = T(P[b]);
+        cv.circle(c[0], c[1], 9, o.bg);
+        cv.circle(c[0], c[1], 6.5, o.split || '#b48cff');
     });
     // start / finish: a post from the ground up to the ribbon
     if (o.sf !== null && o.sf !== undefined && P[o.sf]) {

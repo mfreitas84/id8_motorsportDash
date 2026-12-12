@@ -47,8 +47,8 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
   **delta** (where the time is gained or lost), throttle, brake, steering, rpm, gear, lateral / longitudinal / total G,
   yaw rate, boost, oil, coolant, gearbox oil, intake air and height (yaw rate and gearbox oil from laps driven on 1.0.16). Drag over the graphs or the small map = a line through all
   of them, with both laps' values and dots on the map; double tap or + / - to zoom. Sector times: your own splits per
-  track (1.0.15: **Split here** at the line, **Remove split** = the nearest; up to 10 sectors; shown as violet lines on the
-  Tracks page and Laps layout maps, 2D and 3D, since 1.0.16), else the lap in thirds. Lap B = any lap
+  track (1.0.15: **Split here** at the line, **Remove split** = the nearest; up to 10 sectors; shown in violet on the
+  Tracks page and Laps layout maps, lines in 2D and dots on the track in 3D, since 1.0.16), else the lap in thirds. Lap B = any lap
   of the session on the same track, or the track's best ever / each driver's best (kept for good). **Analyse** on the
   Laps page opens the selected lap. Laps recorded before 1.0.14 show speed, G and height only.
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings

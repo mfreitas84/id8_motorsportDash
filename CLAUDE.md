@@ -715,7 +715,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   with different color on the 2d and 3d layout"): the track's own splits (`track.sectors`, set on the Analysis page) as
   violet (`SPLIT_COL`) lines across the line on the Tracks page map (2D in its cached layer, `m.splits`; 3D) and the Laps
   page layout (2D, clipped with the zoom; 3D). `draw.splitSegs` (nearest line point, <= 40 m, across the line's direction);
-  3D: `view3d.render` `splits` (bins, main.js `splitBins` = each located on its own) = a line across the ribbon + a thin post.
+  3D: `view3d.render` `splits` (bins, main.js `splitBins` = each located on its own) = a violet dot on the ribbon at its own height (owner: dots in 3D, not lines).
   Not on the Dash map. Tracks page middle box: "N sector splits (violet; set on Analysis)". **Analysis graphs: no limit**
   (owner: "channels limited or can be added? ... scroll ... not break the cursor or zoom"): `MAX_GRAPHS` gone,
   `VISIBLE` = 4 on screen at the height of 4, more scroll a graph at a time by the kit's page scroll (`cv.scroll` +
