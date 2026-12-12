@@ -27,7 +27,7 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 - **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
   (once, then reused); the GPS finds the track by itself.
   **2D / 3D** button on the map (1.0.12): the track with its hills (built-in tracks: real measured heights since 1.0.19,
-  from IGN 5 m / RLP 1 m / DGT 2 m LiDAR ground models and Copernicus 30 m, `tools/track_heights.py`); also while drawing a New circuit / stage (that drive's
+  from IGN 5 m / RLP 1 m / DGT 2 m LiDAR ground models, `tools/track_heights.py`); also while drawing a New circuit / stage (that drive's
   USB GPS heights, which become the new track's first heights).
   Under the map: the track's **records** over all sessions (best lap, top speed) with date, driver and weather (the
   car's outside air + Open-Meteo's conditions at that hour, when the unit is online).

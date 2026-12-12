@@ -750,14 +750,14 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   the state's meta4 files for Landkreis 07131 / 07233); Portugal **DGT LiDAR 2024 MDT 2 m** ground model (CC BY 4.0;
   downloads need a DGT account, cdd.dgterritorio.gov.pt collection MDT-2m: the owner downloads the tiles, the script reads
   them from `--dgt DIR` (default .dem_cache/dgt), `--dgt-list` = the tiles a track needs (public STAC search
-  /dgt-be/v1/search); 500 x 500 px, EPSG:3763, nodata -999). Portimao uses it (tiles 155030 / 155031 / 156030 / 156031;
-  DGT - Copernicus median +0.6 m, the 3D looks the same). Estoril waits for its tiles (090199 / 090200), Copernicus
-  GLO-30 30 m SURFACE model (AWS COG) until then (also any track without DGT tiles).
+  /dgt-be/v1/search); 500 x 500 px, EPSG:3763, nodata -999). Both Portuguese tracks use it: Portimao (tiles 155030 / 155031 /
+  156030 / 156031; DGT - Copernicus median +0.6 m), Estoril (090199 / 090200; median +0.8 m, 24.5 m relief). Without DGT
+  tiles the script falls back to Copernicus GLO-30 30 m SURFACE model (AWS COG).
   Output `apps/mdev_trackdash/track_heights.js` (generated, ~46 KB, keyed by id + line point count, licences in its
   header). elev.js `surveyOf(track)` (same id + point count, the user's copy too) -> profile src 'survey' (label = the
   source), WINS over GPS laps and terrain requests (no Open-Meteo request for them); other / own tracks unchanged.
   Checks: Nordschleife 332-627 m (295 m relief; published ~300 m), steepest 50 m 15.8 % (published max ~17 %); Estoril
-  23 m, Portimao 28 m, Jerez 19 m, Jarama 28 m; no spikes (test_elev.js). Previews tracks-3d(-nordschleife / -jarama).
+  24.5 m, Portimao 28 m, Jerez 19 m, Jarama 28 m; no spikes (test_elev.js). Previews tracks-3d(-nordschleife / -jarama).
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

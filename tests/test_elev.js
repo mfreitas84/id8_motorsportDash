@@ -221,7 +221,7 @@ test('built-in tracks: measured ground heights (1.0.19) for every line point, sa
     });
     const est = T.find((t) => t.id === 'estoril'), e = new Elevation(null);
     const P = e.profile(est);
-    assert.strictEqual(P.src, 'survey'); assert.ok(/Copernicus/.test(P.label));
+    assert.strictEqual(P.src, 'survey'); assert.ok(/DGT LiDAR/.test(P.label));
     assert.strictEqual(P.h.length, e.ref(est).n);
     assert.ok(Math.abs(P.lo - Math.min(...H.estoril.h)) < 1 && Math.abs(P.hi - Math.max(...H.estoril.h)) < 1);
     assert.strictEqual(e.demNeeded(est, Date.now()), false, 'no terrain request for a measured track');
