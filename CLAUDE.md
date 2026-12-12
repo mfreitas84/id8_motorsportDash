@@ -716,7 +716,7 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   violet (`SPLIT_COL`) lines across the line on the Tracks page map (2D in its cached layer, `m.splits`; 3D) and the Laps
   page layout (2D, clipped with the zoom; 3D). `draw.splitSegs` (nearest line point, <= 40 m, across the line's direction);
   3D: `view3d.render` `splits` (bins, main.js `splitBins` = each located on its own) = like the start / finish: a straight post from the track line (ribbon, at its own height) up 16 px (`SPLIT_POST`) to a violet dot (owner).
-  Not on the Dash map. Tracks page middle box: "N sector splits (violet; set on Analysis)". **Analysis graphs: no limit**
+  Not on the Dash map (since 1.0.17 it is). Tracks page middle box: "N sector splits (violet; set on Analysis)". **Analysis graphs: no limit**
   (owner: "channels limited or can be added? ... scroll ... not break the cursor or zoom"): `MAX_GRAPHS` gone,
   `VISIBLE` = 4 on screen at the height of 4, more scroll a graph at a time by the kit's page scroll (`cv.scroll` +
   ctx.onScroll `anaScroll` px: a drag on the graph names / scroll bar / left panel, or the controller); a drag over the
@@ -724,6 +724,10 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   scrolls into view; the value rows list the graphs in view first. New channels: Total G (path [3]), Yaw rate ([18], d.yaw,
   + = left) and Gearbox oil ([17], d.gearbox) - [17] / [18] only in laps driven on 1.0.16. Previews preview_analysis.js
   (analysis-scroll-*), preview_tracks.js (tracks-splits-*), preview_laps.js (layout-splits-*). Tests: test_analysis.js (14).
+
+- 1.0.17 (2026-12-12, preview sent): **sector splits on the Dash map too** (owner): 2D lines across the track (drawMap draws
+  `track.sectors` wherever it shows a saved line: Dash + Tracks page, the `m.splits` flag is gone) and 3D posts with a dot
+  (the Dash's fixed 3D view, `E.splitBins` from main.js elevOf). Previews preview_dash.js dash-splits / dash-3d-splits.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

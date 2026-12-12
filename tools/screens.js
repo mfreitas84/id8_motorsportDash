@@ -88,6 +88,8 @@ if (APPS.includes('mdev_trackdash')) {
     add(A, path.join(pd, 'dash-predict-ahead.png'), '03-dash-predict-ahead.png', 'Dash lap prediction: ahead of the track best (green)');
     add(A, path.join(pd, 'dash-predict-behind.png'), '04-dash-predict-behind.png', "Dash lap prediction: behind the selected driver's best (red)");
     add(A, path.join(pd, 'dash-3d.png'), '05-dash-3d.png', 'Dash map in 3D: the track with its hills (made up here), the car on it');
+    add(A, path.join(pd, 'dash-splits.png'), '06-dash-splits.png', 'Dash map with the sector splits (violet)');
+    add(A, path.join(pd, 'dash-3d-splits.png'), '07-dash-3d-splits.png', 'Dash map in 3D with the sector splits');
     // every header page from the kit preview (software path)
     kitPages(A, { splashS: 0, alColdOn: false }, ['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats']).forEach((p, i) => add(A, p.file, '1' + i + '-page-' + slug(p.label) + '.png', p.label + ' page (software path: page buttons left out)'));
     const right = path.join(TMP, A + '-tyres');

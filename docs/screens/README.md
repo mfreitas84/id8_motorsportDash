@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.16 (`apps/mdev_trackdash`)
+## Track Dash 1.0.17 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -23,6 +23,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Dash map in 3D: the track with its hills (made up here), the car on it**  
 ![Dash map in 3D: the track with its hills (made up here), the car on it](mdev_trackdash/05-dash-3d.png)
+
+**Dash map with the sector splits (violet)**  
+![Dash map with the sector splits (violet)](mdev_trackdash/06-dash-splits.png)
+
+**Dash map in 3D with the sector splits**  
+![Dash map in 3D with the sector splits](mdev_trackdash/07-dash-3d-splits.png)
 
 **Dash page (software path: page buttons left out)**  
 ![Dash page (software path: page buttons left out)](mdev_trackdash/10-page-dash.png)

@@ -37,7 +37,10 @@ const noop = () => {};
 // 3D (1.0.13): the demo track with MADE-UP hills (elev.js demoHills)
 const { Elevation } = require(path.join(root, 'apps/mdev_trackdash/elev'));
 const el = new Elevation(null);
-const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), sfBin: 0, dotBin: (p) => el.locate(tr, [p])[0] }; };
+const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), sfBin: 0, dotBin: (p) => el.locate(tr, [p])[0],
+    splitBins: (tr.sectors || []).map((p) => el.locate(tr, [p])[0]) }; };
+// own sector splits (1.0.17 on the Dash): made-up points on the demo track's line
+const trackSp = Object.assign({}, track, { id: track.id + '_sp', sectors: [0.28, 0.55, 0.8].map((f) => line[Math.round(f * (line.length - 1))].slice(0, 2)) });
 const shot = (name, b) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
@@ -51,6 +54,7 @@ const shot = (name, b) => {
         lap: Object.assign({ kind: 'lap', running: true, curMs: 18100, bestMs: 61240, bestEver: false }, b.lap || {}),
         logBtns: { rec: !!b.rec, toggleRec: noop }, act3d: noop, dash3d: !!b.d3, elevOf,
     };
+    if (b.splits) m.track = trackSp;
     draw.dash(r, t, m);
     const cv = new Canvas(1600, 520);
     rec.play(r.words(), cv);
@@ -63,4 +67,6 @@ shot('dash-predict-ahead.png', { lap: { predictOn: true, refMode: 'track', pred:
 shot('dash-predict-behind.png', { lap: { predictOn: true, refMode: 'driver', pred: { deltaMs: 1350, predMs: 62590, refMs: 61240, refDriver: 'Driver 1' } } });
 shot('dash-3d.png', { d3: true });
 shot('dash-3d-predict.png', { d3: true, lap: { predictOn: true, refMode: 'track', pred: { deltaMs: -420, predMs: 60820, refMs: 61240, refDriver: 'Driver 2' } } });
+shot('dash-splits.png', { splits: true });
+shot('dash-3d-splits.png', { d3: true, splits: true });
 console.log('dash previews in ' + outDir);

@@ -98,7 +98,7 @@ function drawMap(cv, t, r, m) {
             let colours;
             if (h) { const rng = Math.max(0.5, prof.hi - prof.lo); colours = h.map((x) => ramp((x - prof.lo) / rng)); } else colours = E.ref.bins.map(() => '#e8ecf2');
             view3d.render(cv, t, area, { bins: E.ref.bins, h, closed: E.ref.closed, colours, yaw: view3d.YAW0, pitch: view3d.PITCH0,
-                sf: E.sfBin, dot: dot ? E.dotBin(dot) : null, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+                sf: E.sfBin, dot: dot ? E.dotBin(dot) : null, splits: E.splitBins, split: SPLIT_COL, accent: t.accent, text: '#e8ecf2', bg: t.bg });
             if (!h) cv.text('No heights yet', area.x + 6, area.y + area.h - 6, 18, t.dim);
             return;
         }
@@ -109,7 +109,7 @@ function drawMap(cv, t, r, m) {
         const map = fitter(c.xy, area, 18);
         const sf = m.track.start_finish ? m.track.start_finish.a.join(',') : '';      // a moved start / finish redraws
         const stage = m.track.type === 'stage';                                        // open road: not closed, 2 gates
-        const splits = m.splits && Array.isArray(m.track.sectors) ? m.track.sectors : null;    // the Tracks page (1.0.16)
+        const splits = Array.isArray(m.track.sectors) && m.track.sectors.length ? m.track.sectors : null;    // Tracks page (1.0.16), Dash (1.0.17)
         const key = ['trk', m.track.id, c.n, sf, area.w, area.h, t.name, splits ? JSON.stringify(splits) : ''].join('|');
         const L = G.layer(key, area.w, area.h, (lc) => {
             const loc = (p) => { const s = map(p); return [s[0] - area.x, s[1] - area.y]; };
@@ -638,7 +638,7 @@ function tracks(cv, t, m, act) {
         const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
         m.orbitRect = null;
         if (m.trk3d && shown) trackMap3d(cv, t, mapRect, shown, m);
-        else drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true, splits: true }));
+        else drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true }));
         if (shown && shown.line && shown.line.length > 2) btn3d(cv, t, mapRect, m, act);
         if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }

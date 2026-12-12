@@ -336,7 +336,8 @@ test('sector splits on the maps (1.0.16): Tracks 2D, Laps layout 2D, both 3D vie
     const rec = K('record'), themes = K('themes');
     const t = (themes.theme || themes.default.theme)('m_tricolour');
     const src = fs.readFileSync(path.join(APP, 'draw.js'), 'utf8'), v3 = fs.readFileSync(path.join(APP, 'view3d.js'), 'utf8'), mj = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
-    assert.ok(/splits: true \}\)\)/.test(src), 'Tracks page map asks for them');
+    assert.ok(/const splits = Array\.isArray\(m\.track\.sectors\)/.test(src), 'drawMap (Tracks page + Dash, 1.0.17)');
+    assert.ok(/dot: dot \? E\.dotBin\(dot\) : null, splits: E\.splitBins/.test(src), 'Dash 3D');
     assert.ok(/splitSegs\(tr, xy, pl, map/.test(src), 'Laps layout 2D');
     assert.ok(/splits: o\.splits/.test(src) && /splits: E\.splitBins, split: SPLIT_COL/.test(src), '3D: Tracks box3d + Laps layout3d');
     assert.ok(/o\.splits \|\| \[\]/.test(v3), 'view3d draws them');
