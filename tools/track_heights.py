@@ -8,9 +8,11 @@ for its country, read from the source itself (no keys, no accounts):
   es  Spain        IGN MDT05, 5 m ground model from LiDAR (PNOA). WCS servicios.idee.es, coverage Elevacion4258_5.
   de  Rheinland-   LVermGeo RLP DGM1, 1 m ground model from LiDAR. GeoTIFF tiles from geobasis-rlp.de
       Pfalz        (Datenlizenz Deutschland - Namensnennung - 2.0).
+  pt  Portugal     DGT LiDAR 2024 MDT 2 m ground model (CC BY 4.0). Downloads need a DGT account (cdd.dgterritorio
+                   .gov.pt, collection MDT-2m): put the GeoTIFF tiles in --dgt DIR (default <cache>/dgt). The tiles a
+                   track needs are listed by `--dgt-list` (the tile search is public). No tiles there = Copernicus.
   *   anywhere     Copernicus GLO-30, 30 m SURFACE model (TanDEM-X; includes trees / buildings), COG on AWS
-                   (copernicus-dem-30m). Used where no open ground model is reachable: Portugal (DGT's LiDAR needs
-                   an account).
+                   (copernicus-dem-30m). Used where no open ground model is reachable.
 
 Heights are metres above sea level of each country's own datum (a few tenths of a metre apart; the 3D view only shows
 differences along one track). Bilinear between grid cells, then a light smoothing along the line (+-2 points for the
@@ -18,7 +20,7 @@ differences along one track). Bilinear between grid cells, then a light smoothin
 packages only .js), keyed by track id with the line's point count (a changed line = not used).
 
   python3 -m venv /tmp/v && /tmp/v/bin/pip install rasterio
-  /tmp/v/bin/python tools/track_heights.py [--cache DIR] [--only id,id]
+  /tmp/v/bin/python tools/track_heights.py [--cache DIR] [--only id,id] [--dgt DIR] [--dgt-list]
 
 Needs network to those hosts; downloads cached in --cache (default ./.dem_cache, not in git).
 """
@@ -34,13 +36,15 @@ APP = os.path.join(ROOT, 'apps', 'mdev_trackdash')
 SOURCE = {
     'jerez': 'ign', 'jarama': 'ign',
     'nurburgring_nordschleife': 'rlp',
-    'estoril': 'cop30', 'portimao': 'cop30',
+    'estoril': 'dgt', 'portimao': 'dgt',     # falls back to cop30 without the DGT tiles
 }
 LABEL = {
     'ign': 'IGN MDT05 (5 m LiDAR ground model)',
     'rlp': 'LVermGeo RLP DGM1 (1 m LiDAR ground model)',
     'cop30': 'Copernicus GLO-30 (30 m surface model)',
+    'dgt': 'DGT LiDAR 2024 MDT (2 m ground model)',
 }
+DGT_SEARCH = 'https://cdd.dgterritorio.gov.pt/dgt-be/v1/search'
 CA = '/root/.ccr/ca-bundle.crt'
 if os.path.exists(CA):
     os.environ.setdefault('CURL_CA_BUNDLE', CA)
@@ -138,6 +142,44 @@ def cop30(t, cache):
     return out
 
 
+def dgt_tiles(d):
+    return sorted(os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(('.tif', '.tiff'))) if os.path.isdir(d) else []
+
+
+def dgt(t, d):
+    """Heights from the DGT MDT tiles in folder d (any CRS the files carry; first tile with a value wins)."""
+    lo = [p[1] for p in t['line']]; la = [p[0] for p in t['line']]
+    out = [float('nan')] * len(la)
+    used = 0
+    for path in dgt_tiles(d):
+        with rasterio.open(path) as ds:
+            xs, ys = transform('EPSG:4326', ds.crs, lo, la)
+            b = ds.bounds
+            idx = [i for i in range(len(xs)) if math.isnan(out[i]) and b.left <= xs[i] <= b.right and b.bottom <= ys[i] <= b.top]
+            if not idx: continue
+            used += 1
+            band = ds.read(1)
+            for i, h in zip(idx, bilinear(ds, band, [xs[i] for i in idx], [ys[i] for i in idx])):
+                if not math.isnan(h) and h > -100: out[i] = h
+    print('  %d DGT tiles' % used)
+    return out
+
+
+def dgt_list(t):
+    """The MDT-2m tiles a track's line touches (public search; the downloads need a login)."""
+    lo = [p[1] for p in t['line']]; la = [p[0] for p in t['line']]
+    body = json.dumps({'collections': ['MDT-2m'], 'bbox': [min(lo) - .002, min(la) - .002, max(lo) + .002, max(la) + .002], 'limit': 100}).encode()
+    req = urllib.request.Request(DGT_SEARCH, data=body, headers={'Content-Type': 'application/json', 'User-Agent': 'track-heights'})
+    feats = json.load(urllib.request.urlopen(req, timeout=60))['features']
+    def inside(x, y, poly):
+        c = False
+        for (x1, y1), (x2, y2) in zip(poly, poly[1:]):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+        return c
+    return [(f['id'], f['assets']['data']['href']) for f in feats
+            if any(inside(x, y, f['geometry']['coordinates'][0]) for x, y in zip(lo, la))]
+
+
 def smooth(h, half, closed):
     n = len(h); out = []
     for i in range(n):
@@ -155,8 +197,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cache', default=os.path.join(ROOT, '.dem_cache'))
     ap.add_argument('--only', default='')
+    ap.add_argument('--dgt', default='', help='folder with the DGT MDT GeoTIFF tiles (default <cache>/dgt)')
+    ap.add_argument('--dgt-list', action='store_true', help='list the DGT tiles each Portuguese track needs, then stop')
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
+    a.dgt = a.dgt or os.path.join(a.cache, 'dgt')
+    if a.dgt_list:
+        for t in tracks():
+            if SOURCE.get(t['id']) != 'dgt': continue
+            print(t['id'] + ':')
+            for i, h in dgt_list(t): print('  %s  %s' % (i, h))
+        return
     out_js = os.path.join(APP, 'track_heights.js')
     prev = {}
     if os.path.exists(out_js):
@@ -167,8 +218,10 @@ def main():
         if only and t['id'] not in only: continue
         src = SOURCE.get(t['id'])
         if not src: print('%s: no source set, skipped' % t['id']); continue
+        if src == 'dgt' and not dgt_tiles(a.dgt):
+            print('%s: no DGT tiles in %s, Copernicus instead' % (t['id'], a.dgt)); src = 'cop30'
         print('%s (%d points): %s' % (t['id'], len(t['line']), LABEL[src]))
-        h = {'ign': ign, 'rlp': rlp, 'cop30': cop30}[src](t, a.cache)
+        h = dgt(t, a.dgt) if src == 'dgt' else {'ign': ign, 'rlp': rlp, 'cop30': cop30}[src](t, a.cache)
         bad = sum(1 for x in h if math.isnan(x))
         if bad > len(h) * 0.02: raise SystemExit('%s: %d points without a height' % (t['id'], bad))
         h = smooth(h, 0 if src == 'cop30' else 2, t.get('type') != 'stage')
@@ -178,7 +231,8 @@ def main():
     with open(out_js, 'w', encoding='utf8') as f:
         f.write("'use strict';\n/**\n * GENERATED by tools/track_heights.py - do not edit. Real ground heights (m above sea level) for each point of the\n"
                 " * built-in tracks' lines (trackdb.js), n = the line's point count. Sources: IGN MDT05 (Spain, CC BY 4.0 scne.es),\n"
-                " * LVermGeo RLP DGM1 (Datenlizenz Deutschland - Namensnennung - 2.0), Copernicus GLO-30 (Copernicus DEM licence:\n"
+                " * LVermGeo RLP DGM1 (Datenlizenz Deutschland - Namensnennung - 2.0), DGT LiDAR 2024 MDT (Portugal, CC BY 4.0,\n"
+                " * Direcao-Geral do Territorio), Copernicus GLO-30 (Copernicus DEM licence:\n"
                 " * produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018).\n */\n")
         f.write('const heights = {\n')
         for k in sorted(res):
