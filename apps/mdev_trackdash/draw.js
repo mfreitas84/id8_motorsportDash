@@ -10,6 +10,7 @@ const G = require('./kit/gauges');
 const geo = require('./geo');
 const { lapText, deltaText } = require('./laps');
 const { clipPolyline, MAX_Z } = require('./zoom');
+const view3d = require('./view3d');
 
 const GREEN = '#2ecc40', RED = '#ff3b30';
 
@@ -766,6 +767,75 @@ function mixHex(a, b, k) {
 }               // colours drawn: the path is cut where its colour bucket changes (few polylines)
 
 /**
+ * Colour scale of a lap value (layout modes Speed / Total G / Lat G / Long G), as the 2D layout: { val(p), colour(x),
+ * lo, hi, long } over the lap's own samples; null when the lap has fewer than 2.
+ */
+function lapScale(mode, pts) {
+    const IDX = { speed: 2, g: 3, glat: 4, glong: 5 };
+    if (!IDX[mode]) return null;
+    const val = (p) => { const x = p[IDX[mode]]; return typeof x !== 'number' ? null : mode === 'glat' ? Math.abs(x) : x; };
+    const vals = pts.map(val).filter((x) => typeof x === 'number');
+    if (vals.length < 2) return null;
+    const lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), rng = Math.max(1e-6, hi - lo), LONG = mode === 'glong';
+    const bneg = Math.max(1e-6, -Math.min(0, lo)), bpos = Math.max(1e-6, Math.max(0, hi)), H2 = BUCKETS / 2;
+    const colour = (x) => {
+        if (LONG) { const f = x < 0 ? x / bneg : x / bpos; return longRamp(Math.round(Math.max(-1, Math.min(1, f)) * H2) / H2); }
+        return ramp((Math.min(BUCKETS - 1, Math.floor((x - lo) / rng * BUCKETS)) + 0.5) / BUCKETS);
+    };
+    return { val, colour, lo, hi, long: LONG };
+}
+
+/** The legend under a layout: the ramp with its low / high (or braking .. accelerating for Long G). */
+function rampLegend(cv, t, lx, ly, lw, sc, fmt) {
+    for (let i = 0; i < 26; i++) cv.fillRect(lx + i * lw / 26, ly, lw / 26 + 1, 10, sc.long ? longRamp(i / 12.5 - 1) : ramp(i / 25));
+    if (sc.long) {
+        cv.text('braking ' + (sc.lo < 0 ? sc.lo.toFixed(2) : '0.00') + ' g', lx, ly + 30, 16, t.dim, { literal: true });
+        cv.text('0', lx + lw / 2, ly + 30, 16, t.dim, { align: 'center', literal: true });
+        cv.text('+' + Math.max(0, sc.hi).toFixed(2) + ' g accel', lx + lw, ly + 30, 16, t.dim, { align: 'right', literal: true });
+    } else {
+        cv.text(fmt(sc.lo), lx, ly + 30, 16, t.dim, { literal: true });
+        cv.text(fmt(sc.hi), lx + lw, ly + 30, 16, t.dim, { align: 'right', literal: true });
+    }
+}
+
+/**
+ * The layout in 3D (1.0.11, owner; view3d.js): the track's line with its heights (elev.js: the USB GPS laps' average,
+ * else terrain data), coloured by height in White, else by the selected lap's values (Speed / G) along the line.
+ * v.elev = { ref (bins), prof (heights or null), state ('asking' | 'offline' | ...), lapBins (bin per lap point) },
+ * v.orbit = view3d.Orbit (drag turns / tilts, double tap resets).
+ */
+function layout3d(cv, t, R, area, v, pts, mode) {
+    const E = v.elev || {}, ref = E.ref, prof = E.prof, o = v.orbit || { yaw: view3d.YAW0, pitch: view3d.PITCH0 };
+    const mid = (y, a, b) => { cv.text(a, area.x + area.w / 2, y, 26, t.dim, { align: 'center', font: 'bold' }); if (b) cv.text(b, area.x + area.w / 2, y + 32, 18, t.dim, { align: 'center', literal: true }); };
+    if (!ref) { mid(area.y + area.h / 2 - 10, 'No 3D view', '3D needs the track\'s saved line (a built-in track, or New circuit / New stage).'); return; }
+    const n = ref.bins.length, h = prof ? prof.h : null;
+    // colours per bin: height (White), else the lap's own values averaged per bin, gaps from the nearest bin before
+    let colours, sc = null;
+    if (mode !== 'white') sc = lapScale(mode, pts);
+    if (sc && E.lapBins) {
+        const sum = new Array(n).fill(0), cnt = new Array(n).fill(0);
+        E.lapBins.forEach((b, k) => { const x = b === null ? null : sc.val(pts[k]); if (typeof x === 'number') { sum[b] += x; cnt[b]++; } });
+        let last = null; const vals = sum.map((s, i) => (cnt[i] ? (last = s / cnt[i]) : last));
+        const first = vals.find((x) => x !== null);
+        colours = vals.map((x) => sc.colour(x === null ? first : x));
+    } else if (h) {
+        const lo = prof.lo, rng = Math.max(0.5, prof.hi - prof.lo);
+        colours = h.map((x) => ramp((x - lo) / rng));
+    } else colours = ref.bins.map(() => t.text);
+    const sfBin = E.sfBin === undefined ? null : E.sfBin;
+    const r = view3d.render(cv, t, area, { bins: ref.bins, h, closed: ref.closed, colours, yaw: o.yaw, pitch: o.pitch, sf: sfBin, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+    // legend + where the heights come from
+    const ly = R.y + R.h - 46, lw = Math.min(260, area.w * 0.42);
+    if (sc && E.lapBins) rampLegend(cv, t, area.x, ly, lw, sc, (x) => (mode === 'speed' ? Math.round(x) + ' km/h' : x.toFixed(2) + ' g'));
+    else if (h) rampLegend(cv, t, area.x, ly, lw, { lo: prof.lo, hi: prof.hi }, (x) => (x === prof.lo ? 'low' : '+' + Math.round(prof.hi - prof.lo) + ' m'));
+    const src = !prof ? (E.state === 'asking' ? 'Heights: asking for terrain data...' : 'No heights yet: drive a lap with the USB GPS' + (E.net === false ? '' : ' (or wait for terrain data)'))
+        : (prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)') + '   x' + r.exag + ' height';
+    cv.text(src, area.x, R.y + 84, 17, t.dim, { literal: true });
+    cv.text((o.turned ? 'Double tap: back to the start view' : 'Drag to turn and tilt'), area.x, R.y + 106, 15, t.dim, { literal: true });
+    if (!sc && mode !== 'white') cv.text('No ' + (LAYOUT_COLOURS.find((c) => c[0] === mode) || ['', mode])[1] + ' samples in this lap', area.x + area.w / 2, area.y + area.h - 4, 17, t.dim, { align: 'center' });
+}
+
+/**
  * The Laps page's right box in layout mode: the session's track drawn white (its saved line, else the best lap's path),
  * or the best lap's path coloured by speed, total G or lateral G (size, left and right alike) (low blue .. high red,
  * scaled to that lap's own range), or longitudinal G (braking red .. 0 grey .. accelerating green, each side to its own
@@ -782,7 +852,8 @@ function layoutBox(cv, t, R, v, act) {
     const box = { x: R.x + 2, y: R.y + 58, w: R.w - 4, h: R.h - 58 - 52 };
     const poly = (p, w, c) => clipPolyline(p, box).forEach((run) => cv.polyline(run, w, c));
     if (cv.clip) cv.clip(box.x, box.y, box.w, box.h);
-    if (!base) {
+    if (v.view3d) layout3d(cv, t, R, area, v, pts, mode);
+    else if (!base) {
         cv.text('No layout yet', area.x + area.w / 2, area.y + area.h / 2 - 6, 28, t.dim, { align: 'center', font: 'bold' });
         cv.text(tr ? 'Drive a lap of ' + tr.name + ': its path shows here.' : 'Laps are timed on a saved circuit or stage.', area.x + area.w / 2, area.y + area.h / 2 + 30, 19, t.dim, { align: 'center', literal: true });
     } else {
@@ -844,15 +915,18 @@ function layoutBox(cv, t, R, v, act) {
     // colour: a small drop-down under the button (the list over the map while open)
     const cur = (LAYOUT_COLOURS.find((c) => c[0] === mode) || LAYOUT_COLOURS[0])[1];
     const dx = R.x + R.w - 214, dy = R.y + 60, dw = 194, dh = 38;
-    v.zoomRect = base ? box : null;                       // main.js: where a drag / double tap is the zoom's
-    v.zoomSkip = [{ x: R.x + R.w - 214, y: R.y + 8, w: 194, h: 46 }, { x: dx, y: dy, w: dw, h: dh }];
+    v.zoomRect = base || v.view3d ? box : null;            // main.js: where a drag / double tap is the zoom's (3D: turns it)
+    const b3x = R.x + R.w - 214 - 12 - 96;                 // 2D / 3D (1.0.11, owner)
+    v.zoomSkip = [{ x: R.x + R.w - 214, y: R.y + 8, w: 194, h: 46 }, { x: dx, y: dy, w: dw, h: dh }, { x: b3x, y: R.y + 8, w: 96, h: 46 }];
     // buttons over the map: a backing in the panel's own colour, so a zoomed line doesn't show through them
     const back = mixHex(t.bg, '#b4bccc', 0.07);
     const backing = (x, y, w, h) => { const y0 = Math.max(R.y + 5, y - 6); cv.roundRect(x - 6, y0, w + 12, y + h + 6 - y0, 12, back); };   // never over the header line (y + 2)
     backing(dx, R.y + 8, dw, dy + dh - R.y - 8);
+    backing(b3x, R.y + 8, 96, 46);
     G.button(cv, t, R.x + R.w - 214, R.y + 8, 194, 46, 'Lap info', act.layout || (() => {}), { key: 'laps_layout' });
+    G.button(cv, t, b3x, R.y + 8, 96, 46, v.view3d ? '2D' : '3D', act.view3d || (() => {}), { key: 'laps_3d' });
     // zoom (1.0.2): + / - / Fit at the box's right edge, above the info line; a double tap on the map, a drag moves it
-    if (base && Z && !v.colourOpen) {
+    if (base && Z && !v.colourOpen && !v.view3d) {
         const zw = 64, zh = 46, zx = R.x + R.w - 20 - zw, zy = area.y + area.h - 3 * (zh + 6) + 6;
         backing(zx, zy, zw, 3 * zh + 12);
         G.button(cv, t, zx, zy, zw, zh, '+', act.zoomIn || (() => {}), { key: 'laps_zoom_in', busy: Z.z >= MAX_Z });

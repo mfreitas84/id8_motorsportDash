@@ -102,5 +102,19 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
     zoom.zoomIn();
     shot('layout-zoom-4x.png', lv('speed'));
     zoom.fit();
+    // 3D (1.0.11): Estoril's outline with MADE-UP hills (elev.js demoHills, not the real heights), turned by a drag
+    const { Elevation } = require(path.join(root, 'apps/mdev_trackdash/elev'));
+    const { Orbit } = require(path.join(root, 'apps/mdev_trackdash/view3d'));
+    const el = new Elevation(null); el.demoHills(est);
+    const orbit = new Orbit();
+    const sfMid = [(est.start_finish.a[0] + est.start_finish.b[0]) / 2, (est.start_finish.a[1] + est.start_finish.b[1]) / 2];
+    const v3 = (colour, prof) => Object.assign(lv(colour), { view3d: true, orbit,
+        elev: { ref: el.ref(est), prof: prof === undefined ? el.profile(est) : prof, state: prof === null ? 'asking' : 'ok', lapBins: el.locate(est, pts), sfBin: el.locate(est, [sfMid])[0] } });
+    shot('layout-3d-height.png', v3('white'));
+    shot('layout-3d-speed.png', v3('speed'));
+    orbit.touch(1, 1200, 300, 0, { x: 0, y: 0, w: 1600, h: 520 }); orbit.touch(2, 1330, 230, 10); orbit.touch(3, 1330, 230, 20);
+    shot('layout-3d-turned.png', v3('glong'));
+    orbit.reset();
+    shot('layout-3d-no-heights.png', v3('white', null));
 }
 console.log('laps previews in ' + outDir);

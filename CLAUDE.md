@@ -657,6 +657,19 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   still shows the car's dot.
 - 1.0.10 (2026-12-09): the Dash's brake bar no longer says "on/off + decel" (owner); "no data" / "est. from decel"
   (no DSC flag) stay.
+- 1.0.11 (2026-12-12): **3D track view** on the Laps page layout (owner: "track design in 3D using the GPS elevation";
+  chose Laps page + both sources). `elev.js`: a height every ~10 m (bins) along the track's saved line; sources (1) gps =
+  each lap's USB GPS altitude (lap trace point [6], new; car GPS gives none) put on the line (<= 30 m off), per-bin mean,
+  shifted to the profile by the median difference, blended (weight <= 10 laps), bins 15 m off dropped, lap < 60 % covered
+  dropped; added at each lap end with a path; (2) dem = Open-Meteo `/v1/elevation` (Copernicus 90 m, no key), up to 400
+  points / 100 per request, asked only while the 3D view shows a track with no heights and Settings `weatherNet` (label
+  now "Weather and track heights from the internet") is on; 3 tries, 15 min apart. GPS wins once a lap is in; stored in
+  `data/elev.json` (a changed line point count resets that track). Demo / previews: `demoHills` (made up, labelled so).
+  `view3d.js`: our own projection (yaw + pitch, heights stretched x1-x10 to ~12 % of the track's size), ground shadow,
+  wall pieces + ribbon drawn back to front (<= 260 pieces), start / finish post; colours = height ramp (White) or the lap's
+  Speed / G per bin. `Orbit`: one-finger drag turns / tilts (8-85 deg), double tap resets; main.js routes the layout
+  touches to it in 3D (zoom off). Button 2D / 3D left of Lap info. Track without a saved line: "No 3D view". Diagnostics
+  report line "track heights (3D)". Tests: tests/test_elev.js. Previews: preview_laps.js layout-3d-*.png.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges

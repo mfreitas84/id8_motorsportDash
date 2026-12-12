@@ -65,6 +65,8 @@ const { Debug } = require('./debug');
 const { Stats, ViewMax, STATS } = require('./stats');
 const { EngineReads } = require('./engine_reads');
 const { Weather } = require('./weather');
+const { Elevation } = require('./elev');                // track heights for the Laps page's 3D view (1.0.11)
+const { Orbit } = require('./view3d');
 const { SessionInfo } = require('./session_info');
 const { UdsGuard } = require('./uds_guard');
 const { gearText } = require('./inputs');
@@ -117,6 +119,10 @@ mgu.run({
         // hardly changes in a session, so one answer serves every record of that track and hour (wxSeen, no request).
         // A failure is tried again after 15 min, at most 3 times a record (laps.js WX_TRIES). Nothing polls otherwise.
         const weather = new Weather(log);
+        // track heights for the Laps page's 3D view (elev.js, 1.0.11): the USB GPS laps' average, else Open-Meteo terrain
+        // data (asked once per track, only while its 3D view shows and it has no heights; Settings "Weather from the internet")
+        const elev = new Elevation(ctx.dataDir, log), demoElev = new Elevation(null, log);
+        let lapBinsKey = '', lapBins = null;
         const wxSeen = new Map();                                 // 'track|YYYY-MM-DDTHH' -> wx
         // REC LOG's session weather (1.0.7, session_info.js): the conditions where the car is, asked when a recording starts and again only
         // when the hour or the area (0.1 deg, ~10 km) changes: one or two requests an hour of recording; 15 min after a failure
@@ -195,7 +201,7 @@ mgu.run({
         let overlaySeen = { t: 0, n: 0 };                         // Laps page: overlay CSVs there are (read every 2 s)
         let lapFilter = { driver: null, run: null, track: null }, filterOpen = null;     // Laps page filters (1.0.5)
         let lapSel = null;                                       // Laps page: the lap tapped { run, lap } (1.0.5)
-        let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null;                // Laps page: track layout instead of Best laps (1.0.1)
+        let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null, lap3d = false;                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -287,6 +293,7 @@ mgu.run({
                 toast('Saved ' + tr.name + ' (' + (tr.length_m / 1000).toFixed(2) + ' km)');
             },
             layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
+            view3d: () => { lap3d = !lap3d; colourOpen = false; zoom.fit(); orbit.reset(); },           // Laps layout: 2D <-> 3D (1.0.11)
             colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
             // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
             selectLap: (run, lap) => { lapSel = { run, lap }; },
@@ -330,15 +337,17 @@ mgu.run({
         let holdRect = null;
         // Laps page track layout: a double tap zooms, a drag moves the map (zoom.js; one finger only on the car, no pinch)
         const zoom = new MapZoom();
+        const orbit = new Orbit();                                // 3D layout (1.0.11): a drag turns / tilts, double tap resets
+        const zt = () => (lap3d ? orbit : zoom);
         let zoomRect = null, zoomSkip = [], touchBy = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
             const now = Date.now();
             if (phase === 1) {
-                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zoom.touch(1, x, y, now, zoomRect, zoomSkip) ? zoom : null;
+                touchBy = hold.touch(1, x, y, now, holdRect) ? hold : zt().touch(1, x, y, now, zoomRect, zoomSkip) ? zt() : null;
                 return !!touchBy;
             }
             const by = touchBy; if (phase === 3) touchBy = null;
-            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by === zoom ? zoom.touch(phase, x, y, now, zoomRect, zoomSkip) : false;
+            return by === hold ? hold.touch(phase, x, y, now, holdRect) : by ? by.touch(phase, x, y, now, zoomRect, zoomSkip) : false;
         });
         // Tracks page: the list scrolls (a drag on the page, or the controller); false at either end
         if (ctx.onScroll) ctx.onScroll((dy) => {
@@ -437,9 +446,11 @@ mgu.run({
             timer.note(gpsHz, gpsSats, d.speed);
             // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
-            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong));
+            if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong, f.alt));
             else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong);
-            lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true; } });
+            lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true;
+                // the lap's USB GPS heights into its track's profile (3D view, elev.js)
+                if (!dm && e.path) { const T = timer.lapTrace(e.run, e.lap), tr = realStore.get(e.track); if (T && tr) elev.addLap(tr, T.pts); } } });
             mk().feed(ll, pos.heading(), now);                                    // a new circuit / stage, whatever the map shows
             // polling: while the screen shows, REC LOG records, or a timed track is detected (laps are timed with
             // no one looking at the dash: owner, 0.1.39). The car's GPS is read always (1 Hz), so the track is found.
@@ -538,6 +549,18 @@ mgu.run({
                     Object.assign(lv, { layout: true, colourOpen, colour: S.get('lapColour') || 'white', zoom,
                         layoutTrack: track && track.id === id ? track : id ? store().get(id) : null,
                         trace: lv.sel ? timer.lapTrace(lv.sel.run, lv.sel.lap) : id ? timer.traceOf(id) : null });
+                    if (lap3d) {
+                        // 3D (1.0.11): the line's bins, their heights, the lap's points on the bins (cached per lap shown)
+                        const E = dm ? demoElev : elev, tr3 = lv.layoutTrack;
+                        if (dm && tr3 && !E.profile(tr3)) E.demoHills(tr3);
+                        if (!dm && tr3 && S.get('weatherNet') !== false && E.demNeeded(tr3, now)) E.fetchDem(tr3);
+                        const ref = tr3 ? E.ref(tr3) : null, T = lv.trace;
+                        const key = (dm ? 'd|' : '') + (tr3 ? tr3.id : '') + '|' + (T ? T.run + '.' + T.lap + '.' + T.ms + '.' + (T.pts || []).length : '');
+                        if (key !== lapBinsKey) { lapBinsKey = key; lapBins = ref && T && T.pts ? E.locate(tr3, T.pts.filter((p) => typeof p[0] === 'number' && typeof p[1] === 'number')) : null; }
+                        const sfMid = tr3 && tr3.start_finish ? [(tr3.start_finish.a[0] + tr3.start_finish.b[0]) / 2, (tr3.start_finish.a[1] + tr3.start_finish.b[1]) / 2] : null;
+                        Object.assign(lv, { view3d: true, orbit, elev: { ref, prof: tr3 ? E.profile(tr3) : null, state: E.state, net: S.get('weatherNet') !== false && !dm,
+                            lapBins, sfBin: ref && sfMid && tr3.type !== 'stage' ? E.locate(tr3, [sfMid])[0] : null } });
+                    }
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);
             }
@@ -591,6 +614,8 @@ mgu.run({
                 { title: 'USB devices (usb_probe.js: can a USB GPS work here?)', lines: usbProbe.report() },
                 { title: 'Weather (weather.js, Open-Meteo; outside air = engine_reads.js OBD 01 46)', lines: [
                     'internet: ' + (S.get('weatherNet') === false ? 'off' : weather.state) + ', ' + weather.ok + ' ok, ' + weather.fail + ' failed' + (weather.note ? ' (' + weather.note + ')' : ''),
+                    'track heights (3D): terrain ' + elev.state + ', ' + elev.ok + ' ok, ' + elev.fail + ' failed' + (elev.note ? ' (' + elev.note + ')' : '') + '; tracks ' +
+                        (Object.keys(elev.data).map((k) => k + ' ' + (elev.data[k].gps ? elev.data[k].gps.laps + ' GPS laps' : '') + (elev.data[k].dem ? ' terrain' : '')).join(', ') || 'none'),
                     'outside air: ' + (G.isNum(engine.v.ambient) ? engine.v.ambient + ' C, ' + Math.round((Date.now() - engine.at.ambient) / 1000) + ' s ago' : 'none (' + engine.status('ambient', Date.now()) + ', ' + engine.fails.ambient + ' misses)'),
                     'records waiting for weather: ' + laps.wxMissing(Date.now(), 0).length] }] });
         const diagRow = () => {

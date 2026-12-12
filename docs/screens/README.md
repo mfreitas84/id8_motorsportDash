@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.10 (`apps/mdev_trackdash`)
+## Track Dash 1.0.11 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -59,6 +59,18 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Laps page: two tracks in one session (Track column, filters)**  
 ![Laps page: two tracks in one session (Track column, filters)](mdev_trackdash/2-laps-two-tracks.png)
+
+**Laps page: track layout in 3D, coloured by height (made-up hills)**  
+![Laps page: track layout in 3D, coloured by height (made-up hills)](mdev_trackdash/2-layout-3d-height.png)
+
+**Laps page: 3D with no heights yet (asking for terrain data)**  
+![Laps page: 3D with no heights yet (asking for terrain data)](mdev_trackdash/2-layout-3d-no-heights.png)
+
+**Laps page: 3D, coloured by speed**  
+![Laps page: 3D, coloured by speed](mdev_trackdash/2-layout-3d-speed.png)
+
+**Laps page: 3D turned and tilted by a drag, longitudinal G**  
+![Laps page: 3D turned and tilted by a drag, longitudinal G](mdev_trackdash/2-layout-3d-turned.png)
 
 **Laps page: track layout coloured by total G**  
 ![Laps page: track layout coloured by total G](mdev_trackdash/2-layout-g.png)

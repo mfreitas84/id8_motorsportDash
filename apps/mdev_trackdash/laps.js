@@ -302,13 +302,13 @@ class LapTimer {
      * The running lap's path (1.0.1, owner: the Laps page's track layout coloured by speed or G): a position with the
      * car's speed (km/h), total G, lateral G and longitudinal G (+ = accelerating), every sample while a lap runs. Kept
      * for the session's best lap of each track (session.traces[trackId] = { run, lap, ms, pts: [[lat, lon, kmh, g,
-     * gLat, gLong]] }), in laps.json until Clear session.
+     * gLat, gLong, alt]] }), in laps.json until Clear session. alt (1.0.11, the 3D view) = the USB GPS altitude, m (car: none).
      */
-    sample(lat, lon, kmh, g, gLat, gLong) {
+    sample(lat, lon, kmh, g, gLat, gLong, alt) {
         if (this.lapStart === null || !this.trace || typeof lat !== 'number' || typeof lon !== 'number') return;
         if (this.trace.length >= TRACE_MAX) return;
         const r = (x, k) => (typeof x === 'number' && isFinite(x) ? Math.round(x * k) / k : null);
-        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100), r(gLat, 100), r(gLong, 100)]);
+        this.trace.push([r(lat, 1e6), r(lon, 1e6), r(kmh, 10), r(g, 100), r(gLat, 100), r(gLong, 100), r(alt, 10)]);
     }
 
     /** The session's best lap path on a track (sample()), or null. */

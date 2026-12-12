@@ -8,7 +8,7 @@ Custom apps for the BMW MGU head unit (iDrive 8), built on the
 
 | App | Version | What it is | State |
 |---|---|---|---|
-| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.10** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
+| [Track Dash](apps/mdev_trackdash) (`mdev_trackdash`) | **1.0.11** | Track-day dashboard: map, temps, driver inputs, lap / stage timing with prediction, session logs | Released, in use on the car |
 | [Performance](apps/mdev_perf) (`mdev_perf`) | **1.0.4** | GPS performance meter: 0-100, 100-200, 200-250, 200-300, 250-300 km/h, drag distances, run history | Released, in use on the car |
 | [Exhaust Flap](apps/mdev_flap) (`mdev_flap`) | **1.0.0** | Open / Close / OEM for the exhaust flap | Released |
 | [App Manager](apps/mdev_manager) (`mdev_manager`) | **1.0.1** | Status, Stop / Resume, logs and USB stick of the apps above | Released, in use on the car |
@@ -20,7 +20,7 @@ Uno R4 sketch 0.1.14 + GPS hat boards).
 
 Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 
-### Track Dash 1.0.10
+### Track Dash 1.0.11
 - **Dash:** track map with the car's dot (10 Hz between GPS fixes), coolant / oil (amber / red over your limits), speed +
   gear, G meter or tyres (pressure / temperature), throttle / brake / steering bars, max values, REC LOG under the map.
 - **Tracks:** built-in Estoril, Portimao, Nordschleife, Jerez, Jarama; record your own with **New circuit / New stage**
@@ -36,6 +36,7 @@ Screenshots of every page (demo data): [docs/screens](docs/screens/README.md).
 - **Laps page:** every lap of the session (run, lap, driver, track, top speed, difference to the best; scrolls; filter by
   driver / run / track); tap a lap = the right box shows **that lap**: its time against the session best, best ever,
   session laps and top speed on its track, or its own **track layout** coloured by speed, total / lateral / longitudinal G, with zoom (double tap, drag);
+  **3D** (1.0.11): the track with its hills, coloured by height or by the lap's speed / G; drag to turn and tilt, double tap resets;
   under the list: the session's lap / run count, **Export overlay** (a CSV for video overlay tools, Telemetry Overlay's
   Custom CSV, to the USB stick) and **Clear session** (every track's laps; records and bests stay).
 - **Logs:** REC LOG at 10 Hz (spreadsheet CSV and / or CanBusTrackAnalyser format), lap CSVs, Stats page, warnings
@@ -341,6 +342,10 @@ accelerating down; the lateral side follows the car's sign (to confirm on a driv
   driver) or the selected driver's best. From the second lap on a track (the first gives the reference).
 - **Track layout (1.0.1-1.0.3, Laps page):** *Layout* shows the session best's path coloured by speed, total G, lateral
   G or longitudinal G (braking red, accelerating green). Double tap = 2x / 4x / whole, + / - / Fit, drag to move.
+- **3D track (1.0.11, Laps page layout, 3D button):** heights every ~10 m along the track's line, from the USB GPS
+  altitude of your laps (averaged, each lap shifted to the others: GPS height drifts between sessions), else terrain
+  data from Open-Meteo's elevation API (90 m grid, asked once per track, only with Settings "Weather and track heights
+  from the internet"). Heights stretched x1-x10 so hills show; the text says which source and how much. `data/elev.json`.
 - **Export overlay (1.0.4, Laps page):** while on a timed track, every position goes to
   `data/overlay/overlay_<session>.csv` (one file per session): `utc (ms)`, `date`, `lat (deg)`, `lon (deg)`, `alt (m)`,
   speed, `accel x / y (m/s²)`, run, lap, lap start, lap time, G, throttle, brake, steering, rpm, gear, temps, boost,

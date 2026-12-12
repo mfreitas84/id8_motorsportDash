@@ -104,7 +104,9 @@ if (APPS.includes('mdev_trackdash')) {
         'layout-white': 'Laps page: track layout, white', 'layout-speed': 'Laps page: track layout coloured by speed',
         'layout-g': 'Laps page: track layout coloured by total G',
         'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down',
-        'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x' });
+        'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x',
+        'layout-3d-height': 'Laps page: track layout in 3D, coloured by height (made-up hills)', 'layout-3d-speed': 'Laps page: 3D, coloured by speed',
+        'layout-3d-turned': 'Laps page: 3D turned and tilted by a drag, longitudinal G', 'layout-3d-no-heights': 'Laps page: 3D with no heights yet (asking for terrain data)' });
     // Tracks page: records under the map (1.0.6)
     const pt = path.join(TMP, 'td-tracks');
     run('node', ['tools/preview_tracks.js', pt], true);

@@ -967,7 +967,7 @@ test('track layout zoom (1.0.2): double tap 2x / 4x / whole, + - Fit, drag moves
     const v = { session: { laps: [], tracks: [], count: 0, runs: 0, started: '2026-12-08' }, layout: true, colour: 'speed', zoom: zz, trace: { run: 1, lap: 1, ms: 60000, pts } };
     const l1 = run(v);
     assert.ok(['+', '-', 'Fit', 'Lap info'].every((x) => l1.indexOf(x) >= 0), l1.join('|'));
-    assert.ok(v.zoomRect && v.zoomSkip.length === 3, 'map box and three button areas');
+    assert.ok(v.zoomRect && v.zoomSkip.length === 4, 'map box and four button areas (+ 2D / 3D)');
     zz.zoomIn(); run(v);                                                        // zoomed: draws, no throw
     const v2 = Object.assign({}, v, { colourOpen: true });
     assert.ok(run(v2).indexOf('+') < 0, 'menu open: no zoom buttons under it');

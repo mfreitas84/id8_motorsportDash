@@ -1,0 +1,154 @@
+'use strict';
+/**
+ * Track Dash elev.js + view3d.js (1.0.11): track heights from USB GPS laps (noisy, shifted between laps) and from terrain
+ * data (fake get, no network), the 3D drawing and its drag control. A made-up circle track, no real place.
+ */
+const assert = require('assert');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const APP = path.join(__dirname, '..', 'apps', 'mdev_trackdash');
+const Module = require('module'), resolve = Module._resolveFilename;      // the app's ./kit/ = kit/runtime
+Module._resolveFilename = function (req, parent, ...rest) {
+    if (req.indexOf('./kit/') === 0) req = path.join(__dirname, '..', 'kit', 'runtime', req.slice(6));
+    return resolve.call(this, req, parent, ...rest);
+};
+const { Elevation, demUrl } = require(path.join(APP, 'elev'));
+const { Orbit, render, exagFor, YAW0, PITCH0 } = require(path.join(APP, 'view3d'));
+const geo = require(path.join(APP, 'geo'));
+
+let passed = 0;
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+// a made-up 2 km circle; true height = a 20 m hill: h(a) = 100 + 10 sin(a)
+const O = [10, 10], pl = geo.plane(O), RAD = 2000 / (2 * Math.PI);
+const ll = (a, r) => pl.ll([Math.cos(a) * (r || RAD), Math.sin(a) * (r || RAD)]);
+const track = { id: 'ring', name: 'Ring', line: Array.from({ length: 200 }, (_, i) => ll(i / 200 * 2 * Math.PI)) };
+const trueH = (a) => 100 + 10 * Math.sin(a);
+// a lap: 10 Hz at ~140 km/h (~3.9 m), 2 m off the line, its altitude shifted by `shift` and noisy (+-2.5 m)
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const lap = (shift, cover) => {
+    const n = Math.round(2000 / 3.9 * (cover || 1)), out = [];
+    for (let i = 0; i < n; i++) { const a = i / 513 * 2 * Math.PI, p = ll(a, RAD + 2); out.push([p[0], p[1], 140, 1, 0.5, 0, trueH(a) + shift + (rnd() - 0.5) * 5]); }
+    return out;
+};
+const binAngle = (R, i) => { const q = pl.xy(R.pl.ll(R.bins[i])); return Math.atan2(q[1], q[0]); };   // (bins are local to the line's first point)
+
+test('ref: bins every ~10 m along the closed line; locate puts lap points on them (off the line = null)', () => {
+    const e = new Elevation(null);
+    const R = e.ref(track);
+    assert.ok(R.closed && R.n === Math.round(R.total / 10) && Math.abs(R.total - 2000) < 5, R.n + ' / ' + R.total);
+    const idx = e.locate(track, [ll(0.001, RAD + 3), ll(Math.PI, RAD - 5), ll(1, RAD + 80), null]);
+    assert.ok(idx[0] === 0 && Math.abs(idx[1] - R.n / 2) <= 1 && idx[2] === null && idx[3] === null, JSON.stringify(idx));
+});
+
+test('GPS profile: laps averaged and shifted to each other (height drift between sessions), outliers left out', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elev-'));
+    const e = new Elevation(dir);
+    assert.strictEqual(e.profile(track), null, 'nothing yet');
+    assert.ok(e.addLap(track, lap(0)) && e.addLap(track, lap(+6)) && e.addLap(track, lap(-4)));
+    const P = e.profile(track), R = e.ref(track);
+    assert.ok(P.src === 'gps' && P.laps === 3 && P.h.length === R.n);
+    // shape right within ~1.5 m (relative heights: the first lap sets the level)
+    let worst = 0; P.h.forEach((h, i) => { worst = Math.max(worst, Math.abs(h - trueH(binAngle(R, i)))); });
+    assert.ok(worst < 1.6, 'worst ' + worst.toFixed(2) + ' m');
+    assert.ok(Math.abs(P.hi - P.lo - 20) < 2.5, 'relief ' + (P.hi - P.lo).toFixed(1));
+    // kept in data/elev.json; a new instance reads it
+    const e2 = new Elevation(dir);
+    assert.strictEqual(e2.profile(track).laps, 3);
+    // a lap with no altitude (car GPS) or half a lap: not used
+    assert.ok(!e.addLap(track, lap(0).map((p) => p.slice(0, 6))) && !e.addLap(track, lap(0, 0.4)));
+    // a changed line (other point count) starts the track again
+    const t2 = Object.assign({}, track, { line: track.line.slice(0, 150) });
+    assert.strictEqual(e.profile(t2), null);
+});
+
+test('terrain data: asked once while there is no profile, batched by 100, bins interpolated; GPS laps win', async () => {
+    const urls = [];
+    const get = async (u) => {
+        urls.push(u);
+        const la = u.match(/latitude=([^&]+)/)[1].split(',').map(Number), lo = u.match(/longitude=([^&]+)/)[1].split(',').map(Number);
+        return { elevation: la.map((x, i) => { const q = pl.xy([x, lo[i]]); return trueH(Math.atan2(q[1], q[0])); }) };
+    };
+    const e = new Elevation(null, null, { get });
+    assert.ok(e.demNeeded(track, 0));
+    assert.ok(await e.fetchDem(track));
+    assert.strictEqual(urls.length, 1, 'a 2 km track = 67 points, one request');
+    assert.ok(urls[0].indexOf('https://api.open-meteo.com/v1/elevation?latitude=') === 0);
+    assert.ok(!e.demNeeded(track, 1e12), 'has heights: no more requests');
+    const P = e.profile(track), R = e.ref(track);
+    assert.strictEqual(P.src, 'dem');
+    let worst = 0; P.h.forEach((h, i) => { worst = Math.max(worst, Math.abs(h - trueH(binAngle(R, i)))); });
+    assert.ok(worst < 0.8, 'worst ' + worst.toFixed(2));
+    e.addLap(track, lap(3));
+    assert.strictEqual(e.profile(track).src, 'gps');
+    // a long track: batches of 100 points, 400 at most
+    const big = { id: 'big', line: Array.from({ length: 400 }, (_, i) => ll(i / 400 * 2 * Math.PI, 3000)) };
+    urls.length = 0; await e.fetchDem(big);
+    assert.strictEqual(urls.length, 4);
+    assert.strictEqual(demUrl([[1.234567, -2.5]]), 'https://api.open-meteo.com/v1/elevation?latitude=1.23457&longitude=-2.50000');
+});
+
+test('terrain data failure: offline, tried again after 15 min, 3 tries at most', async () => {
+    const e = new Elevation(null, null, { get: async () => { throw new Error('getaddrinfo ENOTFOUND'); } });
+    assert.ok(!(await e.fetchDem(track)) && e.state === 'offline' && e.fail === 1);
+    const t0 = e.tries.get('ring').at;
+    assert.ok(!e.demNeeded(track, t0 + 60000) && e.demNeeded(track, t0 + 15 * 60000));
+    await e.fetchDem(track); await e.fetchDem(track);
+    assert.ok(!e.demNeeded(track, Date.now() + 3600000), 'gave up after 3');
+});
+
+test('view3d: height stretch, the drawing (walls + ribbon), drag turns / tilts, double tap resets', () => {
+    const e = new Elevation(null); e.demoHills(track);
+    const R = e.ref(track), P = e.profile(track);
+    assert.ok(exagFor(R.bins, P.h) >= 1 && exagFor(R.bins, P.h) <= 10 && exagFor(R.bins, null) === 1);
+    const ops = { fill: 0, polyline: 0, circle: 0 };
+    const cv = { fill() { ops.fill++; }, polyline() { ops.polyline++; }, circle() { ops.circle++; } };
+    const r = render(cv, {}, { x: 0, y: 0, w: 800, h: 400 }, { bins: R.bins, h: P.h, closed: true, colours: R.bins.map(() => '#ffffff'), yaw: YAW0, pitch: PITCH0, sf: 0, accent: '#ff0000', text: '#ffffff', bg: '#000000' });
+    assert.ok(r.exag >= 1 && ops.fill > 100 && ops.polyline > 100 && ops.circle === 1, JSON.stringify(ops));
+    const o = new Orbit(), rect = { x: 0, y: 0, w: 800, h: 400 };
+    assert.ok(!o.touch(1, 900, 10, 0, rect, []), 'outside: not taken');
+    assert.ok(o.touch(1, 100, 100, 0, rect, []) && o.touch(2, 200, 140, 10, rect, []) && o.touch(3, 200, 140, 20, rect, []));
+    assert.ok(o.turned && o.yaw !== YAW0 && o.pitch > PITCH0);
+    o.touch(1, 50, 50, 1000, rect, []); o.touch(3, 50, 50, 1050, rect, []);
+    o.touch(1, 52, 51, 1200, rect, []); assert.strictEqual(o.touch(3, 52, 51, 1250, rect, []), 'double');
+    assert.ok(!o.turned, 'reset');
+    o.pitch = 80; o.touch(1, 10, 10, 5000, rect, []); o.touch(2, 10, 300, 5010, rect, []); o.touch(3, 10, 300, 5020, rect, []);
+    assert.ok(o.pitch <= 85, 'tilt kept in range');
+});
+
+test('Laps page: 2D / 3D button, the 3D view draws, its texts; main.js wires heights, terrain and touch', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const e = new Elevation(null); e.demoHills(track);
+    const pts = lap(0);
+    const run = (v) => { const out = []; const r = new Recorder(1600, 520); r.own = true;
+        const tx = r.text; r.text = function (s) { out.push(String(s)); return tx.apply(this, arguments); };
+        draw.laps(r, t, v, new Proxy({}, { get: () => () => {} })); return out; };
+    const base = { session: { laps: [], tracks: [], count: 0, runs: 0, started: '2026-12-08' }, layout: true, layoutTrack: track, trace: { run: 1, lap: 1, ms: 60000, pts } };
+    assert.ok(run(Object.assign({ colour: 'white' }, base)).indexOf('3D') >= 0, '2D layout offers 3D');
+    const v3 = Object.assign({ colour: 'white', view3d: true, orbit: new Orbit(), elev: { ref: e.ref(track), prof: e.profile(track), state: 'idle', lapBins: e.locate(track, pts), sfBin: 0 } }, base);
+    const a = run(v3);
+    assert.ok(a.indexOf('2D') >= 0 && a.some((x) => /^Heights: made up \(demo\)   x\d+ height$/.test(x)) && a.indexOf('Drag to turn and tilt') >= 0, a.join('|'));
+    assert.ok(!a.includes('+') && !a.includes('Fit'), 'no zoom buttons in 3D');
+    assert.ok(v3.zoomRect && v3.zoomSkip.length === 3, "3D: Lap info, colour, 2D (no zoom buttons)");
+    const sp = run(Object.assign({}, v3, { colour: 'speed' }));
+    assert.ok(sp.indexOf('140 km/h') >= 0, 'speed legend: ' + sp.join('|'));
+    const none = run(Object.assign({}, v3, { elev: { ref: e.ref(track), prof: null, state: 'asking', lapBins: null } }));
+    assert.ok(none.indexOf('Heights: asking for terrain data...') >= 0);
+    const noLine = run(Object.assign({}, v3, { elev: { ref: null } }));
+    assert.ok(noLine.indexOf('No 3D view') >= 0);
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/timer\.sample\(f\.lat, f\.lon, G\.isNum\(f\.kmh\) \? f\.kmh : d\.speed, gTot, d\.gLat, d\.gLong, f\.alt\)/.test(main), 'USB GPS altitude in the lap path');
+    assert.ok(/if \(!dm && e\.path\) \{ const T = timer\.lapTrace\(e\.run, e\.lap\), tr = realStore\.get\(e\.track\); if \(T && tr\) elev\.addLap\(tr, T\.pts\); \}/.test(main));
+    assert.ok(/S\.get\('weatherNet'\) !== false && E\.demNeeded\(tr3, now\)\) E\.fetchDem\(tr3\)/.test(main), 'terrain only with the internet setting on');
+    assert.ok(/const zt = \(\) => \(lap3d \? orbit : zoom\);/.test(main));
+});
+
+(async () => {
+    for (const [name, fn] of tests) { await fn(); passed++; console.log('ok   ' + name); }
+    console.log(passed + ' passed');
+})().catch((e) => { console.error(e); process.exit(1); });
