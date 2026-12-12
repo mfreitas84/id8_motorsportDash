@@ -26,7 +26,7 @@ const GAP_M = 60;                 // B's positions further apart than this along
 const SECTORS = 3;
 
 // path point index of each value (laps.js sample())
-const IDX = { speed: 2, g: 3, glat: 4, glong: 5, alt: 6, t: 7, thr: 8, brk: 9, steer: 10, rpm: 11, gear: 12, boost: 13, iat: 14, oil: 15, cool: 16 };
+const IDX = { speed: 2, g: 3, glat: 4, glong: 5, alt: 6, t: 7, thr: 8, brk: 9, steer: 10, rpm: 11, gear: 12, boost: 13, iat: 14, oil: 15, cool: 16, gbox: 17, yaw: 18 };
 
 /**
  * The graphs that can be shown (owner: every logged channel). lo / hi = fixed range, sym = around 0, step = whole
@@ -42,30 +42,32 @@ const CHANNELS = [
     { key: 'gear', label: 'Gear', unit: '', lo: 0, step: true, dec: 0 },
     { key: 'glat', label: 'Lat G', unit: 'g', sym: true, dec: 2 },
     { key: 'glong', label: 'Long G', unit: 'g', sym: true, dec: 2 },
+    { key: 'g', label: 'Total G', unit: 'g', lo: 0, dec: 2 },
+    { key: 'yaw', label: 'Yaw rate', unit: 'deg/s', sym: true, dec: 0 },
     { key: 'boost', label: 'Boost', unit: 'bar', dec: 2 },
     { key: 'oil', label: 'Oil', unit: 'C', dec: 0 },
     { key: 'cool', label: 'Coolant', unit: 'C', dec: 0 },
     { key: 'iat', label: 'Intake air', unit: 'C', dec: 0 },
+    { key: 'gbox', label: 'Gearbox oil', unit: 'C', dec: 0 },
     { key: 'alt', label: 'Height', unit: 'm', dec: 0 },
 ];
 const DEFAULT_GRAPHS = ['speed', 'delta', 'thr', 'brk'];
-const MAX_GRAPHS = 4;
+const VISIBLE = 4;                // graphs on screen at once; more scroll (1.0.16, owner: any number, each readable)
 const VALUE_KEYS = CHANNELS.filter((c) => c.key !== 'delta').map((c) => c.key);
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 
-/** The graphs to show from a stored list (hidden setting anaGraphs, "speed,delta,..."): known keys, at most MAX_GRAPHS. */
+/** The graphs to show from a stored list (hidden setting anaGraphs, "speed,delta,..."): known keys, in order. */
 function graphList(s) {
     const keys = String(s || '').split(',').map((x) => x.trim()).filter((k, i, a) => k && a.indexOf(k) === i && CHANNELS.some((c) => c.key === k));
-    return keys.length ? keys.slice(0, MAX_GRAPHS) : DEFAULT_GRAPHS.slice();
+    return keys.length ? keys : DEFAULT_GRAPHS.slice();
 }
 
-/** Toggles a graph: off if shown, else on (the oldest goes when MAX_GRAPHS are shown). Never empty. */
+/** Toggles a graph: off if shown, else on (added at the end; no limit since 1.0.16). Never empty. */
 function toggleGraph(list, key) {
     const i = list.indexOf(key);
     if (i >= 0) return list.length > 1 ? list.filter((k) => k !== key) : list;
-    const out = list.concat([key]);
-    return out.length > MAX_GRAPHS ? out.slice(out.length - MAX_GRAPHS) : out;
+    return list.concat([key]);
 }
 
 /** The lap's points with a position; its times (ms since start), measured or worked out from distance / speed. */
@@ -364,4 +366,4 @@ function nearestStep(pts, x, y, near, maxPx) {
     return r.i !== null && r.d <= (maxPx || 40) ? r.i : null;
 }
 
-module.exports = { prepare, at, Cursor, nearestStep, splitsOn, CHANNELS, DEFAULT_GRAPHS, MAX_GRAPHS, graphList, toggleGraph, onPath, STEP_M, IDX, SECTORS };
+module.exports = { prepare, at, Cursor, nearestStep, splitsOn, CHANNELS, DEFAULT_GRAPHS, VISIBLE, graphList, toggleGraph, onPath, STEP_M, IDX, SECTORS };

@@ -711,6 +711,20 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (`Cursor.touch(..., map)`, main.js `anaMap`). Changing splits keeps the line / zoom (cache `base`). Preview
   analysis-splits.png. Tests: test_analysis.js (12).
 
+- 1.0.16 (2026-12-12, preview sent, waiting for the owner's ok): **sector splits on the maps** (owner: "show them as a line
+  with different color on the 2d and 3d layout"): the track's own splits (`track.sectors`, set on the Analysis page) as
+  violet (`SPLIT_COL`) lines across the line on the Tracks page map (2D in its cached layer, `m.splits`; 3D) and the Laps
+  page layout (2D, clipped with the zoom; 3D). `draw.splitSegs` (nearest line point, <= 40 m, across the line's direction);
+  3D: `view3d.render` `splits` (bins, main.js `splitBins` = each located on its own) = a line across the ribbon + a thin post.
+  Not on the Dash map. Tracks page middle box: "N sector splits (violet; set on Analysis)". **Analysis graphs: no limit**
+  (owner: "channels limited or can be added? ... scroll ... not break the cursor or zoom"): `MAX_GRAPHS` gone,
+  `VISIBLE` = 4 on screen at the height of 4, more scroll a graph at a time by the kit's page scroll (`cv.scroll` +
+  ctx.onScroll `anaScroll` px: a drag on the graph names / scroll bar / left panel, or the controller); a drag over the
+  graphs is still the line (ctx.onTouch takes it first), graphRect unchanged; "1-4 of 8" beside the title; an added graph
+  scrolls into view; the value rows list the graphs in view first. New channels: Total G (path [3]), Yaw rate ([18], d.yaw,
+  + = left) and Gearbox oil ([17], d.gearbox) - [17] / [18] only in laps driven on 1.0.16. Previews preview_analysis.js
+  (analysis-scroll-*), preview_tracks.js (tracks-splits-*), preview_laps.js (layout-splits-*). Tests: test_analysis.js (14).
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

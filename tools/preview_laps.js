@@ -95,6 +95,9 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
     shot('layout-glat.png', lv('glat'));
     shot('layout-glong.png', lv('glong'));
     shot('layout-menu-open.png', lv('speed', true));
+    // own sector splits (1.0.16): made-up points on the line, violet across it (2D, and 3D below)
+    const estSp = Object.assign({}, est, { sectors: [0.2, 0.45, 0.72].map((f) => est.line[Math.round(f * (est.line.length - 1))].slice(0, 2)) });
+    shot('layout-splits-2d.png', Object.assign(lv('speed'), { layoutTrack: estSp }));
     // zoom (1.0.2): a double tap on the hairpin (bottom left of the outline) = 2x there, + = 4x, then a drag
     const tap = (x, y, t0) => { zoom.touch(1, x, y, t0, { x: 0, y: 0, w: 1600, h: 520 }); zoom.touch(3, x, y, t0 + 80); };
     tap(1240, 415, 1000); tap(1240, 415, 1200);
@@ -112,6 +115,7 @@ const tb = Object.assign({}, session, { tracks: [Object.assign({}, session.track
         elev: { ref: el.ref(est), prof: prof === undefined ? el.profile(est) : prof, state: prof === null ? 'asking' : 'ok', lapBins: el.locate(est, pts), sfBin: el.locate(est, [sfMid])[0] } });
     shot('layout-3d-height.png', v3('white'));
     shot('layout-3d-speed.png', v3('speed'));
+    { const o = v3('white'); o.layoutTrack = estSp; o.elev.splitBins = estSp.sectors.map((p) => el.locate(est, [p])[0]); shot('layout-splits-3d.png', o); }
     orbit.touch(1, 1200, 300, 0, { x: 0, y: 0, w: 1600, h: 520 }); orbit.touch(2, 1330, 230, 10); orbit.touch(3, 1330, 230, 20);
     shot('layout-3d-turned.png', v3('glong'));
     orbit.reset();

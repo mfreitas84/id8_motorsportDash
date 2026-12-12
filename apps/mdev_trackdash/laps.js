@@ -314,7 +314,9 @@ class LapTimer {
         if (typeof ts === 'number' && isFinite(ts)) {
             const c = ch || {};
             p.push(Math.round(ts - this.lapStart), r(c.thr, 1), r(c.brk, 1), r(c.steer, 10), r(c.rpm, 1), r(c.gear, 1),
-                r(c.boost, 100), r(c.iat, 10), r(c.oil, 10), r(c.cool, 10));
+                r(c.boost, 100), r(c.iat, 10), r(c.oil, 10), r(c.cool, 10),
+                // 1.0.16: gearbox oil (C) and yaw rate (deg/s, + = left)
+                r(c.gbox, 10), r(c.yaw, 10));
         }
         this.trace.push(p);
     }

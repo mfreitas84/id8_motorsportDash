@@ -65,7 +65,8 @@ function makeLap(o) {
         const r2 = (x) => Math.round(x * 100) / 100;
         pts.push([Math.round(ll[0] * 1e6) / 1e6, Math.round(ll[1] * 1e6) / 1e6, Math.round(kmh * 10) / 10, r2(Math.hypot(latG, along)), r2(sgn * latG), r2(along), 90 + 20 * Math.sin(i / n * 6.28),
             Math.round(tms), Math.round(thr), Math.round(brk), Math.round(sgn * Math.min(160, 1500 / Math.max(10, rad[i]))), rpm, gear,
-            r2(Math.max(-0.6, thr / 100 * 1.7 - 0.6)), 31 + Math.round(i / n * 30) / 10, 112 + Math.round(i / n * 40) / 10, 98 + Math.round(i / n * 10) / 10]);
+            r2(Math.max(-0.6, thr / 100 * 1.7 - 0.6)), 31 + Math.round(i / n * 30) / 10, 112 + Math.round(i / n * 40) / 10, 98 + Math.round(i / n * 10) / 10,
+            86 + Math.round(i / n * 60) / 10, Math.round(sgn * v[i] / Math.max(10, rad[i]) * 180 / Math.PI * 10) / 10]);   // gearbox oil, yaw (1.0.16)
         tms += seg(i) / Math.max(1, (v[i] + v[j]) / 2) * 1000;
     }
     return { ms: Math.round(tms), pts };
@@ -87,7 +88,7 @@ const shot = (name, o) => {
     const cur = new ana.Cursor(); cur.reset(P ? P.len : 0);
     if (o.cursor) o.cursor(cur, P);
     const B = o.single ? null : { key: 'lap:1.4', label: label(lapB), ms: LB.ms };
-    const v = { A: o.noLap ? null : lapA, B, P, cur, graphs: o.graphs || ana.DEFAULT_GRAPHS.slice(), pick: o.pick || null, pickPage: 0,
+    const v = { A: o.noLap ? null : lapA, B, P, cur, graphs: o.graphs || ana.DEFAULT_GRAPHS.slice(), graphScroll: o.scroll ? o.scroll * 98 : 0, pick: o.pick || null, pickPage: 0,
         choicesA, choicesB, aKey: 'lap:2.3', bKey: o.single ? 'none' : 'lap:1.4', several: false, track: est };
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
@@ -111,5 +112,10 @@ shot('analysis-old-lap.png', { P: ana.prepare({ ms: LA.ms, pts: LA.pts.map((p) =
 shot('analysis-empty.png', { noLap: true, P: null });
 // own sector splits (1.0.15): five points on the lap (made up), the line set from the map
 const splitAt = (f) => LA.pts[Math.round(f * (LA.pts.length - 1))].slice(0, 2);
+// more than 4 graphs (1.0.16): 4 at a time, scrolled a graph at a time (here: 2 down of 8)
+const eight = ['speed', 'delta', 'thr', 'brk', 'g', 'yaw', 'gear', 'gbox'];
+shot('analysis-scroll-top.png', { graphs: eight, cursor: atHairpin });
+shot('analysis-scroll-down.png', { graphs: eight, scroll: 2, cursor: atHairpin });
+shot('analysis-graphs-many.png', { graphs: eight, pick: 'graphs', cursor: atHairpin });
 shot('analysis-splits.png', { splits: [0.18, 0.34, 0.52, 0.7, 0.86].map(splitAt), cursor: (c, P) => c.setS(P.len * 0.6) });
 console.log('analysis previews in ' + outDir + ' (A ' + lapText(LA.ms) + ', B ' + lapText(LB.ms) + ')');

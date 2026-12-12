@@ -107,6 +107,7 @@ if (APPS.includes('mdev_trackdash')) {
         'layout-glat': 'Laps page: track layout coloured by lateral G', 'layout-glong': 'Laps page: track layout coloured by longitudinal G', 'layout-menu-open': 'Laps page: track layout colour drop-down',
         'layout-zoom-2x': 'Laps page: track layout zoomed 2x (double tap)', 'layout-zoom-4x': 'Laps page: track layout zoomed 4x',
         'layout-3d-height': 'Laps page: track layout in 3D, coloured by height (made-up hills)', 'layout-3d-speed': 'Laps page: 3D, coloured by speed',
+        'layout-splits-2d': 'Laps page: track layout with the sector splits (violet)', 'layout-splits-3d': 'Laps page: 3D with the sector splits',
         'layout-3d-turned': 'Laps page: 3D turned and tilted by a drag, longitudinal G', 'layout-3d-no-heights': 'Laps page: 3D with no heights yet (asking for terrain data)' });
     // Analysis page (1.0.14): two made-up laps of Estoril
     const pa = path.join(TMP, 'td-analysis');
@@ -115,13 +116,16 @@ if (APPS.includes('mdev_trackdash')) {
         'analysis-zoom': 'Analysis: zoomed 4x on the hairpin', 'analysis-engine': 'Analysis: rpm, gear, steering, lateral G',
         'analysis-single': 'Analysis: one lap (no lap B)', 'analysis-pick-b': 'Analysis: lap B picker (best ever, session laps)',
         'analysis-graphs': 'Analysis: graphs picker', 'analysis-old-lap': 'Analysis: laps recorded before 1.0.14 (speed / G only, times from speed)',
-        'analysis-empty': 'Analysis: no lap yet', 'analysis-splits': 'Analysis: own sector splits (Split here), 6 sectors' });
+        'analysis-empty': 'Analysis: no lap yet', 'analysis-splits': 'Analysis: own sector splits (Split here), 6 sectors',
+        'analysis-scroll-top': 'Analysis: 8 graphs, 4 shown (scroll bar on the right)', 'analysis-scroll-down': 'Analysis: 8 graphs, scrolled down',
+        'analysis-graphs-many': 'Analysis: Graphs picker, any number of graphs' });
     // Tracks page: records under the map (1.0.6)
     const pt = path.join(TMP, 'td-tracks');
     run('node', ['tools/preview_tracks.js', pt], true);
     addAll(A, pt, '2-', { 'tracks-records': 'Tracks page: best lap / top speed with date, driver, weather', 'tracks-records-no-weather': 'Tracks page: a record before its weather is fetched',
         'tracks-no-laps': 'Tracks page: a track with no timed lap yet',
-        'tracks-3d': 'Tracks page: the track in 3D (made-up hills)', 'tracks-stage-drawing-2d': 'Tracks page: a new stage being drawn (2D)',
+        'tracks-3d': 'Tracks page: the track in 3D (made-up hills)',
+        'tracks-splits-2d': 'Tracks page: the sector splits (violet) on the map', 'tracks-splits-3d': 'Tracks page: the sector splits in 3D', 'tracks-stage-drawing-2d': 'Tracks page: a new stage being drawn (2D)',
         'tracks-stage-drawing-3d': 'Tracks page: a new stage being drawn in 3D (its USB GPS heights, made up here)' });
     // warning overlays over the Dash
     const po = path.join(TMP, 'td-overlay');

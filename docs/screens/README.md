@@ -4,7 +4,7 @@ Every app's screens with demo / made-up data (no car, no SDK), made by `node too
 GPU path = as on the car with the MGU Store's renderer (page buttons drawn); software path = the kit's preview, which leaves
 page buttons out. PC renderer: close to the car, not pixel-exact. No real names, VINs or positions.
 
-## Track Dash 1.0.15 (`apps/mdev_trackdash`)
+## Track Dash 1.0.16 (`apps/mdev_trackdash`)
 
 **Splash at the app start (Settings: Splash screen at start)**  
 ![Splash at the app start (Settings: Splash screen at start)](mdev_trackdash/00-splash.png)
@@ -93,6 +93,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Laps page: track layout coloured by speed**  
 ![Laps page: track layout coloured by speed](mdev_trackdash/2-layout-speed.png)
 
+**Laps page: track layout with the sector splits (violet)**  
+![Laps page: track layout with the sector splits (violet)](mdev_trackdash/2-layout-splits-2d.png)
+
+**Laps page: 3D with the sector splits**  
+![Laps page: 3D with the sector splits](mdev_trackdash/2-layout-splits-3d.png)
+
 **Laps page: track layout, white**  
 ![Laps page: track layout, white](mdev_trackdash/2-layout-white.png)
 
@@ -123,6 +129,9 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 **Analysis: rpm, gear, steering, lateral G**  
 ![Analysis: rpm, gear, steering, lateral G](mdev_trackdash/2-analysis-engine.png)
 
+**Analysis: Graphs picker, any number of graphs**  
+![Analysis: Graphs picker, any number of graphs](mdev_trackdash/2-analysis-graphs-many.png)
+
 **Analysis: graphs picker**  
 ![Analysis: graphs picker](mdev_trackdash/2-analysis-graphs.png)
 
@@ -131,6 +140,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Analysis: lap B picker (best ever, session laps)**  
 ![Analysis: lap B picker (best ever, session laps)](mdev_trackdash/2-analysis-pick-b.png)
+
+**Analysis: 8 graphs, scrolled down**  
+![Analysis: 8 graphs, scrolled down](mdev_trackdash/2-analysis-scroll-down.png)
+
+**Analysis: 8 graphs, 4 shown (scroll bar on the right)**  
+![Analysis: 8 graphs, 4 shown (scroll bar on the right)](mdev_trackdash/2-analysis-scroll-top.png)
 
 **Analysis: one lap (no lap B)**  
 ![Analysis: one lap (no lap B)](mdev_trackdash/2-analysis-single.png)
@@ -152,6 +167,12 @@ page buttons out. PC renderer: close to the car, not pixel-exact. No real names,
 
 **Tracks page: best lap / top speed with date, driver, weather**  
 ![Tracks page: best lap / top speed with date, driver, weather](mdev_trackdash/2-tracks-records.png)
+
+**Tracks page: the sector splits (violet) on the map**  
+![Tracks page: the sector splits (violet) on the map](mdev_trackdash/2-tracks-splits-2d.png)
+
+**Tracks page: the sector splits in 3D**  
+![Tracks page: the sector splits in 3D](mdev_trackdash/2-tracks-splits-3d.png)
 
 **Tracks page: a new stage being drawn (2D)**  
 ![Tracks page: a new stage being drawn (2D)](mdev_trackdash/2-tracks-stage-drawing-2d.png)

@@ -44,10 +44,13 @@ function lap(kmhOf, r, old) {
     return { ms: Math.round(t), pts };
 }
 
-test('graphList / toggleGraph: known keys, at most 4, never empty', () => {
+test('graphList / toggleGraph: known keys, no limit (1.0.16), never empty', () => {
     assert.deepStrictEqual(ana.graphList(''), ['speed', 'delta', 'thr', 'brk']);
     assert.deepStrictEqual(ana.graphList('rpm,bogus,rpm,gear'), ['rpm', 'gear']);
-    assert.deepStrictEqual(ana.toggleGraph(['speed', 'delta', 'thr', 'brk'], 'rpm'), ['delta', 'thr', 'brk', 'rpm']);   // the oldest goes
+    assert.deepStrictEqual(ana.toggleGraph(['speed', 'delta', 'thr', 'brk'], 'rpm'), ['speed', 'delta', 'thr', 'brk', 'rpm']);   // added at the end
+    const every = ana.CHANNELS.map((c) => c.key);
+    assert.deepStrictEqual(ana.graphList(every.join(',')), every);
+    ['g', 'yaw', 'gbox'].forEach((k) => assert.ok(every.indexOf(k) >= 0 && ana.IDX[k] >= 3, k));
     assert.deepStrictEqual(ana.toggleGraph(['speed', 'rpm'], 'speed'), ['rpm']);
     assert.deepStrictEqual(ana.toggleGraph(['rpm'], 'rpm'), ['rpm']);
 });
@@ -142,15 +145,15 @@ test('LapTimer: lap paths keep time + channels; laps.json keeps 7 values; best e
         for (let i = 0; i < n; i++) {
             const a = -0.05 + (i * 0.1 * v) / R, p = ll(R * Math.cos(a), R * Math.sin(a));
             lt.feed(ts, p[0], p[1], 'usb');
-            lt.sample(p[0], p[1], v * 3.6, 1, 0.9, 0, 55, ts, { thr: 80, brk: 0, steer: -20, rpm: 6100, gear: 4, boost: 0.9, iat: 31, oil: 105, cool: 92 });
+            lt.sample(p[0], p[1], v * 3.6, 1, 0.9, 0, 55, ts, { thr: 80, brk: 0, steer: -20, rpm: 6100, gear: 4, boost: 0.9, iat: 31, oil: 105, cool: 92, gbox: 88, yaw: -12.5 });
             ts += 100;
         }
     };
     go(2.2, 50);                                  // a timed lap (run 1 lap 1)
     const L1 = lt.data.session.laps[0];
     const T = lt.lapTrace(L1.run, L1.lap);
-    assert.strictEqual(T.pts[0].length, 17);
-    assert.deepStrictEqual(T.pts[5].slice(8), [80, 0, -20, 6100, 4, 0.9, 31, 105, 92]);
+    assert.strictEqual(T.pts[0].length, 19);
+    assert.deepStrictEqual(T.pts[5].slice(8), [80, 0, -20, 6100, 4, 0.9, 31, 105, 92, 88, -12.5]);   // 1.0.16: gearbox oil, yaw
     assert.ok(T.pts[0][7] >= 0 && T.pts[0][7] < 150 && T.pts[10][7] - T.pts[0][7] === 1000, 'ms since the lap start');
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'laps.json'), 'utf8'));
     assert.strictEqual(saved.session.traces.test_ring.pts[0].length, 7, 'laps.json: position, speed, G, height only');
@@ -160,7 +163,7 @@ test('LapTimer: lap paths keep time + channels; laps.json keeps 7 values; best e
     assert.strictEqual(refs[0].key, 'ref:all');
     const file = path.join(dir, 'laps', 'refs', refs[0].trace);
     assert.ok(fs.existsSync(file));
-    assert.strictEqual(lt.refTrace(refs[0].trace).pts[0].length, 17);
+    assert.strictEqual(lt.refTrace(refs[0].trace).pts[0].length, 19);
     // a faster lap by another driver: the track best moves, Driver 1's best stays (two paths), none deleted in use
     drv = 'Driver 2';
     go(1.2, 55);
@@ -286,6 +289,78 @@ test('draw.analysis with own splits: SECTOR rows for each, map touch target', ()
     ['SECTOR', 'S1', 'S5', 'SPLIT HERE', 'REMOVE SPLIT'].forEach((s) => assert.ok(out.indexOf(s) >= 0, s + ': ' + out.join('|')));
     assert.ok(v.mapTouch && v.mapTouch.rect.w > 300 && typeof v.mapTouch.pick === 'function');
     assert.ok(out.indexOf('RPM') < 0 || out.lastIndexOf('RPM') > out.indexOf('S5'), 'with 5 sectors fewer value rows fit');
+});
+
+test('graphs past 4 scroll (1.0.16): 4 shown, scrolled by the page scroll, the line and zoom area unchanged', () => {
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes');
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const draw = require(path.join(APP, 'draw'));
+    const A = lap(() => 120), B = lap((f) => (f < 0.5 ? 120 : 100));
+    const P = ana.prepare(A, B), cur = new ana.Cursor(); cur.reset(P.len);
+    const graphs = ['speed', 'delta', 'thr', 'brk', 'rpm', 'gear', 'oil'];
+    const run = (extra) => {
+        const r = new rec.Recorder(1600, 520); r.own = true; const out = []; const tx = r.text.bind(r); r.text = (s, ...a) => { out.push(String(s)); return tx(s, ...a); };
+        const v = Object.assign({ A: { run: 1, lap: 2, ms: A.ms }, B: { key: 'lap:1.1', label: 'B', ms: B.ms }, P, cur, graphs, pick: null, choicesA: [], choicesB: [] }, extra);
+        draw.analysis(r, t, v, new Proxy({}, { get: () => () => {} }));
+        return { v, out, scroll: r.scroll };
+    };
+    const a = run({});
+    assert.strictEqual(a.v.graphFirst, 0);
+    assert.ok(a.out.indexOf('1-4 of 7') >= 0, a.out.join('|'));
+    assert.ok(a.out.indexOf('Speed  km/h') >= 0 && a.out.indexOf('Oil  C') < 0, 'only the first 4');
+    assert.ok(a.v.graphMaxPx > 0 && a.scroll && a.scroll.bar, 'kit page scroll + bar');
+    const row = a.v.graphMaxPx / 3;
+    const b = run({ graphScroll: row * 1.2 });
+    assert.strictEqual(b.v.graphFirst, 1);
+    assert.ok(b.out.indexOf('2-5 of 7') >= 0 && b.out.indexOf('Brake  %') >= 0 && b.out.indexOf('Speed  km/h') < 0);
+    const c = run({ graphScroll: 1e9 });
+    assert.strictEqual(c.v.graphFirst, 3);
+    assert.ok(c.out.indexOf('Oil  C') >= 0);
+    // the drag area (line, double tap zoom) is the same height whatever is scrolled
+    assert.deepStrictEqual(a.v.graphRect, c.v.graphRect);
+    assert.ok(a.v.graphRect.w > 800);
+    // 4 or fewer: no scroll
+    const d = run({ graphs: ['speed', 'delta'] });
+    assert.ok(!d.scroll && d.v.graphMaxPx === 0);
+    // a picker open: no page scroll under it
+    assert.ok(!run({ pick: 'graphs' }).scroll);
+    // the Cursor still drags and zooms over the area
+    const R0 = a.v.graphRect, C = new ana.Cursor(); C.reset(P.len);
+    C.touch(1, R0.x + 10, R0.y + 20, 0, R0, []); C.touch(2, R0.x + R0.w / 2, R0.y + 300, 50, R0, []); C.touch(3, R0.x + R0.w / 2, R0.y + 300, 100, R0, []);
+    assert.ok(Math.abs(C.s - P.len / 2) < P.len * 0.02, 'line follows the drag at any height');
+});
+
+test('sector splits on the maps (1.0.16): Tracks 2D, Laps layout 2D, both 3D views', () => {
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes');
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const src = fs.readFileSync(path.join(APP, 'draw.js'), 'utf8'), v3 = fs.readFileSync(path.join(APP, 'view3d.js'), 'utf8'), mj = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/splits: true \}\)\)/.test(src), 'Tracks page map asks for them');
+    assert.ok(/splitSegs\(tr, xy, pl, map/.test(src), 'Laps layout 2D');
+    assert.ok(/splits: o\.splits/.test(src) && /splits: E\.splitBins, split: SPLIT_COL/.test(src), '3D: Tracks box3d + Laps layout3d');
+    assert.ok(/o\.splits \|\| \[\]/.test(v3), 'view3d draws them');
+    assert.ok(/splitBins: splitBins\(E, tr\)/.test(mj) && /splitBins: tr3 \? splitBins\(E, tr3\)/.test(mj));
+    // view3d: a line per split bin
+    const view3d = require(path.join(APP, 'view3d'));
+    const bins = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; bins.push([300 * Math.cos(a), 300 * Math.sin(a)]); }
+    const count = (splits) => { const r = new rec.Recorder(1600, 520); let n = 0; const pl = r.polyline.bind(r);
+        r.polyline = (pts, w, c) => { if (c === '#b48cff') n++; return pl(pts, w, c); };
+        view3d.render(r, t, { x: 0, y: 0, w: 600, h: 400 }, { bins, h: null, closed: true, colours: bins.map(() => '#ffffff'), yaw: -35, pitch: 32, sf: 0, splits, split: '#b48cff', accent: t.accent, text: '#e8ecf2', bg: '#000000' }); return n; };
+    assert.strictEqual(count([]), 0);
+    assert.strictEqual(count([15, null, 40]), 4, 'post + line for each located split');
+    // Tracks page 2D: drawMap with the track's splits draws violet lines (in its cached layer)
+    const draw = require(path.join(APP, 'draw'));
+    const geoM = require(path.join(APP, 'geo'));
+    const line = []; for (let i = 0; i < 80; i++) { const a = i / 80 * 2 * Math.PI; line.push(ll(R * Math.cos(a), R * Math.sin(a))); }
+    const at = (f) => ll(R * Math.cos(f * 2 * Math.PI), R * Math.sin(f * 2 * Math.PI));
+    const tr = { id: 'mk_split_test', name: 'Test ring', line, sectors: [at(0.25), at(0.6), ll(R + 500, 0)] };
+    const pl = geoM.plane(line[0]), xy = line.map((p) => pl.xy(p));
+    const segs = draw.splitSegs(tr, xy, pl, (p) => [p[0], -p[1]], 12);
+    assert.strictEqual(segs.length, 2, 'the one 500 m off is not drawn');
+    segs.forEach((g) => assert.ok(Math.abs(Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]) - 24) < 0.01));
+    // across the line: at 0.25 of the ring (top) the line runs east-west, so the split is north-south
+    assert.ok(Math.abs(segs[0][0][0] - segs[0][1][0]) < 3);
 });
 
 test('main.js / draw.js / app.json wiring', () => {

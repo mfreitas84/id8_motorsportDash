@@ -206,7 +206,8 @@ mgu.run({
         // Analysis page (1.0.14): lap A { run, lap } (null = the Laps page's selected lap, else the newest with a path), lap B
         // 'none' | 'lap:<run>.<lap>' | 'ref:all' | 'ref:<driver>' (null = the session best on A's track, else the best ever),
         // the graphs shown (hidden setting anaGraphs), the open picker ('A' | 'B' | 'graphs'), its page, the prepared pair
-        let anaA = null, anaB = null, anaPick = null, anaPickPage = 0, anaCache = { key: null, P: null };                // Laps page: track layout instead of Best laps (1.0.1)
+        let anaA = null, anaB = null, anaPick = null, anaPickPage = 0, anaCache = { key: null, P: null };
+        let anaScroll = 0, anaMax = 0;                            // graphs past 4 scroll (1.0.16): px, kit page scroll                // Laps page: track layout instead of Best laps (1.0.1)
         let page = 0, selId = null, track = null, toastMsg = '', toastT = 0, demoWas = null;
         const t0 = Date.now();
         const toast = (s) => { toastMsg = s; toastT = Date.now(); log.info('toast: ' + s); };
@@ -307,7 +308,11 @@ mgu.run({
             anaMore: (n) => { anaPickPage = (anaPickPage + 1) % Math.max(1, n); },
             anaSetA: (run, lap) => { anaA = { run, lap }; anaB = null; anaPick = null; },
             anaSetB: (key) => { anaB = key; anaPick = null; },
-            anaGraph: (key) => { S.set('anaGraphs', ana.toggleGraph(ana.graphList(S.get('anaGraphs')), key).join(',')); },
+            anaGraph: (key) => {
+                const was = ana.graphList(S.get('anaGraphs')), now = ana.toggleGraph(was, key);
+                S.set('anaGraphs', now.join(','));
+                if (now.length > was.length) anaScroll = 1e9;         // added: scrolled to it (the end; clamped when drawn)
+            },
             // own sector splits (1.0.15): a split at the line, on lap A's path; Remove = the split nearest the line
             anaSplit: () => {
                 const P = anaCache.P, tr = anaCache.track && store().get(anaCache.track);
@@ -400,6 +405,11 @@ mgu.run({
                 lapScroll = Math.max(0, Math.min(lapMax, lapScroll + dy));
                 return lapScroll !== was;
             }
+            if (page === P_ANALYSIS) {
+                const was = anaScroll;
+                anaScroll = Math.max(0, Math.min(anaMax, anaScroll + dy));
+                return anaScroll !== was;
+            }
             if (page !== P_TRACKS) return false;
             const was = listScroll;
             listScroll = Math.max(0, Math.min(listMax, listScroll + dy));
@@ -491,7 +501,7 @@ mgu.run({
             // the lap's path with speed, total / lateral / longitudinal G (Laps page track layout, 1.0.1): the USB GPS's fixes, else the 10 Hz position
             const gTot = G.isNum(d.gLat) && G.isNum(d.gLong) ? Math.hypot(d.gLat, d.gLong) : null;
             // + the time on the lap's clock and the logged channels (1.0.14, Analysis page)
-            const ch = timer.lapStart !== null ? { thr: d.throttle, brk: brake(d, dm).pct, steer: d.steer, rpm: d.rpm, gear: d.gear, boost: d.boost, iat: d.iat, oil: d.oil, cool: d.coolant } : null;
+            const ch = timer.lapStart !== null ? { thr: d.throttle, brk: brake(d, dm).pct, steer: d.steer, rpm: d.rpm, gear: d.gear, boost: d.boost, iat: d.iat, oil: d.oil, cool: d.coolant, gbox: d.gearbox, yaw: d.yaw } : null;
             if (useExt) extFixes.forEach((f) => timer.sample(f.lat, f.lon, G.isNum(f.kmh) ? f.kmh : d.speed, gTot, d.gLat, d.gLong, f.alt, f.utc, ch));
             else if (ll && !carNoFix) timer.sample(ll[0], ll[1], d.speed, gTot, d.gLat, d.gLong, null, now, ch);
             lapEvents.forEach((e) => { if (e && (e.type === 'lap' || e.type === 'finish')) { lapPop = { lap: e, t: now, kind: e.type }; dbg.event('lap', e); if (!dm) wxDue = true;
@@ -584,11 +594,15 @@ mgu.run({
                 anaCache = { key, base, P, track: trA ? trA.id : null };
                 if (!same) anaCur.reset(P ? P.len : 0);
             }
-            const av = { A, B: Bc.key === 'none' ? null : Bc, P: anaCache.P, cur: anaCur, graphs: ana.graphList(S.get('anaGraphs')), pick: anaPick, pickPage: anaPickPage,
+            const av = { A, B: Bc.key === 'none' ? null : Bc, P: anaCache.P, cur: anaCur, graphs: ana.graphList(S.get('anaGraphs')), graphScroll: anaScroll, pick: anaPick, pickPage: anaPickPage,
                 choicesA, choicesB, bKey, aKey: A ? 'lap:' + A.run + '.' + A.lap : null, several, track: A ? store().get(A.track) : null, demo: dm };
             draw.analysis(cv, t, av, act);
             anaRect = av.graphRect || null; anaSkip = av.graphSkip || []; anaMap = av.mapTouch || null;
+            anaMax = av.graphMaxPx || 0; anaScroll = Math.min(anaScroll, anaMax);
         }
+
+        // the track's own sector splits (1.0.16) on its 3D line: a bin each (each located on its own: no carry-over)
+        const splitBins = (E, tr) => (E.ref(tr) && Array.isArray(tr.sectors) ? tr.sectors.map((p) => E.locate(tr, [p])[0]) : []);
 
         // ---- the screen ------------------------------------------------------------------------------
         ctx.loop(SCREEN, 10, () => {
@@ -634,7 +648,7 @@ mgu.run({
                 if (!dm && S.get('weatherNet') !== false && E.demNeeded(tr, now)) E.fetchDem(tr);
                 const ref = E.ref(tr), sf = tr.start_finish && tr.type !== 'stage' ? [(tr.start_finish.a[0] + tr.start_finish.b[0]) / 2, (tr.start_finish.a[1] + tr.start_finish.b[1]) / 2] : null;
                 return { ref, prof: E.profile(tr), state: E.state, net: S.get('weatherNet') !== false && !dm, sfBin: ref && sf ? E.locate(tr, [sf])[0] : null,
-                    dotBin: (p) => E.locate(tr, [p])[0] };
+                    dotBin: (p) => E.locate(tr, [p])[0], splitBins: splitBins(E, tr) };
             };
             // the Dash map in 3D (1.0.13, owner): its own button, a fixed view (no drag: a glance while driving)
             m.dash3d = dash3d; m.act3d = act.dash3d; m.elevOf = elevOf;
@@ -663,7 +677,7 @@ mgu.run({
                         if (key !== lapBinsKey) { lapBinsKey = key; lapBins = ref && T && T.pts ? E.locate(tr3, T.pts.filter((p) => typeof p[0] === 'number' && typeof p[1] === 'number')) : null; }
                         const sfMid = tr3 && tr3.start_finish ? [(tr3.start_finish.a[0] + tr3.start_finish.b[0]) / 2, (tr3.start_finish.a[1] + tr3.start_finish.b[1]) / 2] : null;
                         Object.assign(lv, { view3d: true, orbit, elev: { ref, prof: tr3 ? E.profile(tr3) : null, state: E.state, net: S.get('weatherNet') !== false && !dm,
-                            lapBins, sfBin: ref && sfMid && tr3.type !== 'stage' ? E.locate(tr3, [sfMid])[0] : null } });
+                            lapBins, sfBin: ref && sfMid && tr3.type !== 'stage' ? E.locate(tr3, [sfMid])[0] : null, splitBins: tr3 ? splitBins(E, tr3) : [] } });
                     }
                 }
                 draw.laps(cv, t, lv, act); lastLv = lv; lapMax = lv.listMaxPx || 0; lapScroll = Math.min(lapScroll, lapMax);

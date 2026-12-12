@@ -45,6 +45,11 @@ const shot = (name, selId, extra) => {
 shot('tracks-records.png', 'estoril');
 shot('tracks-records-no-weather.png', 'jarama');
 shot('tracks-no-laps.png', 'portimao');
+// own sector splits (1.0.16): made-up points on Estoril's line, violet on the map (2D here, 3D below)
+const estS = store.get('estoril'), splitPts = [0.2, 0.45, 0.72].map((f) => estS.line[Math.round(f * (estS.line.length - 1))].slice(0, 2));
+const store2 = new TrackStore(null, null, { memoryOnly: true, builtin: A('trackdb').tracks }); store2.setSectors('estoril', splitPts);
+const withSplits = () => ({ store: store2 });
+shot('tracks-splits-2d.png', 'estoril', withSplits('estoril'));
 // 2D / 3D (1.0.12): Estoril with MADE-UP hills (elev.js demoHills, not its real heights); a stage being drawn in 3D with
 // made-up heights along part of Jarama's outline (a drive's USB GPS altitude)
 {
@@ -52,6 +57,8 @@ shot('tracks-no-laps.png', 'portimao');
     const el = new Elevation(null);
     const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), state: 'ok', sfBin: 0 }; };
     shot('tracks-3d.png', 'estoril', { trk3d: true, orbit: new Orbit(), elevOf });
+    shot('tracks-splits-3d.png', 'estoril', Object.assign(withSplits('estoril'), { trk3d: true, orbit: new Orbit(),
+        elevOf: (tr) => Object.assign(elevOf(tr), { splitBins: (tr.sectors || []).map((p) => el.locate(tr, [p])[0]) }) }));
     const jar = store.get('jarama'), line = jar.line.slice(0, Math.round(jar.line.length * 0.6));
     const make = { kind: 'stage', state: 'rec', line, alt: line.map((_, i) => 600 + 14 * Math.sin(i / line.length * 5) + i * 0.02), name: 'Stage', lengthM: 2400, ms: 95000, start: null, finish: null };
     shot('tracks-stage-drawing-2d.png', 'jarama', { make });

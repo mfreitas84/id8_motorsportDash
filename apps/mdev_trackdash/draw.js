@@ -25,6 +25,7 @@ const GPS_TEXT = {
 };
 const MAX_TRAIL_SEG = 600;
 const AMBER_TXT = '#ffb020';              // the map corner's "no fix" (0.1.42)
+const SPLIT_COL = '#b48cff';              // the track's own sector splits (1.0.15 Analysis page; 1.0.16 on the maps)
 
 /* ---------------- the map ---------------- */
 
@@ -46,6 +47,28 @@ function trackPlane(track) {
         planes.set(track.id, c);
     }
     return c;
+}
+
+/**
+ * A track's own sector splits (track.sectors, [[lat, lon]], set on the Analysis page) as short lines across its line
+ * (1.0.16, owner): xy = the line in local m (pl = its plane), toScreen = local -> screen. Each split at the line's
+ * nearest point (> 40 m off = not on this line: none), across the line's direction there. -> [[a, b]] screen segments.
+ */
+function splitSegs(track, xy, pl, toScreen, half) {
+    const sp = track && Array.isArray(track.sectors) ? track.sectors : [];
+    if (!sp.length || !xy || xy.length < 3) return [];
+    const out = [];
+    sp.forEach((ll) => {
+        if (!ll || typeof ll[0] !== 'number' || typeof ll[1] !== 'number') return;
+        const q = pl.xy(ll);
+        let bi = -1, bd = Infinity;
+        for (let i = 0; i < xy.length; i++) { const d = Math.hypot(xy[i][0] - q[0], xy[i][1] - q[1]); if (d < bd) { bd = d; bi = i; } }
+        if (bi < 0 || bd > 40) return;
+        const a = toScreen(xy[Math.max(0, bi - 2)]), b = toScreen(xy[Math.min(xy.length - 1, bi + 2)]), c = toScreen(xy[bi]);
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * half, ny = dx / L * half;
+        out.push([[c[0] - nx, c[1] - ny], [c[0] + nx, c[1] + ny]]);
+    });
+    return out;
 }
 
 function drawMap(cv, t, r, m) {
@@ -86,7 +109,8 @@ function drawMap(cv, t, r, m) {
         const map = fitter(c.xy, area, 18);
         const sf = m.track.start_finish ? m.track.start_finish.a.join(',') : '';      // a moved start / finish redraws
         const stage = m.track.type === 'stage';                                        // open road: not closed, 2 gates
-        const key = ['trk', m.track.id, c.n, sf, area.w, area.h, t.name].join('|');
+        const splits = m.splits && Array.isArray(m.track.sectors) ? m.track.sectors : null;    // the Tracks page (1.0.16)
+        const key = ['trk', m.track.id, c.n, sf, area.w, area.h, t.name, splits ? JSON.stringify(splits) : ''].join('|');
         const L = G.layer(key, area.w, area.h, (lc) => {
             const loc = (p) => { const s = map(p); return [s[0] - area.x, s[1] - area.y]; };
             const pts = c.xy.map(loc); if (!stage) pts.push(pts[0]);
@@ -95,6 +119,7 @@ function drawMap(cv, t, r, m) {
             const gate = (g, col) => { const a = loc(c.pl.xy(g.a)), b = loc(c.pl.xy(g.b)); lc.line(a[0], a[1], b[0], b[1], 5, col); };
             if (stage) { if (m.track.start) gate(m.track.start, GREEN); if (m.track.finish) gate(m.track.finish, RED); }
             else if (m.track.start_finish) gate(m.track.start_finish, t.accent);
+            if (splits) splitSegs(m.track, c.xy, c.pl, loc, 13).forEach((g) => { lc.line(g[0][0], g[0][1], g[1][0], g[1][1], 9, t.bg); lc.line(g[0][0], g[0][1], g[1][0], g[1][1], 5, SPLIT_COL); });
         }, cv.textScale);
         cv.blit(L, area.x, area.y);
         if (dot) carDot(cv, t, map(c.pl.xy(dot)));
@@ -452,7 +477,7 @@ function box3d(cv, t, area, m, o) {
     if (o.h) { lo = Math.min.apply(null, o.h); hi = Math.max.apply(null, o.h); const rng = Math.max(0.5, hi - lo); colours = o.h.map((x) => ramp((x - lo) / rng)); }
     else colours = o.bins.map(() => '#e8ecf2');
     const r = view3d.render(cv, t, { x: area.x, y: area.y + 36, w: area.w, h: area.h - 36 - (o.h ? 38 : 0) },
-        { bins: o.bins, h: o.h, closed: o.closed, colours, yaw: or.yaw, pitch: or.pitch, sf: o.sfBin, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+        { bins: o.bins, h: o.h, closed: o.closed, colours, yaw: or.yaw, pitch: or.pitch, sf: o.sfBin, splits: o.splits, split: SPLIT_COL, accent: t.accent, text: '#e8ecf2', bg: t.bg });
     if (o.h) rampLegend(cv, t, area.x, area.y + area.h - 30, Math.min(220, area.w * 0.45), { lo, hi }, (x) => (x === lo ? 'low' : '+' + Math.round(hi - lo) + ' m'));
     cv.text(o.src + (o.h ? '   x' + r.exag + ' height' : ''), area.x, area.y + 6, 17, t.dim, { literal: true });
     cv.text(or.turned ? 'Double tap: back to the start view' : 'Drag to turn and tilt', area.x, area.y + 28, 15, t.dim, { literal: true });
@@ -468,7 +493,7 @@ function trackMap3d(cv, t, r, tr, m) {
     const prof = E.prof;
     const src = prof ? (prof.src === 'gps' ? 'Heights: USB GPS, ' + prof.laps + (prof.laps === 1 ? ' lap' : ' laps') : prof.src === 'demo' ? 'Heights: made up (demo)' : 'Heights: terrain data (Open-Meteo)')
         : E.state === 'asking' ? 'Heights: asking for terrain data...' : 'No heights yet: drive a lap with the USB GPS' + (E.net === false ? '' : ' (or wait for terrain data)');
-    box3d(cv, t, area, m, { bins: E.ref.bins, h: prof ? prof.h : null, closed: E.ref.closed, sfBin: E.sfBin === undefined ? null : E.sfBin, src });
+    box3d(cv, t, area, m, { bins: E.ref.bins, h: prof ? prof.h : null, closed: E.ref.closed, sfBin: E.sfBin === undefined ? null : E.sfBin, splits: E.splitBins, src });
 }
 
 /**
@@ -583,6 +608,8 @@ function tracks(cv, t, m, act) {
             const origin = sel.recorded ? 'recorded ' + sel.recorded.slice(0, 10) : sel.builtin ? 'built-in' : sel.from_builtin ? 'built-in, changed' : 'imported';
             line(3, (sel.length_m ? (sel.length_m / 1000).toFixed(2) + ' km   ' : '') + origin, t.dim);
             if (sel.type !== 'stage') line(4, !sel.start_finish ? 'no start/finish' : sel.sf_verified !== false ? 'start/finish set' : /AiM/.test(sel.sf_source || '') ? 'start/finish from AiM (not surveyed)' : 'start/finish not surveyed', t.dim);
+            const ns = Array.isArray(sel.sectors) ? sel.sectors.length : 0;      // 1.0.16: violet on the map
+            line(5, ns ? ns + (ns === 1 ? ' sector split' : ' sector splits') + ' (violet; set on Analysis)' : 'Sector splits: set on the Analysis page', ns ? SPLIT_COL : t.dim, 20);
             // (its best lap: under the map since 1.0.6)
         }
         if (!cv.own) {
@@ -611,7 +638,7 @@ function tracks(cv, t, m, act) {
         const mapRect = recH ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h - recH - 12 } : rect;
         m.orbitRect = null;
         if (m.trk3d && shown) trackMap3d(cv, t, mapRect, shown, m);
-        else drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true }));
+        else drawMap(cv, t, mapRect, Object.assign({}, m, { lap: null, track: shown, pos: null, mapTitle: shown ? shown.name : 'Live trail', gpsHz: null, gpsNoFix: false, logBtns: null, clean: true, splits: true }));
         if (shown && shown.line && shown.line.length > 2) btn3d(cv, t, mapRect, m, act);
         if (recH) trackRecords(cv, t, { x: rect.x, y: rect.y + rect.h - recH, w: rect.w, h: recH }, shown, m, cut);
     }
@@ -896,7 +923,7 @@ function layout3d(cv, t, R, area, v, pts, mode) {
         colours = h.map((x) => ramp((x - lo) / rng));
     } else colours = ref.bins.map(() => t.text);
     const sfBin = E.sfBin === undefined ? null : E.sfBin;
-    const r = view3d.render(cv, t, area, { bins: ref.bins, h, closed: ref.closed, colours, yaw: o.yaw, pitch: o.pitch, sf: sfBin, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+    const r = view3d.render(cv, t, area, { bins: ref.bins, h, closed: ref.closed, colours, yaw: o.yaw, pitch: o.pitch, sf: sfBin, splits: E.splitBins, split: SPLIT_COL, accent: t.accent, text: '#e8ecf2', bg: t.bg });
     // legend + where the heights come from
     const ly = R.y + R.h - 46, lw = Math.min(260, area.w * 0.42);
     if (sc && E.lapBins) rampLegend(cv, t, area.x, ly, lw, sc, (x) => (mode === 'speed' ? Math.round(x) + ' km/h' : x.toFixed(2) + ' g'));
@@ -979,6 +1006,8 @@ function layoutBox(cv, t, R, v, act) {
             if (cv.clip) cv.clip(box.x, box.y, box.w, box.h);
         }
         if (tr && tr.start_finish && closed) poly([map(pl.xy(tr.start_finish.a)), map(pl.xy(tr.start_finish.b))], 4, t.accent);
+        // the track's own sector splits (1.0.16, owner): violet lines across the line
+        splitSegs(tr, xy, pl, map, 12 * wz).forEach((g) => { poly(g, 9 * wz, t.bg); poly(g, 5 * wz, SPLIT_COL); });
     }
     if (cv.noclip) cv.noclip();
     // the lap shown, bottom right
@@ -1021,7 +1050,7 @@ function layoutBox(cv, t, R, v, act) {
 /* ---------------- Analysis page (1.0.14, owner): lap A vs lap B by distance ---------------- */
 
 const anaMod = require('./analysis');
-const A_COL = '#3dd5ff', B_COL = '#ffb020', SPLIT_COL = '#b48cff';      // lap A, lap B, own sector splits (1.0.15)
+const A_COL = '#3dd5ff', B_COL = '#ffb020';      // lap A, lap B
 
 /** "1.25 km" / "800 m" */
 const distText = (m) => (m >= 1000 ? (m / 1000).toFixed(m % 1000 === 0 ? 0 : 2).replace(/0$/, '') + ' km' : Math.round(m) + ' m');
@@ -1063,6 +1092,23 @@ function analysis(cv, t, v, act) {
         return;
     }
     const i = Math.max(0, Math.min(P.n - 1, C.i));
+    // more graphs than fit (1.0.16, owner): VISIBLE at a time, each as tall as with 4; they scroll a graph at a time (a
+    // drag on the names or the scroll bar, or the controller: kit page scroll, v.graphScroll px). A drag over the graphs
+    // still moves the line (ctx.onTouch takes it first), so the line and zoom work as before.
+    const gAll = v.graphs, VIS = anaMod.VISIBLE, more = gAll.length > VIS;
+    const gx = R.x + 84, gw = R.x + R.w - 16 - (more ? 24 : 0) - gx, gy = R.y + 62, gh = R.y + R.h - 30 - gy;
+    const GAP = 8, nv = Math.min(gAll.length, VIS), h1 = (gh - (nv - 1) * GAP) / nv, rowPx = h1 + GAP;
+    const first = more ? Math.max(0, Math.min(gAll.length - VIS, Math.round((v.graphScroll || 0) / rowPx))) : 0;
+    const keys = gAll.slice(first, first + nv);
+    v.graphMaxPx = more ? (gAll.length - VIS) * rowPx : 0;
+    v.graphFirst = first;
+    if (more) {
+        const bx = R.x + R.w - 16 - 10, bh = Math.max(36, gh * VIS / gAll.length), byy = gy + (gh - bh) * (first / (gAll.length - VIS));
+        cv.roundRect(bx, gy, 6, gh, 3, G.withAlpha(t.text, 0.08));
+        cv.roundRect(bx, byy, 6, bh, 3, G.withAlpha(t.text, 0.45));
+        cv.text((first + 1) + '-' + (first + nv) + ' of ' + gAll.length, R.x + 112, R.y + 37, 16, t.dim, { literal: true });   // beside the title
+        if (cv.own && !v.pick) cv.scroll = { y: gy, bar: { x: bx - 8, y: gy, w: 22, h: gh } };
+    }
 
     // mini map: A's path, the sector ends, A's and B's dots at the line
     const mr = { x: L.x + 16, y: L.y + 158, w: L.w - 32, h: 88 };
@@ -1086,7 +1132,9 @@ function analysis(cv, t, v, act) {
     const SA = P.sectors.A || [], SB = P.sectors.B || [], NS = SA.length, SR = NS > 3 ? 15 : 18, SF = NS > 3 ? 14 : 16;
     const sy = L.y + L.h - 16 - NS * SR, colX = [L.x + 18, L.x + 150, L.x + 250, L.x + L.w - 18];
     const fit = Math.max(0, Math.min(4, Math.floor((sy - 22 - (ry + 23)) / 20) + 1));
-    const rows = v.graphs.filter((k) => k !== 'delta').map((k) => anaMod.CHANNELS.find((c) => c.key === k)).filter(Boolean).slice(0, fit);
+    // (the graphs in view first, then the others)
+    const inView = v.graphs.slice(v.graphFirst || 0, (v.graphFirst || 0) + anaMod.VISIBLE);
+    const rows = inView.concat(v.graphs.filter((k) => inView.indexOf(k) < 0)).filter((k) => k !== 'delta').map((k) => anaMod.CHANNELS.find((c) => c.key === k)).filter(Boolean).slice(0, fit);
     rows.forEach((c, r) => {
         const y = ry + 23 + r * 20;
         cv.text(c.label, L.x + 18, y, 16, t.dim, { literal: true });
@@ -1121,8 +1169,6 @@ function analysis(cv, t, v, act) {
     const hint = !P.measured ? 'Times from speed (lap before 1.0.14)' : C.zoomed ? C.z + 'x  drag to the edge to move' : 'Drag the graphs or the map';
     cv.text(hint, spx - 14, zy + 29, 15, t.dim, { align: 'right', literal: true });
 
-    const gx = R.x + 84, gw = R.x + R.w - 16 - gx, gy = R.y + 62, gh = R.y + R.h - 30 - gy;
-    const keys = v.graphs, n = keys.length, GAP = 8, h1 = (gh - (n - 1) * GAP) / n;
     const [s0, s1] = C.win, xOf = (s) => gx + (s - s0) / (s1 - s0) * gw;
     const k0 = Math.max(0, Math.floor(s0 / P.step)), k1 = Math.min(P.n - 1, Math.ceil(s1 / P.step));
     const stride = Math.max(1, Math.floor((k1 - k0) / (gw / 2)));
@@ -1190,7 +1236,7 @@ function anaPicker(cv, t, R, v, act, cut) {
     const box = { x: R.x + 2, y: R.y + 58, w: R.w - 4, h: R.h - 62 };
     cv.roundRect(box.x, box.y, box.w, box.h, 10, '#0c0d10');
     if (v.pick === 'graphs') {
-        cv.text('Graphs shown (up to ' + anaMod.MAX_GRAPHS + '; a 5th replaces the oldest)', box.x + 16, box.y + 30, 18, t.dim, { literal: true });
+        cv.text('Graphs shown (tap to add or remove; past ' + anaMod.VISIBLE + ' they scroll: drag the names or the bar)', box.x + 16, box.y + 30, 18, t.dim, { literal: true });
         const bw = 200, bh = 44, cols = Math.max(1, Math.floor((box.w - 20) / (bw + 10)));
         anaMod.CHANNELS.forEach((c, k) => {
             const x = box.x + 16 + (k % cols) * (bw + 10), y = box.y + 48 + Math.floor(k / cols) * (bh + 10), on = v.graphs.indexOf(c.key) >= 0;
@@ -1300,4 +1346,4 @@ function toast(cv, t, msg) {
 }
 
 module.exports = {
-    analysis, lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+    analysis, splitSegs, lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
