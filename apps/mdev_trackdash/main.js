@@ -297,7 +297,8 @@ mgu.run({
             },
             layout: () => { lapLayout = !lapLayout; colourOpen = false; zoom.fit(); },                     // Laps: Layout <-> Best laps
             view3d: () => { lap3d = !lap3d; colourOpen = false; zoom.fit(); orbit.reset(); },           // Laps layout: 2D <-> 3D (1.0.11)
-            track3d: () => { trk3d = !trk3d; trkOrbit.reset(); },                                          // Tracks page map / drawing: 2D <-> 3D (1.0.12)
+            track3d: () => { trk3d = !trk3d; trkOrbit.reset(); },
+            dash3d: () => { dash3d = !dash3d; S.set('dash3d', dash3d); },                                // Dash map: 2D <-> 3D (1.0.13), kept                                          // Tracks page map / drawing: 2D <-> 3D (1.0.12)
             colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
             // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
             selectLap: (run, lap) => { lapSel = { run, lap }; },
@@ -344,6 +345,7 @@ mgu.run({
         const orbit = new Orbit();                                // 3D layout (1.0.11): a drag turns / tilts, double tap resets
         const trkOrbit = new Orbit();                             // Tracks page 3D (1.0.12)
         let trk3d = false, trkRect = null, trkSkip = [];
+        let dash3d = S.get('dash3d') === true;                    // Dash map 3D (1.0.13), kept over restarts (hidden setting)
         const zt = () => (page === P_TRACKS ? trkOrbit : lap3d ? orbit : zoom);
         let zoomRect = null, zoomSkip = [], touchBy = null;
         if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
@@ -540,6 +542,17 @@ mgu.run({
             if (hold.tick(now) === 'fired') { trail.reset(); dbg.event('trail cleared (hold)'); }
             m.hold = page === P_DASH ? hold.view(now) : null;
             m.logBtns = { rec: st.on, toggleRec: act.toggleRec };
+            // track heights for the 3D views (elev.js): the USB GPS laps' average, else terrain data (asked once per track)
+            const elevOf = (tr) => {
+                const E = dm ? demoElev : elev;
+                if (dm && !E.profile(tr)) E.demoHills(tr);
+                if (!dm && S.get('weatherNet') !== false && E.demNeeded(tr, now)) E.fetchDem(tr);
+                const ref = E.ref(tr), sf = tr.start_finish && tr.type !== 'stage' ? [(tr.start_finish.a[0] + tr.start_finish.b[0]) / 2, (tr.start_finish.a[1] + tr.start_finish.b[1]) / 2] : null;
+                return { ref, prof: E.profile(tr), state: E.state, net: S.get('weatherNet') !== false && !dm, sfBin: ref && sf ? E.locate(tr, [sf])[0] : null,
+                    dotBin: (p) => E.locate(tr, [p])[0] };
+            };
+            // the Dash map in 3D (1.0.13, owner): its own button, a fixed view (no drag: a glance while driving)
+            m.dash3d = dash3d; m.act3d = act.dash3d; m.elevOf = elevOf;
             if (page === P_DASH) draw.dash(cv, t, m);
             else if (page === P_LAPS) {
                 if (now - overlaySeen.t > 2000) overlaySeen = { t: now, n: overlay.files().length };
@@ -574,13 +587,6 @@ mgu.run({
                 m.listScroll = listScroll; m.bestOf = (id) => timer.bestOf(id); m.topOf = (id) => timer.topOf(id);
                 // 2D / 3D (1.0.12, owner): the saved track's map and a new circuit / stage drawing; heights as the Laps page's 3D
                 m.trk3d = trk3d; m.orbit = trkOrbit;
-                m.elevOf = (tr) => {
-                    const E = dm ? demoElev : elev;
-                    if (dm && !E.profile(tr)) E.demoHills(tr);
-                    if (!dm && S.get('weatherNet') !== false && E.demNeeded(tr, now)) E.fetchDem(tr);
-                    const ref = E.ref(tr), sf = tr.start_finish && tr.type !== 'stage' ? [(tr.start_finish.a[0] + tr.start_finish.b[0]) / 2, (tr.start_finish.a[1] + tr.start_finish.b[1]) / 2] : null;
-                    return { ref, prof: E.profile(tr), state: E.state, net: S.get('weatherNet') !== false && !dm, sfBin: ref && sf ? E.locate(tr, [sf])[0] : null };
-                };
                 draw.tracks(cv, t, m, act); listMax = m.listMaxPx || 0; listScroll = Math.min(listScroll, listMax);
                 trkRect = trk3d ? m.orbitRect : null; trkSkip = m.orbitSkip || [];
             }

@@ -182,6 +182,28 @@ test('Tracks page (1.0.12): 2D / 3D on the saved track and on a new circuit / st
     assert.ok(/mk\(\)\.feed\(ll, pos\.heading\(\), now, useExt && ext\.last \? ext\.last\.alt : null\)/.test(main) && /elev\.addLap\(tr, v\.line\.map/.test(main));
 });
 
+test('Dash (1.0.13): 2D / 3D button on a saved track, 3D = fixed view with the car on the ribbon; none on the live trail', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const { Recorder } = require(path.join(__dirname, '..', 'kit', 'runtime', 'record'));
+    const themes = require(path.join(__dirname, '..', 'kit', 'runtime', 'themes'));
+    const t = (themes.theme || themes.default.theme)('m_tricolour');
+    const e = new Elevation(null); e.demoHills(track);
+    const elevOf = (tr) => ({ ref: e.ref(tr), prof: e.profile(tr), sfBin: 0, dotBin: (p) => e.locate(tr, [p])[0] });
+    const run = (extra) => { const out = [], ops = { circle: 0, fill: 0 }; const r = new Recorder(1600, 520); r.own = true;
+        const tx = r.text; r.text = function (s) { out.push(String(s)); return tx.apply(this, arguments); };
+        const ci = r.circle; r.circle = function () { ops.circle++; return ci.apply(this, arguments); };
+        const fi = r.fill; r.fill = function () { ops.fill++; return fi.apply(this, arguments); };
+        draw.dash(r, t, Object.assign({ d: {}, src: {}, settings: {}, tyres: {}, act: {}, pos: ll(1), heading: 0, fixAge: 0, gpsState: 'ok', track,
+            trail: { points: () => [], lengthM: () => 0 }, mapTitle: 'Ring', max: {}, act3d: () => {}, elevOf }, extra)); return { out, ops }; };
+    const a = run({});
+    assert.ok(a.out.indexOf('3D') >= 0 && a.ops.fill === 0, '2D: button, no walls');
+    const b = run({ dash3d: true });
+    assert.ok(b.out.indexOf('2D') >= 0 && b.ops.fill > 50 && b.ops.circle >= 4 && b.out.indexOf('Drag to turn and tilt') < 0, 'walls, car dot, no drag hint');
+    assert.ok(run({ track: null, dash3d: true }).out.indexOf('2D') < 0, 'live trail: no button');
+    const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/dash3d: \(\) => \{ dash3d = !dash3d; S\.set\('dash3d', dash3d\); \}/.test(main), 'kept in a hidden setting');
+});
+
 (async () => {
     for (const [name, fn] of tests) { await fn(); passed++; console.log('ok   ' + name); }
     console.log(passed + ' passed');

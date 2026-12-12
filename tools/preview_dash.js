@@ -34,6 +34,10 @@ const track = demo.track();
 const line = track.line, here = line[Math.floor(line.length * 0.3)];
 const noop = () => {};
 
+// 3D (1.0.13): the demo track with MADE-UP hills (elev.js demoHills)
+const { Elevation } = require(path.join(root, 'apps/mdev_trackdash/elev'));
+const el = new Elevation(null);
+const elevOf = (tr) => { if (!el.profile(tr)) el.demoHills(tr); return { ref: el.ref(tr), prof: el.profile(tr), sfBin: 0, dotBin: (p) => el.locate(tr, [p])[0] }; };
 const shot = (name, b) => {
     const r = new rec.Recorder(1600, 520); r.own = true;
     r.clear(t.bg);
@@ -45,7 +49,7 @@ const shot = (name, b) => {
         trail: { points: () => [], lengthM: () => 0 }, mapTitle: track.name, gpsHz: 10, gpsSats: 12, brakePct: 0, brakeNote: null,
         raw: null, max: { coolant: d.coolant, oil: d.oil, speed: d.speed, g: 0.9 }, gear: String(d.gear),
         lap: Object.assign({ kind: 'lap', running: true, curMs: 18100, bestMs: 61240, bestEver: false }, b.lap || {}),
-        logBtns: { rec: !!b.rec, toggleRec: noop },
+        logBtns: { rec: !!b.rec, toggleRec: noop }, act3d: noop, dash3d: !!b.d3, elevOf,
     };
     draw.dash(r, t, m);
     const cv = new Canvas(1600, 520);
@@ -57,4 +61,6 @@ shot('dash-rec.png', { rec: true });
 // lap prediction (1.0.4): ahead of the track best, behind a driver's best
 shot('dash-predict-ahead.png', { lap: { predictOn: true, refMode: 'track', pred: { deltaMs: -420, predMs: 60820, refMs: 61240, refDriver: 'Driver 2' } } });
 shot('dash-predict-behind.png', { lap: { predictOn: true, refMode: 'driver', pred: { deltaMs: 1350, predMs: 62590, refMs: 61240, refDriver: 'Driver 1' } } });
+shot('dash-3d.png', { d3: true });
+shot('dash-3d-predict.png', { d3: true, lap: { predictOn: true, refMode: 'track', pred: { deltaMs: -420, predMs: 60820, refMs: 61240, refDriver: 'Driver 2' } } });
 console.log('dash previews in ' + outDir);

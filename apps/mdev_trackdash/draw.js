@@ -52,10 +52,13 @@ function drawMap(cv, t, r, m) {
     const box = G.panel(cv, t, r.x, r.y, r.w, r.h, m.mapTitle);
     // the GPS's fix rate and satellites, top right (owner, 0.1.39 / 0.1.40): the source in use, USB GPS or the car's
     // (the car's satellites come from its NMEA: Settings "GPS test" on)
-    if (m.gpsNoFix) cv.text('no fix', box.x + box.w - 14, box.y + 30, 20, AMBER_TXT, { align: 'right', literal: true });
+    // the Dash's 2D / 3D button (1.0.13, owner) on a saved track's line; the GPS text moves left of it
+    const has3d = !m.clean && m.act3d && m.track && m.track.line && m.track.line.length > 2;
+    const tx = box.x + box.w - 14 - (has3d ? 116 : 0);
+    if (m.gpsNoFix) cv.text('no fix', tx, box.y + 30, 20, AMBER_TXT, { align: 'right', literal: true });
     else if (typeof m.gpsHz === 'number') {
         const hz = m.gpsHz >= 2 ? Math.round(m.gpsHz) : Math.round(m.gpsHz * 10) / 10;
-        cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), box.x + box.w - 14, box.y + 30, 20, t.dim, { align: 'right', literal: true });
+        cv.text(hz + ' Hz' + (typeof m.gpsSats === 'number' ? '  ' + m.gpsSats + ' sat' : ''), tx, box.y + 30, 20, t.dim, { align: 'right', literal: true });
     }
     const area = { x: box.x + 14, y: box.y + 44, w: box.w - 28, h: box.h - 58 };
     // REC LOG at the bottom of the map box (0.1.48, owner: out of the header, under the track)
@@ -63,6 +66,20 @@ function drawMap(cv, t, r, m) {
     // a timed track (laps.js): the running lap and the previous one under the map (owner: that is enough on the Dash)
     if (m.lap) { area.h -= LAP_STRIP_H + 8; lapStrip(cv, t, { x: area.x, y: area.y + area.h + 8, w: area.w, h: LAP_STRIP_H }, m.lap); }
     const dot = m.pos;
+    if (has3d) G.button(cv, t, r.x + r.w - 116, r.y + 8, 100, 42, m.dash3d ? '2D' : '3D', m.act3d, { key: 'dash_3d' });
+    if (has3d && m.dash3d && m.elevOf) {
+        // 3D (1.0.13, owner): a fixed view (no drag while driving), the car's dot on the ribbon at its height
+        const E = m.elevOf(m.track);
+        if (E.ref) {
+            const prof = E.prof, h = prof ? prof.h : null;
+            let colours;
+            if (h) { const rng = Math.max(0.5, prof.hi - prof.lo); colours = h.map((x) => ramp((x - prof.lo) / rng)); } else colours = E.ref.bins.map(() => '#e8ecf2');
+            view3d.render(cv, t, area, { bins: E.ref.bins, h, closed: E.ref.closed, colours, yaw: view3d.YAW0, pitch: view3d.PITCH0,
+                sf: E.sfBin, dot: dot ? E.dotBin(dot) : null, accent: t.accent, text: '#e8ecf2', bg: t.bg });
+            if (!h) cv.text('No heights yet', area.x + 6, area.y + area.h - 6, 18, t.dim);
+            return;
+        }
+    }
     if (m.track && m.track.line && m.track.line.length > 2) {
         // a saved track: its line as a cached layer, the car as a dot
         const c = trackPlane(m.track);

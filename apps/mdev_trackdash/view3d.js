@@ -67,7 +67,7 @@ function shade(c, bg, k) {
 
 /**
  * o = { bins: [[x, y]] local m, h: [m] (null = flat), closed, colours: ['#rrggbb' per bin], yaw, pitch (deg),
- *       sf: bin index of the start / finish (or null), accent, text, bg }
+ *       sf: bin index of the start / finish (or null), dot: bin index of the car (or null; the Dash), accent, text, bg }
  */
 function render(cv, t, area, o) {
     const n = o.bins.length; if (n < 2) return { exag: 1 };
@@ -107,6 +107,13 @@ function render(cv, t, area, o) {
         const a = T(P[o.sf]), b = Gd(P[o.sf]);
         cv.polyline([b, [a[0], a[1] - 14]], 4, o.accent);
         cv.circle(a[0], a[1] - 14, 5, o.accent);
+    }
+    // the car (the Dash, 1.0.13): on the ribbon at its height
+    if (o.dot !== null && o.dot !== undefined && P[o.dot]) {
+        const p = T(P[o.dot]);
+        cv.circle(p[0], p[1], 15, o.accent + '4d');
+        cv.circle(p[0], p[1], 10, '#ffffff');
+        cv.circle(p[0], p[1], 7, o.accent);
     }
     return { exag };
 }

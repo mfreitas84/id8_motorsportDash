@@ -677,6 +677,11 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   (`btn3d`, top right of the map box, `act.track3d`) for both; own `trkOrbit` (drag turns / tilts, double tap resets),
   routed only on the Tracks page (`trkRect` / `trkSkip`). Shared `box3d` (height colours, legend, source, hint).
   Previews: preview_tracks.js tracks-3d / tracks-stage-drawing-2d / -3d. Tests: test_elev.js.
+- 1.0.13 (2026-12-12): **Dash map 2D / 3D** (owner: "and the track dash main page?"): button at the map box's top right
+  (the GPS Hz / sats text moves left of it), only on a saved track's line (the live trail stays 2D). 3D = a FIXED view
+  (YAW0 / PITCH0, no drag: a glance while driving; the 2 s trail hold only exists without a line), height colours, the car's
+  dot on the ribbon at its bin (`view3d.render` `dot`), lap strip and REC LOG as in 2D. Kept in hidden setting `dash3d`.
+  main.js `elevOf(tr)` now shared by all pages (`dotBin`). Preview dash-3d / dash-3d-predict. Test: test_elev.js.
 
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
