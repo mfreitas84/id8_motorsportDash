@@ -729,6 +729,18 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   `track.sectors` wherever it shows a saved line: Dash + Tracks page, the `m.splits` flag is gone) and 3D posts with a dot
   (the Dash's fixed 3D view, `E.splitBins` from main.js elevOf). Previews preview_dash.js dash-splits / dash-3d-splits.
 
+- 1.0.18 (2026-12-12, preview sent): **3D start / finish from the track line** (owner: "must start from the line when 3d"):
+  `view3d.render` sf = a post from the ribbon at its height up `SF_POST` 22 px to its dot (was from the ground), as the
+  splits. (The demo circuit's 2D gate was checked: on the line, square to it.) **Laps page Sectors view** (owner): a button
+  beside "Lap session" switches Lap times <-> Sectors (`lapSecView`, `act.lapSectors`). Sectors view: RUN, LAP, TIME, then
+  S1..Sn (up to 10): each sector's time and + to the fastest of that sector on that track in the session, the fastest in
+  purple (`PURPLE` #c45cff, "FASTEST"); foot "Best sectors together: x" (the fastest sectors added up, the selected lap's
+  track; "thirds" when it has no own splits). Sector times = main.js `lapSectors` = `analysis.prepare` on the lap's own path
+  with its track's splits (else thirds), the same as the Analysis page; 6 laps worked out per frame ("..." until then),
+  cached by session / lap / splits; a lap without a path = "No path recorded". Fastest compared only between laps with the
+  same splits (`draw.sectorTable` key track + count + own / thirds). Filters / scroll / row select work as in the lap
+  times. Previews preview_laps.js laps-sectors(-own). Tests: test_analysis.js (16).
+
 ## Performance (`apps/mdev_perf`, 0.1.0, 2026-12-02)
 - Owner: a performance app "inspired in dragy" (the idea only; IterioDev Draggy is PolyForm: nothing copied). Ranges
   0-100, 100-200, 200-250, 200-300, 250-300 km/h (`perf.js RANGES`); graph speed / time with run time, distance,

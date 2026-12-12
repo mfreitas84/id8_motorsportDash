@@ -51,6 +51,17 @@ const bestOf = {}; raw2.forEach((l) => { if (!bestOf[l.track] || l.ms < bestOf[l
 const session2 = Object.assign({}, session, { runs: 4, count: raw2.length,
     laps: raw2.slice().reverse().map((l) => Object.assign({}, l, { best: l.ms === bestOf[l.track], diff: l.ms - bestOf[l.track] })),
     tracks: session.tracks.concat([{ id: 'jarama', name: 'Jarama', sessionBest: bestOf.jarama, ever: null }]) });
+// Sectors view (1.0.18): MADE-UP sector times (each lap's time shared out with a little per-sector spread); as main.js,
+// a lap without a path = null
+const sectorsOf = (n, custom) => (l) => {
+    if (l.run === 3 && l.lap === 1) return null;
+    const w = Array.from({ length: n }, (_, k) => 1 + 0.05 * Math.sin(k * 2.1 + 1)), sum = w.reduce((a, x) => a + x, 0);
+    const jit = w.map((x, k) => x / sum * l.ms + 180 * Math.sin(l.run * 3.1 + l.lap * 1.7 + k * 2.3));
+    const tot = jit.reduce((a, x) => a + x, 0);
+    return { ms: jit.map((x) => Math.round(x * l.ms / tot)), custom };
+};
+shot('laps-sectors.png', { session, gps: 'usb', overlayFiles: 1, sectorView: true, sectorsOf: sectorsOf(3, false) });
+shot('laps-sectors-own.png', { session, gps: 'usb', overlayFiles: 1, sectorView: true, sectorsOf: sectorsOf(6, true), pick: { run: 2, lap: 2 } });
 shot('laps-two-tracks.png', { session: session2, gps: 'usb', overlayFiles: 1 });
 shot('laps-selected-estoril.png', { session: session2, gps: 'usb', overlayFiles: 1, pick: { run: 3, lap: 2 } });
 shot('laps-scrolled.png', { session: session2, gps: 'usb', overlayFiles: 1, listScroll: 46 * 4 });

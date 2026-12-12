@@ -12,7 +12,7 @@
 
 const YAW0 = -35, PITCH0 = 32, PITCH_MIN = 8, PITCH_MAX = 85;
 const TAP_PX = 14, TAP_MS = 350, DOUBLE_MS = 400, DOUBLE_PX = 60;
-const SPLIT_POST = 16;               // px from the track line up to a split's dot (1.0.16)
+const SPLIT_POST = 16, SF_POST = 22;  // px from the track line up to a split's / the start-finish's dot (1.0.16 / 1.0.18)
 const MAX_SEG = 260;                 // wall pieces drawn at most (long tracks: every few bins)
 
 class Orbit {
@@ -112,11 +112,12 @@ function render(cv, t, area, o) {
         cv.polyline([c, top], 3, o.split || '#b48cff');
         cv.circle(top[0], top[1], 6, o.split || '#b48cff');
     });
-    // start / finish: a post from the ground up to the ribbon
+    // start / finish: a post from the track line (on the ribbon, at its height; 1.0.18, owner: not from the ground) up to
+    // its dot, a little taller than the splits'
     if (o.sf !== null && o.sf !== undefined && P[o.sf]) {
-        const a = T(P[o.sf]), b = Gd(P[o.sf]);
-        cv.polyline([b, [a[0], a[1] - 14]], 4, o.accent);
-        cv.circle(a[0], a[1] - 14, 5, o.accent);
+        const a = T(P[o.sf]), top = [a[0], a[1] - SF_POST];
+        cv.polyline([a, top], 4, o.accent);
+        cv.circle(top[0], top[1], 6, o.accent);
     }
     // the car (the Dash, 1.0.13): on the ribbon at its height
     if (o.dot !== null && o.dot !== undefined && P[o.dot]) {
@@ -128,4 +129,4 @@ function render(cv, t, area, o) {
     return { exag };
 }
 
-module.exports = { Orbit, render, exagFor, YAW0, PITCH0, SPLIT_POST };
+module.exports = { Orbit, render, exagFor, YAW0, PITCH0, SPLIT_POST, SF_POST };

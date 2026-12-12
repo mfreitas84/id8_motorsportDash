@@ -202,6 +202,26 @@ mgu.run({
         let overlaySeen = { t: 0, n: 0 };                         // Laps page: overlay CSVs there are (read every 2 s)
         let lapFilter = { driver: null, run: null, track: null }, filterOpen = null;     // Laps page filters (1.0.5)
         let lapSel = null;                                       // Laps page: the lap tapped { run, lap } (1.0.5)
+        // Laps page, Sectors view (1.0.18, owner): each lap's sector times from its own path and its track's splits (else
+        // thirds), as the Analysis page does; worked out a few laps per frame, kept until the lap / splits change
+        let lapSecView = false;
+        const secCache = new Map();
+        const lapSectors = (timer, l, budget, dm) => {
+            const tr = store().get(l.track), splits = tr && Array.isArray(tr.sectors) ? tr.sectors : [];
+            const key = (dm ? 'd|' : '') + timer.data.session.id + '|' + l.run + '.' + l.lap + '.' + l.ms + '|' + JSON.stringify(splits);
+            if (secCache.has(key)) return secCache.get(key);
+            if (budget.n <= 0) return undefined;                  // next frame
+            budget.n--;
+            let res = null;
+            try {
+                const T = timer.lapTrace(l.run, l.lap);
+                const P = T && T.pts && T.pts.length > 10 ? ana.prepare({ ms: l.ms, pts: T.pts }, null, { splits }) : null;
+                if (P && P.sectors.A && P.sectors.A.length) res = { ms: P.sectors.A, custom: P.sectors.custom };
+            } catch (e) { log.warn('sectors ' + l.run + '.' + l.lap + ': ' + e.message); }
+            if (secCache.size > 400) secCache.clear();
+            secCache.set(key, res);
+            return res;
+        };
         let lapLayout = false, colourOpen = false, lastLv = null, zoomTrack = null, lap3d = false;
         // Analysis page (1.0.14): lap A { run, lap } (null = the Laps page's selected lap, else the newest with a path), lap B
         // 'none' | 'lap:<run>.<lap>' | 'ref:all' | 'ref:<driver>' (null = the session best on A's track, else the best ever),
@@ -338,6 +358,7 @@ mgu.run({
             colourMenu: () => { colourOpen = !colourOpen; filterOpen = null; },
             // Laps page filters (1.0.5, owner): driver / run / track, each a drop-down; the list back to its top on a change
             selectLap: (run, lap) => { lapSel = { run, lap }; },
+            lapSectors: () => { lapSecView = !lapSecView; filterOpen = null; },
             filterMenu: (k) => { filterOpen = filterOpen === k ? null : k; colourOpen = false; },
             filter: (k, val) => { lapFilter = Object.assign({}, lapFilter, { [k]: val }); filterOpen = null; lapScroll = 0; },
             zoomIn: () => zoom.zoomIn(), zoomOut: () => zoom.zoomOut(), zoomFit: () => zoom.fit(),      // Laps: track layout zoom
@@ -660,6 +681,7 @@ mgu.run({
                 // filters show it, else the newest shown
                 const shown = lv.session.laps.filter((l) => draw.lapMatches(l, lapFilter));
                 lv.sel = (lapSel && shown.find((l) => l.run === lapSel.run && l.lap === lapSel.lap)) || shown[0] || null;
+                if (lapSecView) { const budget = { n: 6 }; Object.assign(lv, { sectorView: true, sectorsOf: (l) => lapSectors(timer, l, budget, dm) }); }
                 if (lapLayout) {
                     // the track shown: the selected lap's, else the one here, else the session's first; that lap's own path
                     const id = lv.sel ? lv.sel.track : track ? track.id : lv.session.tracks.length ? lv.session.tracks[0].id : null;

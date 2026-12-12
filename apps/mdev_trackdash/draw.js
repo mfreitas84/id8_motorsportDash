@@ -690,8 +690,17 @@ function laps(cv, t, v, act) {
     const cx = { run: L.x + 24, lap: L.x + 88, time: L.x + 290, diff: L.x + 405, top: L.x + 520, driver: L.x + 548, track: L.x + L.w * 0.72 };
     const hy = L.y + 74;
     const head = (s, x, align) => cv.text(s, x, hy, 15, t.dim, { font: 'bold', spacing: 1.5, align: align || 'left' });
-    head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('TOP KM/H', cx.top, 'right'); head('DRIVER', cx.driver);
-    head('TRACK', cx.track);
+    // Sectors view (1.0.18, owner): run, lap, time, then each sector's time with its difference to the fastest of that
+    // sector on that track in the session (purple = the fastest)
+    const SV = !!v.sectorView, sec = SV ? sectorTable(S.laps, v.sectorsOf || (() => null)) : null;
+    const sx0 = L.x + 250, sxw = (L.x + L.w - 24 - 14 - sx0) / Math.max(1, sec ? sec.n : 3), sxr = (k) => sx0 + (k + 1) * sxw - 6;
+    if (SV) {
+        head('RUN', cx.run); head('LAP', cx.lap); head('TIME', L.x + 225, 'right');
+        for (let k = 0; k < sec.n; k++) head('S' + (k + 1), sxr(k), 'right');
+    } else {
+        head('RUN', cx.run); head('LAP', cx.lap); head('TIME', cx.time, 'right'); head('DIFF', cx.diff, 'right'); head('TOP KM/H', cx.top, 'right'); head('DRIVER', cx.driver);
+        head('TRACK', cx.track);
+    }
     // the session's buttons sit under the list (1.0.5, owner: they act on the whole session, every track)
     const FOOT = 62, ROW = 46, y0 = L.y + 86, fit = Math.max(1, Math.floor((L.y + L.h - 10 - FOOT - y0) / ROW));
     // filters (1.0.5, owner): driver and / or run and / or track; v.filter = { driver, run, track } (null = all)
@@ -720,6 +729,21 @@ function laps(cv, t, v, act) {
         if (cv.own && cv.target && !v.filterOpen && act.selectLap) cv.target(L.x + 12, y + 3, rw, ROW - 6, () => act.selectLap(l.run, l.lap), 'lap_' + l.run + '_' + l.lap, 8);
         cv.text(String(l.run), cx.run, mid, 24, t.dim, { font: 'num' });
         cv.text(String(l.lap), cx.lap, mid, 24, t.dim, { font: 'num' });
+        if (SV) {
+            cv.text(lapText(l.ms), L.x + 225, mid, 26, l.best ? GREEN : t.text, { font: 'num', align: 'right' });
+            const r = sec.rows.get(l), b = sec.best[sec.key(l, r)] || [];
+            if (r === undefined) { cv.text('...', sx0 + 10, mid, 20, t.dim); return; }
+            if (!r) { cv.text('No path recorded for this lap', sx0 + 10, mid, 18, t.dim, { literal: true }); return; }
+            for (let k = 0; k < sec.n; k++) {
+                const ms = r.ms[k];
+                if (typeof ms !== 'number') { if (k < r.ms.length) cv.text('--', sxr(k), mid, 20, t.dim, { align: 'right' }); continue; }
+                const fast = typeof b[k] === 'number' && ms <= b[k];
+                cv.text(secText(ms), sxr(k), y + 25, sec.n > 6 ? 18 : 21, fast ? PURPLE : t.text, { font: 'num', align: 'right', literal: true });
+                if (fast) cv.text('FASTEST', sxr(k), y + 40, 11, PURPLE, { font: 'bold', align: 'right', spacing: 1 });
+                else if (typeof b[k] === 'number') cv.text(deltaText(ms - b[k]), sxr(k), y + 40, 13, t.dim, { font: 'num', align: 'right', literal: true });
+            }
+            return;
+        }
         cv.text(lapText(l.ms), cx.time, mid, 28, t.text, { font: 'num', align: 'right' });
         if (l.best) cv.text('BEST', cx.diff, mid, 18, GREEN, { font: 'bold', align: 'right', spacing: 1.5 });
         else cv.text(deltaText(l.diff), cx.diff, mid, 24, l.diff > 0 ? t.dim : GREEN, { font: 'num', align: 'right' });
@@ -736,7 +760,9 @@ function laps(cv, t, v, act) {
     }
 
     // the filter buttons in the panel's title row; their drop-down is drawn last (over everything)
-    const fw = 196, fh = 44, fy = L.y + 8, fx0 = L.x + L.w - 16 - 3 * fw - 2 * 10;
+    const fw = 170, fh = 44, fy = L.y + 8, fx0 = L.x + L.w - 16 - 3 * fw - 2 * 10;
+    // Lap times <-> Sectors (1.0.18, owner): one button, beside the panel's title
+    G.button(cv, t, L.x + 160, fy, 130, fh, SV ? 'Lap times' : 'Sectors', act.lapSectors || (() => {}), SV ? { primary: true, key: 'laps_sectors' } : { key: 'laps_sectors', busy: !S.laps.length });
     const FILTERS = [['driver', 'Driver'], ['run', 'Run'], ['track', 'Track']];
     const valueText = (k, val) => (val === null || val === undefined ? 'All' : k === 'track' ? (opts.trackNames[val] || val) : String(val));
     FILTERS.forEach(([k, label], i) => {
@@ -744,7 +770,7 @@ function laps(cv, t, v, act) {
         G.button(cv, t, fx0 + i * (fw + 10), fy, fw, fh, cut(label + ': ' + valueText(k, F[k]), 15, fw - 46) + (open ? '  ^' : '  v'),
             () => (act.filterMenu || (() => {}))(k), on ? { primary: true, key: 'laps_f_' + k } : { key: 'laps_f_' + k, busy: !S.laps.length });
     });
-    if (filtered) cv.text(list.length + ' of ' + S.laps.length + ' laps', fx0 - 14, fy + 30, 17, t.dim, { align: 'right', literal: true });
+    if (filtered) cv.text(list.length + ' of ' + S.laps.length + ' laps', fx0 - 10, fy + 30, 15, t.dim, { align: 'right', literal: true });
     const menu = () => {
         const k = v.filterOpen;
         if (!k) return;
@@ -760,6 +786,13 @@ function laps(cv, t, v, act) {
         });
     };
 
+    // Sectors view: the best sectors put together, for the selected lap's track (else the newest lap's)
+    v.idealText = null;
+    if (SV) {
+        const ref = v.sel || S.laps[0], tn = ref ? (S.laps.find((l) => l.track === ref.track) || ref) : null;
+        const id = ref ? sec.ideal(ref.track) : null;
+        v.idealText = id ? 'Best sectors together: ' + lapText(id.ms) + (sec.tracks > 1 ? '  (' + (tn.name || tn.track) + ')' : '') + (id.custom ? '' : '  thirds') : 'Purple = the fastest sector';
+    }
     sessionFoot(cv, t, L, v, act);
     // right: the selected lap's information, or its track layout (1.0.5, owner: the box follows the lap selected on the left;
     // one button switches Layout <-> Lap info)
@@ -773,13 +806,49 @@ function laps(cv, t, v, act) {
     menu();
 }
 
+const PURPLE = '#c45cff';                   // the fastest sector (1.0.18; as timing screens show it)
+/** "28.86" / "1:02.34": a sector time */
+const secText = (ms) => lapText(ms);
+
+/**
+ * The Sectors view's table (1.0.18): rows = each lap's { ms: [sector ms], custom } (v.sectorsOf: undefined = not worked
+ * out yet, null = no path), the fastest of each sector per track (laps with the same splits only: key = track + count +
+ * own / thirds), n = most sectors, ideal(track) = the fastest sectors added up.
+ */
+function sectorTable(laps, sectorsOf) {
+    const rows = new Map(), best = {}, key = (l, r) => l.track + '|' + (r ? r.ms.length + (r.custom ? 'c' : 't') : '');
+    let n = 3;
+    const tracks = new Set();
+    laps.forEach((l) => {
+        const r = sectorsOf(l); rows.set(l, r); tracks.add(l.track);
+        if (!r) return;
+        n = Math.max(n, r.ms.length);
+        const b = best[key(l, r)] || (best[key(l, r)] = []);
+        r.ms.forEach((ms, k) => { if (typeof ms === 'number' && (typeof b[k] !== 'number' || ms < b[k])) b[k] = ms; });
+    });
+    const ideal = (track) => {
+        // the splits most laps of that track have now
+        const ks = Object.keys(best).filter((k) => k.split('|')[0] === track);
+        let out = null;
+        ks.forEach((k) => {
+            const b = best[k], cnt = parseInt(k.split('|')[1], 10);
+            if (b.length !== cnt || b.some((x) => typeof x !== 'number')) return;
+            const ms = b.reduce((a, x) => a + x, 0);
+            if (!out || /c$/.test(k)) out = { ms, custom: /c$/.test(k) };
+        });
+        return out;
+    };
+    return { rows, best, key, n: Math.min(10, n), ideal, tracks: tracks.size };
+}
+
 /** Under the Laps list (1.0.5): the session's size, Export overlay (1.0.4: the overlay CSVs for video tools to the USB
  *  stick, grey until one is recorded) and Clear session (every lap of every track, pressed twice). */
 function sessionFoot(cv, t, L, v, act) {
     const S = v.session, bh = 50, by = L.y + L.h - 12 - bh, bw = 232;
     cv.roundRect(L.x + 12, by - 10, L.w - 24, 1.5, 0, G.withAlpha(t.text, 0.12));
     // (no "car GPS" / "approx" labels: owner, 0.1.39; the GPS source of each lap is in its CSV)
-    cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10),
+    if (v.idealText) cv.text(v.idealText, L.x + 24, by + bh / 2 + 7, 18, PURPLE, { literal: true });     // Sectors view (1.0.18)
+    else cv.text(S.count + ' lap' + (S.count === 1 ? '' : 's') + ', ' + S.runs + ' run' + (S.runs === 1 ? '' : 's') + ' since ' + S.started.slice(0, 10),
         L.x + 24, by + bh / 2 + 7, 18, t.dim, { literal: true });
     G.button(cv, t, L.x + L.w - 16 - 2 * bw - 12, by, bw, bh, 'Export overlay', act.exportOverlay || (() => {}), { busy: !v.overlayFiles, key: 'laps_overlay' });
     G.button(cv, t, L.x + L.w - 16 - bw, by, bw, bh, 'Clear session', act.clearSession, { color: t.crit, confirm: true, busy: !S.count, key: 'laps_clear' });
@@ -1346,4 +1415,4 @@ function toast(cv, t, msg) {
 }
 
 module.exports = {
-    analysis, splitSegs, lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };
+    analysis, splitSegs, sectorTable, lapFilterOptions, lapMatches, lapStats, ramp, longRamp, LAYOUT_COLOURS, laps, lapPopup, lapStrip, dash, tracks, stats, toast, span, holdRing, drawMake, driverTag, alertLevel, tyreLevel, tyreBox, GREEN, RED };

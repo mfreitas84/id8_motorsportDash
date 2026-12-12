@@ -374,6 +374,52 @@ test('sector splits on the maps (1.0.16): Tracks 2D, Laps layout 2D, both 3D vie
     assert.ok(Math.abs(segs[0][0][0] - segs[0][1][0]) < 3);
 });
 
+test('Laps page Sectors view (1.0.18): fastest per sector per track (purple), differences, best sectors together', () => {
+    const draw = require(path.join(APP, 'draw'));
+    const L = (run, lap, ms, track) => ({ run, lap, ms, track: track || 'est', name: 'Est', best: false, diff: 0 });
+    const laps = [L(1, 1, 90000), L(1, 2, 89000), L(1, 3, 91000), L(2, 1, 60000, 'jar'), L(2, 2, 61000, 'jar')];
+    const secs = new Map([[laps[0], { ms: [30000, 29000, 31000], custom: false }], [laps[1], { ms: [29500, 29800, 29700], custom: false }],
+        [laps[2], null], [laps[3], { ms: [20000, 20000, 10000, 10000], custom: true }], [laps[4], undefined]]);
+    const T = draw.sectorTable(laps, (l) => secs.get(l));
+    assert.strictEqual(T.n, 4);
+    assert.deepStrictEqual(T.best['est|3t'], [29500, 29000, 29700]);
+    assert.deepStrictEqual(T.best['jar|4c'], [20000, 20000, 10000, 10000]);
+    assert.strictEqual(T.ideal('est').ms, 88200);
+    assert.ok(T.ideal('est').ms < 89000, 'better than the best lap');
+    assert.strictEqual(T.ideal('jar').custom, true);
+    assert.strictEqual(T.rows.get(laps[2]), null); assert.strictEqual(T.rows.get(laps[4]), undefined);
+    // drawn: purple FASTEST, differences, the toggle button, the foot line
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes'), t = (themes.theme || themes.default.theme)('m_tricolour');
+    const r = new rec.Recorder(1600, 520); r.own = true; const out = []; const tx = r.text.bind(r);
+    r.text = (s2, x, y, size, c, o) => { out.push([String(s2), c]); return tx(s2, x, y, size, c, o); };
+    const session = { id: 's', started: '2026-12-12T10:00:00Z', runs: 2, count: 5, laps, tracks: [] };
+    const v = { session, sectorView: true, sectorsOf: (l) => secs.get(l), sel: laps[0] };
+    draw.laps(r, t, v, new Proxy({}, { get: () => () => {} }));
+    const has = (s2, c) => out.some((o) => o[0] === s2 && (!c || o[1] === c));
+    assert.ok(has('S4') && has('FASTEST', '#c45cff') && has('29.00', '#c45cff') && has('+0.50') && has('No path recorded for this lap') && has('...'), out.map((o) => o[0]).join('|'));
+    assert.ok(has('Best sectors together: 1:28.20  (Est)  thirds', '#c45cff'));
+    const r2 = new rec.Recorder(1600, 520); r2.own = true; const out2 = []; const tx2 = r2.text.bind(r2); r2.text = (s2, ...a) => { out2.push(String(s2)); return tx2(s2, ...a); };
+    draw.laps(r2, t, { session, sel: laps[0] }, new Proxy({}, { get: () => () => {} }));
+    assert.ok(out2.indexOf('TOP KM/H') >= 0 && out2.indexOf('S1') < 0, 'the normal table without it');
+    const mj = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+    assert.ok(/lapSectors: \(\) => \{ lapSecView = !lapSecView/.test(mj) && /sectorsOf: \(l\) => lapSectors\(timer, l, budget, dm\)/.test(mj));
+    assert.ok(/ana\.prepare\(\{ ms: l\.ms, pts: T\.pts \}, null, \{ splits \}\)/.test(mj), 'same sectors as the Analysis page');
+});
+
+test('3D start / finish (1.0.18): a post from the track line, not the ground', () => {
+    const K = (m) => require(path.join(ROOT, 'kit/runtime', m));
+    const rec = K('record'), themes = K('themes'), t = (themes.theme || themes.default.theme)('m_tricolour');
+    const view3d = require(path.join(APP, 'view3d'));
+    const bins = []; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI; bins.push([300 * Math.cos(a), 300 * Math.sin(a)]); }
+    const r = new rec.Recorder(1600, 520); const posts = []; const pl = r.polyline.bind(r);
+    r.polyline = (pts, w, c) => { if (c === '#00ff00') posts.push(pts); return pl(pts, w, c); };
+    view3d.render(r, t, { x: 0, y: 0, w: 600, h: 400 }, { bins, h: bins.map((_, i) => (i < 5 ? 40 : 0)), closed: true, colours: bins.map(() => '#ffffff'), yaw: -35, pitch: 32, sf: 0, accent: '#00ff00', text: '#e8ecf2', bg: '#000000' });
+    assert.strictEqual(posts.length, 1);
+    const [a, b] = posts[0];
+    assert.ok(a[0] === b[0] && Math.abs(a[1] - b[1] - view3d.SF_POST) < 1e-9, 'straight up ' + view3d.SF_POST + ' px from the line');
+});
+
 test('main.js / draw.js / app.json wiring', () => {
     const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8'), draw = fs.readFileSync(path.join(APP, 'draw.js'), 'utf8');
     assert.ok(/const PAGES = \['Dash', 'Laps', 'Analysis', 'Tracks', 'Stats'\];/.test(main));
