@@ -747,8 +747,12 @@ Fresh, minimal, heavily-commented app that proves the plumbing end to end — NO
   each line point's ground height from the best OPEN model per country, bilinear, light smoothing (+-2 points for 1 / 5 m
   models): Spain (Jerez, Jarama) **IGN MDT05** 5 m LiDAR ground model (WCS servicios.idee.es, Elevacion4258_5);
   Rheinland-Pfalz (Nordschleife) **LVermGeo DGM1** 1 m LiDAR ground model (21 GeoTIFF 1 km tiles, EPSG:25832, listed in
-  the state's meta4 files for Landkreis 07131 / 07233); Portugal (Estoril, Portimao) **Copernicus GLO-30** 30 m SURFACE
-  model (AWS COG) because DGT's 2 m LiDAR MDT needs an account (owner could get one: then switch SOURCE to it).
+  the state's meta4 files for Landkreis 07131 / 07233); Portugal **DGT LiDAR 2024 MDT 2 m** ground model (CC BY 4.0;
+  downloads need a DGT account, cdd.dgterritorio.gov.pt collection MDT-2m: the owner downloads the tiles, the script reads
+  them from `--dgt DIR` (default .dem_cache/dgt), `--dgt-list` = the tiles a track needs (public STAC search
+  /dgt-be/v1/search); 500 x 500 px, EPSG:3763, nodata -999). Portimao uses it (tiles 155030 / 155031 / 156030 / 156031;
+  DGT - Copernicus median +0.6 m, the 3D looks the same). Estoril waits for its tiles (090199 / 090200), Copernicus
+  GLO-30 30 m SURFACE model (AWS COG) until then (also any track without DGT tiles).
   Output `apps/mdev_trackdash/track_heights.js` (generated, ~46 KB, keyed by id + line point count, licences in its
   header). elev.js `surveyOf(track)` (same id + point count, the user's copy too) -> profile src 'survey' (label = the
   source), WINS over GPS laps and terrain requests (no Open-Meteo request for them); other / own tracks unchanged.

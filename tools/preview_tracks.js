@@ -60,6 +60,7 @@ shot('tracks-splits-2d.png', 'estoril', withSplits('estoril'));
     // real heights (1.0.19): the Nordschleife (RLP 1 m LiDAR) and Jarama (IGN 5 m LiDAR)
     shot('tracks-3d-nordschleife.png', 'nurburgring_nordschleife', { trk3d: true, orbit: new Orbit(), elevOf });
     shot('tracks-3d-jarama.png', 'jarama', { trk3d: true, orbit: new Orbit(), elevOf });
+    shot('tracks-3d-portimao.png', 'portimao', { trk3d: true, orbit: new Orbit(), elevOf });
     shot('tracks-splits-3d.png', 'estoril', Object.assign(withSplits('estoril'), { trk3d: true, orbit: new Orbit(),
         elevOf: (tr) => Object.assign(elevOf(tr), { splitBins: (tr.sectors || []).map((p) => el.locate(tr, [p])[0]) }) }));
     const jar = store.get('jarama'), line = jar.line.slice(0, Math.round(jar.line.length * 0.6));
